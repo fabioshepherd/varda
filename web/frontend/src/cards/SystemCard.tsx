@@ -1,4 +1,4 @@
-import { Chip, Meter, ProgressBar, Skeleton, cn } from "@heroui/react";
+import { Chip, Meter, Skeleton, cn } from "@heroui/react";
 import type { ReactNode } from "react";
 import { useOverviewPart, useSettings } from "../api/queries";
 import type { DiskUsage, SystemStatus, Throttled } from "../api/types";
@@ -42,7 +42,7 @@ function Tile({
   extra?: ReactNode;
 }) {
   return (
-    <div role="group" aria-label={label} className="flex min-w-0 flex-col gap-1.5 px-1 sm:px-5 sm:first:ps-0">
+    <div role="group" aria-label={label} className="flex min-w-0 flex-col gap-1.5 xl:px-5 xl:first:ps-0">
       <div className="flex h-5 items-center justify-between gap-2">
         <p data-slot="stat-label" className="truncate text-xs font-medium tracking-wide text-muted uppercase">
           {label}
@@ -75,23 +75,19 @@ interface Mark {
   level: Level;
 }
 
+/** Sotto questa distanza (frazione della scala) dall'ultima soglia il fondo scala non si scrive. */
+const MAX_LABEL_GAP = 0.15;
+
 /**
  * Barra con le soglie (variante C scelta dal proprietario): tacche sulla barra e, sotto, la
  * scala 0 · soglie · fondo. Tacche e scala sono decorative: i numeri sono già nel testo.
+ * Il fondo scala si omette quando starebbe attaccato all'ultima soglia (75 e 85 °C, 95 e 100 %):
+ * la barra finisce lì e basta.
  */
-/** `showMax` false quando il massimo è ovvio (100 %) e la sua etichetta si sovrapporrebbe all'ultima soglia. */
-function ThresholdBar({
-  children,
-  marks,
-  max,
-  showMax = true,
-}: {
-  children: ReactNode;
-  marks: Mark[];
-  max: number;
-  showMax?: boolean;
-}) {
+function ThresholdBar({ children, marks, max }: { children: ReactNode; marks: Mark[]; max: number }) {
   const pos = (v: number) => ({ left: `${(v / max) * 100}%` });
+  const last = Math.max(0, ...marks.map((m) => m.at));
+  const showMax = (max - last) / max >= MAX_LABEL_GAP;
   return (
     <div className="mt-1 flex flex-col gap-1">
       <div className="relative">
@@ -106,7 +102,7 @@ function ThresholdBar({
           />
         ))}
       </div>
-      <div data-slot="scale" aria-hidden="true" className="relative h-4 text-[11px] text-muted tabular-nums">
+      <div data-slot="scale" aria-hidden="true" className="relative mt-0.5 h-4 text-[11px] text-muted tabular-nums">
         <span className="absolute left-0">0</span>
         {marks.map((m) => (
           <span key={m.at} className={cn("absolute -translate-x-1/2", SCALE_TEXT[m.level])} style={pos(m.at)}>
@@ -170,23 +166,17 @@ function DiskTile({ disk, t }: { disk: DiskUsage | null; t: Thresholds }) {
       extra={
         <ThresholdBar
           max={100}
-          showMax={false}
           marks={[
             { at: t.disk_warn_pct, level: "warning" },
             { at: t.disk_crit_pct, level: "danger" },
           ]}
         >
-          <ProgressBar
-            aria-label={`Disco ${disk.path}`}
-            value={disk.used_pct}
-            color={level === "success" ? "accent" : level}
-            size="sm"
-            formatOptions={{ style: "percent", maximumFractionDigits: 1 }}
-          >
-            <ProgressBar.Track>
-              <ProgressBar.Fill />
-            </ProgressBar.Track>
-          </ProgressBar>
+          {/* Meter come la temperatura: una misura in una scala nota, colorata per soglia */}
+          <Meter aria-label={`Disco ${disk.path}`} value={disk.used_pct} color={level} size="sm">
+            <Meter.Track>
+              <Meter.Fill />
+            </Meter.Track>
+          </Meter>
         </ThresholdBar>
       }
     />
@@ -229,12 +219,12 @@ function UptimeTile({ sys }: { sys: SystemStatus }) {
 }
 
 const skeleton = (
-  <div className="grid grid-cols-2 gap-6 lg:grid-cols-5">
+  <div className="grid grid-cols-2 gap-6 lg:grid-cols-3 xl:grid-cols-5">
     {[0, 1, 2, 3, 4].map((i) => (
       <div key={i} className="flex flex-col gap-2.5">
-        <Skeleton className="h-3 w-24 rounded-sm" />
+        <Skeleton className="h-3 w-24 rounded-2xl" />
         <Skeleton className="h-8 w-24 rounded-2xl" />
-        <Skeleton className="h-3 w-28 rounded-sm" />
+        <Skeleton className="h-3 w-28 rounded-2xl" />
       </div>
     ))}
   </div>
@@ -255,7 +245,7 @@ export function SystemCard() {
       <PartView part={part} skeleton={skeleton}>
         {(sys) =>
           settings && (
-            <div className="grid grid-cols-1 items-start gap-y-6 sm:grid-cols-2 lg:grid-cols-5 lg:divide-x lg:divide-separator">
+            <div className="grid grid-cols-1 items-start gap-x-8 gap-y-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 xl:gap-x-0 xl:divide-x xl:divide-separator">
               <TempTile temp={sys.soc_temp_c} t={settings} />
               <DiskTile disk={sys.disk} t={settings} />
               <PowerTile throttled={sys.throttled} />

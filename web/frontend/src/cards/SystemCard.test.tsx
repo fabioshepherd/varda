@@ -16,7 +16,8 @@ describe("SystemCard", () => {
     expect(within(temp).getByText("nella norma").closest(".chip")).toHaveClass("chip--success");
     expect(within(temp).getByRole("meter").closest(".meter")).toHaveClass("meter--success");
     expect([...temp.querySelectorAll("[data-tick]")].map((t) => t.getAttribute("data-tick"))).toEqual(["65", "75"]);
-    expect([...temp.querySelectorAll("[data-slot=scale] span")].map((t) => t.textContent)).toEqual(["0", "65", "75", "85"]);
+    // 85 (fondo scala) starebbe attaccato al 75: si omette, la barra finisce lì
+    expect([...temp.querySelectorAll("[data-slot=scale] span")].map((t) => t.textContent)).toEqual(["0", "65", "75"]);
   });
 
   it.each([
@@ -31,12 +32,12 @@ describe("SystemCard", () => {
     expect(within(temp).getByRole("meter").closest(".meter")).toHaveClass(`meter--${color}`);
   });
 
-  it("disk: big number, bar with ticks at 85 and 95, free space caption", async () => {
+  it("disk: big number, meter with ticks at 85 and 95, green like the temperature when ok", async () => {
     renderWithClient(<SystemCard />);
     const disk = await screen.findByRole("group", { name: "Disco /mnt/badhd" });
     expect(within(disk).getByText("77,5%")).toBeInTheDocument();
     expect(within(disk).getByText("900 GB liberi su 4 TB")).toBeInTheDocument();
-    expect(within(disk).getByRole("progressbar").closest(".progress-bar")).toHaveClass("progress-bar--accent");
+    expect(within(disk).getByRole("meter").closest(".meter")).toHaveClass("meter--success");
     expect([...disk.querySelectorAll("[data-tick]")].map((t) => t.getAttribute("data-tick"))).toEqual(["85", "95"]);
     expect([...disk.querySelectorAll("[data-slot=scale] span")].map((t) => t.textContent)).toEqual(["0", "85", "95"]);
   });
@@ -46,7 +47,7 @@ describe("SystemCard", () => {
     serveOverview(overviewWith({ system: { ...system, disk } }));
     renderWithClient(<SystemCard />);
     const tile = await screen.findByRole("group", { name: "Disco /mnt/badhd" });
-    expect(within(tile).getByRole("progressbar").closest(".progress-bar")).toHaveClass("progress-bar--warning");
+    expect(within(tile).getByRole("meter").closest(".meter")).toHaveClass("meter--warning");
   });
 
   it("ticks, colours and caption follow the agent's settings", async () => {
@@ -59,7 +60,9 @@ describe("SystemCard", () => {
     expect(within(temp).getByText("nella norma")).toBeInTheDocument();
     const disk = screen.getByRole("group", { name: "Disco /mnt/badhd" });
     expect([...disk.querySelectorAll("[data-tick]")].map((t) => t.getAttribute("data-tick"))).toEqual(["70", "80"]);
-    expect(within(disk).getByRole("progressbar").closest(".progress-bar")).toHaveClass("progress-bar--warning");
+    expect(within(disk).getByRole("meter").closest(".meter")).toHaveClass("meter--warning");
+    // soglie lontane dal fondo scala: il fondo scala si legge
+    expect([...temp.querySelectorAll("[data-slot=scale] span")].map((t) => t.textContent)).toEqual(["0", "55", "60", "85"]);
   });
 
   it("SystemCard renders throttled flags in Italian", async () => {
@@ -78,7 +81,7 @@ describe("SystemCard", () => {
     expect(within(card).getByText("4 g 3 h")).toBeInTheDocument();
     expect(within(card).getByText("nessun problema")).toBeInTheDocument();
     expect(within(card).getByText("77,5%")).toBeInTheDocument();
-    expect(within(card).getByRole("progressbar", { name: /\/mnt\/badhd/ })).toHaveAttribute("aria-valuenow", "77.5");
+    expect(within(card).getByRole("meter", { name: /\/mnt\/badhd/ })).toHaveAttribute("aria-valuenow", "77.5");
     expect(within(card).getByRole("meter", { name: /Temperatura SoC 48 °C/ })).toBeInTheDocument();
     expect(within(card).getByText("900 GB liberi su 4 TB")).toBeInTheDocument();
   });
