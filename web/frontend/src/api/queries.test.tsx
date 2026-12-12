@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { overview } from "../test/fixtures";
 import { server } from "../test/handlers";
 import { makeClient } from "../test/render";
-import { OVERVIEW_REFETCH_MS, overviewKey, useApiMutation, useOverview } from "./queries";
+import { OVERVIEW_REFETCH_MS, useApiMutation, useOverview } from "./queries";
 
 function countOverviewCalls() {
   const calls = { n: 0 };
@@ -82,6 +82,5 @@ describe("useApiMutation", () => {
     await act(() => result.current.reboot.mutateAsync({}));
     expect(body).toEqual({});
     await waitFor(() => expect(calls.n).toBe(2));
-    expect(overviewKey).toEqual(["overview"]);
   });
 });

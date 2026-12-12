@@ -16,7 +16,7 @@ describe("App", () => {
     renderWithClient(<App />);
     await screen.findByText("qbittorrent");
     expect(screen.getByRole("tab", { name: "Panoramica", selected: true })).toBeInTheDocument();
-    expect(blockNames()).toEqual(["Da fare", "Sistema", "Download", "Container", "Aggiornamenti", "Pi"]);
+    expect(blockNames()).toEqual(["Da fare", "Sistema", "Download", "Container", "Aggiornamenti"]);
   });
 
   it("shows 'agente non disponibile' when the backend answers 502 or 504", async () => {

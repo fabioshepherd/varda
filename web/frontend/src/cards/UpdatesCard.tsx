@@ -116,11 +116,24 @@ function ImagesSummary({ images }: { images: ImageStatus[] }) {
 
 const skeleton = (
   <div className="flex flex-col gap-2">
-    <Skeleton className="h-3 w-28 rounded" />
-    <Skeleton className="h-6 w-36 rounded-lg" />
-    <Skeleton className="h-3 w-48 rounded" />
+    <Skeleton className="h-3 w-28 rounded-sm" />
+    <Skeleton className="h-6 w-36 rounded-md" />
+    <Skeleton className="h-3 w-48 rounded-sm" />
   </div>
 );
+
+/** Posto riservato a "Riavvia la Pi" (Task 14): accanto agli aggiornamenti, che spesso lo richiedono. */
+function RebootSlot() {
+  return (
+    <div
+      data-slot="reboot"
+      className="flex w-full items-center justify-between gap-3 rounded-md border border-dashed border-border px-4 py-2.5 text-sm text-muted"
+    >
+      <span>Riavvia la Pi</span>
+      <span className="text-xs">in arrivo</span>
+    </div>
+  );
+}
 
 export function UpdatesCard({ className }: { className?: string }) {
   const apt = useOverviewPart("apt");
@@ -131,6 +144,7 @@ export function UpdatesCard({ className }: { className?: string }) {
       title="Aggiornamenti"
       className={className}
       busy={apt.kind === "loading" || images.kind === "loading"}
+      actions={<RebootSlot />}
     >
       <div className="grid items-start gap-8 md:grid-cols-2">
         <PartView part={apt} skeleton={skeleton} pending="Primo controllo dei pacchetti in corso.">

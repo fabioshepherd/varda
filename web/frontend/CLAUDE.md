@@ -7,7 +7,8 @@ React 19 + Vite 8 + TypeScript, **HeroUI v3** (`@heroui/react` 3.2.x, React Aria
 - Prima di comporre un componente leggere la pagina in `node_modules/@heroui/react/docs/components/<nome>.md` (o skill `heroui-react` / server MCP `heroui-react`); per il tema la skill `heroui-theming`.
 - Niente CSS fatto a mano se basta un'utility Tailwind o una variante HeroUI. Il tema sta in `src/theme.css` (token in `@layer theme`, chiaro **e** scuro; modificatori nuovi come `.table-root--compact` in `@layer components`).
 - Verde/ambra/rosso (`success`/`warning`/`danger`) solo per gli stati. Contrasto AA in entrambi i temi.
-- Chiaro/scuro seguono il sistema (`useTheme("system")` in `App.tsx`). Lingua di React Aria: `I18nProvider it-IT` in `Providers.tsx`.
+- Chiaro/scuro seguono il browser dal vivo: `public/color-scheme.js`, caricato bloccante in `<head>` di `index.html`, mette classe e `data-theme` su `<html>` prima del primo disegno e a ogni cambio di `prefers-color-scheme` (test in `src/colorScheme.test.ts`). Niente `useTheme` di HeroUI (legge `localStorage`) e niente interruttore manuale. File esterno, non inline: compatibile con una CSP senza `'unsafe-inline'`. Lingua di React Aria: `I18nProvider it-IT` in `Providers.tsx`.
+- Forme poco arrotondate: `--radius: 3px` e `--radius-3xl: 8px` in `theme.css` → card, avvisi, popover 8 px; chip, pulsanti (`.button` → `rounded-2xl`), intestazioni delle tabelle, avatar 6 px. Pillole (`rounded-full`) solo per i pallini di stato. Anelli di focus fatti a mano con lo stesso raggio dell'elemento (`rounded-2xl` sui chip).
 - Focus e tastiera vengono da React Aria: non toglierli. Elementi cliccabili non nativi → `Button` di HeroUI o di `react-aria-components`, con `focus-visible:focus-ring`.
 
 ## Convenzioni
@@ -17,7 +18,10 @@ React 19 + Vite 8 + TypeScript, **HeroUI v3** (`@heroui/react` 3.2.x, React Aria
 - Tipi solo da `src/api/schema.d.ts`, generato (`npm run gen:api`, che esporta prima `agent/openapi.json`); alias in `src/api/types.ts`. Non modificare `schema.d.ts` a mano; rigenerarlo dopo ogni modifica alle rotte dell'agente e versionarlo.
 - Titoli: `h1` BadServer, `h2` blocchi (`Card.Title` reso come `h2`), `h3` sezioni (`SectionTitle`); niente livelli saltati (test in `App.test.tsx`).
 - Ogni blocco è un `BlockCard` (`src/components/Card.tsx`, regione `blocco-<block>`, titolo `titolo-<block>` con `tabIndex=-1`) e ogni parte passa da `PartView`: quattro stati obbligatori (caricamento con `Skeleton` a forma del contenuto, vuoto, errore, non disponibile con `Unavailable`) più `null` = "non ancora calcolato".
-- Valori di `block` (striscia "Da fare"): `sistema`, `container`, `download`, `aggiornamenti`, `sicurezza`, `firewall` (più `pi` e `storico` solo lato interfaccia).
+- Valori di `block` (striscia "Da fare"): `sistema`, `container`, `download`, `aggiornamenti`, `sicurezza`, `firewall` (più `storico` solo lato interfaccia).
+- Striscia "Da fare": voci brevi (`shortTodoText` in `TodoStrip.tsx`, per `id` dell'agente: via la parentesi finale, `qbit-setup:*` → "qBittorrent da configurare"), testo completo dell'agente nel tooltip e nel nome accessibile; niente separatori tra i chip. Singolare/plurale li sistema l'agente (`pokedex_azioni/todo.py`).
+- Righe di numeri (`SystemCard`): ogni cella è `Tile` con etichetta, numero grande, didascalia (`data-slot="stat-*"`, stesse altezze), extra sotto. Righe di liste: stessa forma per ogni riga (torrent: nome e %, barra, `torrent-detail` col chip del problema in linea).
+- Card nella stessa riga della griglia: `ShowMore fill` distribuisce le righe sull'altezza, niente vuoti in fondo.
 - Liste lunghe: `ShowMore` (`src/components/ShowMore.tsx`, "mostra tutti (N)"), mai altezze fisse che tagliano righe.
 - Dettagli secondari (immagine, categoria, orari assoluti) in un `Tooltip`; stati a parole solo quando non sono normali.
 
@@ -25,12 +29,12 @@ React 19 + Vite 8 + TypeScript, **HeroUI v3** (`@heroui/react` 3.2.x, React Aria
 - Intestazione e striscia "Da fare" sopra le `Tabs` di HeroUI (variante `secondary`): **Panoramica · Sicurezza · Firewall · Storico**.
 - Scheda attiva in `location.hash` (`#panoramica`, `#sicurezza`, `#firewall`, `#storico`) tramite `useHashTab` in `src/tabs.ts`; hash sconosciuto → Panoramica.
 - Una voce "Da fare" passa alla scheda giusta (`tabForBlock`) e poi scorre e mette il fuoco sul titolo del blocco (`goToBlock`). Blocco nuovo → aggiungerlo a `tabForBlock`.
-- Le schede diverse da Panoramica mostrano un `Badge` con le voci "Da fare" che le riguardano.
-- Panoramica, in ordine: riga di numeri (`SystemCard`: SoC, disco, alimentazione, uptime), poi griglia a 12 colonne: Download (7) + Container (5), Aggiornamenti (8) + Pi (4). Celle della stessa riga alla stessa altezza.
+- Panoramica, in ordine: riga di numeri (`SystemCard`, descrizione "host <nome>": SoC, disco, alimentazione, carico, uptime), poi griglia a 12 colonne: Download (7) + Container (5), Aggiornamenti (12). Celle della stessa riga alla stessa altezza.
+- Le schede diverse da Panoramica mostrano il numero di voci "Da fare" in un `Chip` accanto all'etichetta (non un `Badge` sovrapposto).
 
 ## Dove vanno le prossime funzioni
-- Task 14 (comandi): campo magnet in `MagnetSlot` (`DownloadsCard`); Riavvia/Aggiorna immagine nella riga di `ContainerRow`; "Aggiorna pacchetti"/"Aggiorna immagini" nello slot azione di `SummaryLine` (`UpdatesCard`); Riavvia il Pi nelle `actions` di `PiCard`; categoria Film/Serie con `ToggleButtonGroup`; esito delle azioni con `Toast`. Sempre `useApiMutation` + conferma.
-- Task 15 (firewall): modifica regole nella scheda Firewall (`FirewallCard`), con il conto alla rovescia di `PendingAlert`.
+- Task 14 (comandi): campo magnet in `MagnetSlot` (`DownloadsCard`); Riavvia/Aggiorna immagine nella riga di `ContainerRow`; "Aggiorna pacchetti"/"Aggiorna immagini" nello slot azione di `SummaryLine` (`UpdatesCard`); "Riavvia la Pi" al posto di `RebootSlot` nelle `actions` di `UpdatesCard`; categoria Film/Serie con `ToggleButtonGroup`; esito delle azioni con `Toast`. Sempre `useApiMutation` + conferma.
+- Task 15 (firewall): modifica regole nella scheda Firewall (`FirewallCard`), con il conto alla rovescia di `PendingAlert` (scadenza = `dataUpdatedAt` + `seconds_left`: orologio del browser, mai quello della Pi).
 - Task 16 (storico): grafici uPlot e registro azioni in `HistoryCard` (scheda Storico, ora segnaposto "In arrivo").
 - Soglie solo per colorare (`src/thresholds.ts`); le voci "Da fare" le decide l'agente.
 - Budget: JS compresso < 300 KB (`npm run build` stampa le dimensioni). Niente librerie di grafici oltre a uPlot (Task 16).

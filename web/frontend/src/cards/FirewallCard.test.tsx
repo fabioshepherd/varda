@@ -46,4 +46,22 @@ describe("FirewallCard pending change", () => {
     expect(screen.getByText(/annullamento in corso…/)).toBeInTheDocument();
     expect(screen.queryByText(/tra -?\d+ s/)).not.toBeInTheDocument();
   });
+
+  it("ignores the Pi's clock: seconds_left counts from when the answer arrived", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const now = Date.UTC(2026, 11, 12, 12, 0, 0);
+    vi.setSystemTime(now);
+    const fw = overview.firewall as FirewallStatus;
+    const piClock = now / 1000 - 3600; // la Pi è indietro di un'ora
+    serveOverview(
+      overviewWith({
+        generated_at: piClock,
+        firewall: { ...fw, pending: { deadline: piClock + 90, audit_id: 7, description: "apri 8082/tcp", seconds_left: 90 } },
+      }),
+    );
+    renderWithClient(<FirewallCard />);
+    expect(await screen.findByText(/annullamento automatico tra 90 s/)).toBeInTheDocument();
+    await act(() => vi.advanceTimersByTimeAsync(10_000));
+    expect(screen.getByText(/annullamento automatico tra 80 s/)).toBeInTheDocument();
+  });
 });

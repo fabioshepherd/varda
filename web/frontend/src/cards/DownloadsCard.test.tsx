@@ -21,7 +21,13 @@ describe("DownloadsCard", () => {
     const bar = await within(card).findByRole("progressbar", { name: /Film in arrivo/ });
     expect(bar).toHaveAttribute("aria-valuenow", "42");
     expect(within(card).getByText("↓ 2,5 MB/s · mancano 30 min")).toBeInTheDocument();
-    expect(within(card).getByText("bloccato").closest(".chip")).toHaveClass("chip--warning");
+    const stuck = within(card).getByText("bloccato").closest(".chip") as HTMLElement;
+    expect(stuck).toHaveClass("chip--warning");
+    // ogni riga ha la stessa forma: titolo e %, barra, una riga di dettaglio col chip in linea
+    const rows = within(card).getAllByRole("listitem");
+    for (const row of rows) expect(row.querySelector("[data-slot=torrent-detail]")).not.toBeNull();
+    expect(stuck.parentElement).toHaveAttribute("data-slot", "torrent-detail");
+    expect(stuck.parentElement).toHaveTextContent("nessuna fonte");
     // stato normale: nessuna parola, solo la barra
     expect(within(card).queryByText("in download")).not.toBeInTheDocument();
     // posto riservato al campo magnet (Task 14)

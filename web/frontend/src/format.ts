@@ -74,6 +74,12 @@ export function formatDateTime(ms: number): string {
   return new Intl.DateTimeFormat(LOCALE, { dateStyle: "full", timeStyle: "medium" }).format(ms);
 }
 
+/** Data e ora brevi, per le didascalie: "8 dic, 11:05". */
+export function formatShortDateTime(ms: number): string {
+  const day = new Intl.DateTimeFormat(LOCALE, { day: "numeric", month: "short" }).format(ms);
+  return `${day}, ${formatClock(ms)}`;
+}
+
 const RELATIVE_STEPS: [Intl.RelativeTimeFormatUnit, number][] = [
   ["day", 86_400_000],
   ["hour", 3_600_000],

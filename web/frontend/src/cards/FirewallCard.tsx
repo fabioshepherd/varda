@@ -38,12 +38,13 @@ function ruleKey(r: UfwRule): string {
 type Pending = NonNullable<FirewallStatus["pending"]>;
 
 /**
- * Conto alla rovescia dal vivo: scadenza = `generated_at` + `seconds_left` (orologio della Pi
- * quando ha risposto), aggiornata ogni secondo. A zero non mostra numeri vecchi.
+ * Conto alla rovescia dal vivo: scadenza = arrivo della risposta (`dataUpdatedAt`, orologio del
+ * browser) + `seconds_left`. Non usa l'orologio della Pi, che può differire da quello del
+ * browser. Aggiornato ogni secondo; a zero non mostra numeri vecchi.
  */
-function PendingAlert({ pending, generatedAt }: { pending: Pending; generatedAt: number }) {
+function PendingAlert({ pending, receivedAt }: { pending: Pending; receivedAt: number }) {
   const now = useNow(1_000);
-  const deadlineMs = (generatedAt + pending.seconds_left) * 1000;
+  const deadlineMs = receivedAt + pending.seconds_left * 1000;
   const left = Math.ceil((deadlineMs - now) / 1000);
   return (
     <Alert status="danger">
@@ -135,7 +136,7 @@ function BypassTable({ items }: { items: DockerBypass[] }) {
   return (
     <section className="flex min-w-0 flex-col gap-2" aria-labelledby="firewall-bypass">
       <SectionTitle id="firewall-bypass">{BYPASS_TITLE}</SectionTitle>
-      <p className="text-xs text-muted">Docker le apre scrivendo direttamente in iptables: le regole sopra non le filtrano.</p>
+      <p className="min-h-8 text-xs text-muted">Docker le apre scrivendo direttamente in iptables: le regole ufw non le filtrano.</p>
       <Table variant="secondary" className="table-root--compact">
         <Table.ScrollContainer>
           <Table.Content aria-label={BYPASS_TITLE} className="min-w-0">
@@ -174,7 +175,7 @@ const skeleton = (
 
 export function FirewallCard({ className }: { className?: string }) {
   const part = useOverviewPart("firewall");
-  const generatedAt = useOverview().data?.generated_at ?? 0;
+  const receivedAt = useOverview().dataUpdatedAt;
   return (
     <BlockCard
       block="firewall"
@@ -198,10 +199,11 @@ export function FirewallCard({ className }: { className?: string }) {
       <PartView part={part} skeleton={skeleton}>
         {(fw) => (
           <>
-            {fw.pending && <PendingAlert pending={fw.pending} generatedAt={generatedAt} />}
+            {fw.pending && <PendingAlert pending={fw.pending} receivedAt={receivedAt} />}
             <div className="grid items-start gap-10 lg:grid-cols-[3fr_2fr]">
               <section className="flex min-w-0 flex-col gap-2" aria-labelledby="firewall-regole">
                 <SectionTitle id="firewall-regole">Regole ufw</SectionTitle>
+                <p className="min-h-8 text-xs text-muted">In ordine di valutazione: vale la prima che corrisponde. Il lucchetto segna le regole che non si possono togliere.</p>
                 <RulesTable rules={fw.rules} />
               </section>
               <BypassTable items={fw.docker_bypass} />

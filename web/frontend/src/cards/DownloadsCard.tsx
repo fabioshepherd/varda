@@ -28,18 +28,21 @@ const STATE_IT: Record<string, string> = {
   missingFiles: "file mancanti",
 };
 
-/** Stati "normali": non servono parole, basta la barra. */
-const NORMAL_STATES = new Set(["downloading", "forcedDL", "uploading", "forcedUP", "stalledUP", "queuedUP", "pausedUP", "stoppedUP"]);
+/** Riga di dettaglio quando il torrent non scarica né condivide: lo stato a parole. */
+const IDLE_TEXT: Record<string, string> = { ...STATE_IT, stalledDL: "nessuna fonte" };
 
+function detailText(t: Torrent): string {
+  if (t.progress >= 1) return t.upspeed > 0 ? `in condivisione · ↑ ${formatRate(t.upspeed)}` : "completato";
+  if (t.dlspeed > 0) {
+    return `↓ ${formatRate(t.dlspeed)}${t.eta_s !== null && t.eta_s > 0 ? ` · mancano ${formatDuration(t.eta_s)}` : ""}`;
+  }
+  return IDLE_TEXT[t.state] ?? t.state;
+}
+
+/** Ogni riga ha la stessa forma: nome e %, barra, una riga di dettaglio (chip del problema in linea). */
 function TorrentItem({ t }: { t: Torrent }) {
   const done = t.progress >= 1;
   const color = t.problem === "errore" ? "danger" : t.problem === "bloccato" ? "warning" : done ? "success" : "accent";
-  const detail = done
-    ? `in condivisione · ↑ ${formatRate(t.upspeed)}`
-    : t.dlspeed > 0
-      ? `↓ ${formatRate(t.dlspeed)}${t.eta_s !== null && t.eta_s > 0 ? ` · mancano ${formatDuration(t.eta_s)}` : ""}`
-      : null;
-  const stateText = t.problem ?? (NORMAL_STATES.has(t.state) ? null : (STATE_IT[t.state] ?? t.state));
   return (
     <li className="flex flex-col gap-2 py-3 first:pt-0 last:pb-0">
       <div className="flex items-baseline justify-between gap-3">
@@ -62,16 +65,14 @@ function TorrentItem({ t }: { t: Torrent }) {
           <ProgressBar.Fill />
         </ProgressBar.Track>
       </ProgressBar>
-      {(detail || stateText) && (
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
-          {stateText && (
-            <Chip size="sm" variant="soft" color={t.problem === "errore" ? "danger" : "warning"}>
-              {stateText}
-            </Chip>
-          )}
-          {detail && <span className="tabular-nums">{detail}</span>}
-        </div>
-      )}
+      <div data-slot="torrent-detail" className="flex min-h-5 items-center gap-2 text-xs text-muted tabular-nums">
+        {t.problem && (
+          <Chip size="sm" variant="soft" color={t.problem === "errore" ? "danger" : "warning"}>
+            {t.problem}
+          </Chip>
+        )}
+        <span className="truncate">{detailText(t)}</span>
+      </div>
     </li>
   );
 }
@@ -81,7 +82,7 @@ function MagnetSlot() {
   return (
     <div
       data-slot="magnet"
-      className="flex items-center justify-between gap-3 rounded-xl border border-dashed border-border px-4 py-3 text-sm text-muted"
+      className="flex items-center justify-between gap-3 rounded-md border border-dashed border-border px-4 py-3 text-sm text-muted"
     >
       <span>Aggiungi un magnet</span>
       <span className="text-xs">in arrivo</span>
@@ -94,11 +95,11 @@ const skeleton = (
     {[0, 1, 2].map((i) => (
       <div key={i} className="flex flex-col gap-2">
         <div className="flex justify-between gap-4">
-          <Skeleton className="h-4 w-2/3 rounded" />
-          <Skeleton className="h-4 w-8 rounded" />
+          <Skeleton className="h-4 w-2/3 rounded-sm" />
+          <Skeleton className="h-4 w-8 rounded-sm" />
         </div>
-        <Skeleton className="h-1.5 w-full rounded-full" />
-        <Skeleton className="h-3 w-1/2 rounded" />
+        <Skeleton className="h-1 w-full rounded-sm" />
+        <Skeleton className="h-3 w-1/2 rounded-sm" />
       </div>
     ))}
   </>
@@ -151,6 +152,7 @@ export function DownloadsCard({ className }: { className?: string }) {
           <ShowMore
             items={sortTorrents(torrents)}
             limit={TORRENT_LIMIT}
+            fill
             className="flex flex-col divide-y divide-separator"
             render={(t) => <TorrentItem key={t.hash} t={t} />}
           />

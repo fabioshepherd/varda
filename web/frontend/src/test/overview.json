@@ -716,7 +716,7 @@
         {
             "id": "torrent:bloccato",
             "level": "avviso",
-            "text": "1 torrent bloccati",
+            "text": "1 torrent bloccato",
             "block": "download"
         },
         {
@@ -728,7 +728,7 @@
         {
             "id": "images",
             "level": "info",
-            "text": "1 immagini aggiornabili",
+            "text": "1 immagine aggiornabile",
             "block": "aggiornamenti"
         }
     ]

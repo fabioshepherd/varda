@@ -114,6 +114,7 @@ export function ContainersCard({ className }: { className?: string }) {
             <ShowMore
               items={sorted}
               limit={CONTAINER_LIMIT}
+              fill
               className="flex flex-col"
               render={(c) => <ContainerRow key={c.name} c={c} updatable={updatable.has(c.image)} />}
             />

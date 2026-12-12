@@ -4,7 +4,7 @@ import type { Part } from "../api/queries";
 import { Unavailable } from "./Unavailable";
 
 /** Valori di `TodoItem.block` mandati dall'agente (`pokedex_azioni/todo.py`). */
-export type BlockId = "sistema" | "container" | "download" | "aggiornamenti" | "sicurezza" | "firewall" | "pi" | "storico";
+export type BlockId = "sistema" | "container" | "download" | "aggiornamenti" | "sicurezza" | "firewall" | "storico";
 
 export const blockElementId = (block: string) => `blocco-${block}`;
 export const blockHeadingId = (block: string) => `titolo-${block}`;
@@ -39,7 +39,7 @@ export function BlockCard({ block, title, description, busy, actions, className,
         className,
       )}
     >
-      <Card.Header>
+      <Card.Header className="gap-1 pb-1">
         <Card.Title
           id={headingId}
           tabIndex={-1}
@@ -49,7 +49,7 @@ export function BlockCard({ block, title, description, busy, actions, className,
         </Card.Title>
         {description !== undefined && <Card.Description>{description}</Card.Description>}
       </Card.Header>
-      <Card.Content className="flex min-w-0 flex-col gap-4">{children}</Card.Content>
+      <Card.Content className="flex min-w-0 flex-1 flex-col gap-4">{children}</Card.Content>
       {actions !== undefined && <Card.Footer className="flex flex-wrap gap-2">{actions}</Card.Footer>}
     </Card>
   );

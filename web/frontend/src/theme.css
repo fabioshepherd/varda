@@ -1,14 +1,21 @@
 /*
  * Tema di BadServer: palette sobria su base HeroUI (skill `heroui-theming`, livello 1: token).
  * Verde/ambra/rosso (success/warning/danger) solo per gli stati; l'accento è un blu ardesia
- * poco saturo. Chiaro/scuro seguono il sistema (`useTheme("system")` in App.tsx).
+ * poco saturo. Chiaro/scuro seguono il browser dal vivo (`public/color-scheme.js`).
  * Contrasti verificati AA (≥ 4,5:1) per testo su superficie e per i chip soft.
  */
 @layer theme {
   :root {
     --accent: oklch(0.5 0.08 255);
     --accent-foreground: var(--snow);
-    --radius: 0.625rem;
+    /*
+     * Forme poco arrotondate (richiesta del proprietario): base 3 px, quindi chip, intestazioni
+     * delle tabelle e avatar piccolo a 6 px (rounded-2xl), card, avvisi, popover e toast a 8 px
+     * (rounded-3xl fissato qui). In px perché la forma non segua la dimensione del testo.
+     * Pillole solo per i pallini di stato (rounded-full in StatusDot).
+     */
+    --radius: 3px;
+    --radius-3xl: 8px;
     --tooltip-delay: 500ms;
     --tooltip-close-delay: 150ms;
     --skeleton-animation: pulse;
@@ -59,12 +66,6 @@
   }
 }
 
-/* Cerchio grande per i numeri della Panoramica (disco). */
-@layer components {
-  .progress-circle--xl .progress-circle__track {
-    @apply size-16;
-  }
-}
 
 /* Cambio scheda: dissolvenza breve, nulla se l'utente riduce le animazioni. */
 @layer components {
@@ -83,5 +84,12 @@
   from {
     opacity: 0;
     transform: translateY(4px);
+  }
+}
+
+/* Controlli (pulsanti) a 6 px come i chip; le card restano a 8 px. */
+@layer components {
+  .button {
+    @apply rounded-2xl;
   }
 }

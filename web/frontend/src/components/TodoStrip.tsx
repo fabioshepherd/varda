@@ -1,7 +1,7 @@
-import { Alert, Chip } from "@heroui/react";
+import { Alert, Chip, Tooltip } from "@heroui/react";
 import { Button as AriaButton } from "react-aria-components";
 import { useOverview } from "../api/queries";
-import type { TodoLevel } from "../api/types";
+import type { TodoItem, TodoLevel } from "../api/types";
 import { blockElementId, blockHeadingId } from "./Card";
 
 /** Colore e segno visibile per livello: il colore da solo non basta. */
@@ -12,6 +12,16 @@ const LEVEL: Record<TodoLevel, { color: "danger" | "warning" | "default"; label:
 };
 
 const HIGHLIGHT_MS = 1600;
+
+/**
+ * Testo breve per la striscia, dal tipo di voce (`id` dell'agente, `pokedex_azioni/todo.py`):
+ * il testo completo dell'agente resta nel tooltip e nel nome accessibile.
+ */
+export function shortTodoText(item: Pick<TodoItem, "id" | "text">): string {
+  if (item.id.startsWith("qbit-setup:")) return "qBittorrent da configurare";
+  // "4 aggiornamenti apt (toccano Docker: …)", "3 accessi SSH falliti (24 h)": via la parentesi finale
+  return item.text.replace(/\s*\([^()]*\)$/, "");
+}
 
 /** Porta al blocco: scorre fino alla card, sposta il focus sul titolo e la evidenzia un attimo. */
 export function goToBlock(block: string) {
@@ -42,18 +52,14 @@ export function TodoStrip({ onNavigate = goToBlock }: { onNavigate?: (block: str
       : "default";
 
   return (
-    <Alert status={status} role="region" aria-label="Da fare" className="items-start">
+    <Alert status={status} role="region" aria-label="Da fare" className="items-center py-3">
       <Alert.Content>
-        <div className="flex items-start gap-x-3">
-          <span className="shrink-0 pt-0.5 text-sm font-semibold tracking-wide">⚠ DA FARE:</span>
-          <ul className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1 gap-y-1.5">
-            {todo.map((item, i) => (
-              <li key={item.id} className="flex items-center gap-1">
-                {i > 0 && (
-                  <span aria-hidden="true" className="text-muted">
-                    ·
-                  </span>
-                )}
+        <div className="flex items-center gap-x-3">
+          <span className="shrink-0 text-sm font-semibold">Da fare</span>
+          <ul className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
+            {todo.map((item) => {
+              const short = shortTodoText(item);
+              const chip = (
                 <AriaButton
                   aria-label={`${item.text} (${LEVEL[item.level].label}): vai al blocco`}
                   className="cursor-(--cursor-interactive) rounded-2xl outline-none focus-visible:focus-ring data-[hovered=true]:opacity-80"
@@ -65,11 +71,23 @@ export function TodoStrip({ onNavigate = goToBlock }: { onNavigate?: (block: str
                         {LEVEL[item.level].mark}
                       </span>
                     )}
-                    <Chip.Label>{item.text}</Chip.Label>
+                    <Chip.Label>{short}</Chip.Label>
                   </Chip>
                 </AriaButton>
-              </li>
-            ))}
+              );
+              return (
+                <li key={item.id} className="flex">
+                  {short === item.text ? (
+                    chip
+                  ) : (
+                    <Tooltip delay={300}>
+                      {chip}
+                      <Tooltip.Content>{item.text}</Tooltip.Content>
+                    </Tooltip>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         </div>
       </Alert.Content>

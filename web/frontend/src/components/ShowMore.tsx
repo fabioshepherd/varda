@@ -1,4 +1,4 @@
-import { Button, Disclosure } from "@heroui/react";
+import { Button, Disclosure, cn } from "@heroui/react";
 import type { ReactNode } from "react";
 
 interface ShowMoreProps<T> {
@@ -9,15 +9,20 @@ interface ShowMoreProps<T> {
   /** Testo del pulsante, es. "mostra tutti". Il numero dei nascosti viene aggiunto. */
   label?: string;
   className?: string;
+  /**
+   * Distribuisce le righe visibili sull'altezza disponibile: in una riga della griglia la card
+   * più corta non lascia un vuoto in fondo.
+   */
+  fill?: boolean;
 }
 
 /** Lista lunga: i primi `limit` elementi, gli altri dietro "mostra tutti (N)". */
-export function ShowMore<T>({ items, limit, render, label = "mostra tutti", className }: ShowMoreProps<T>) {
+export function ShowMore<T>({ items, limit, render, label = "mostra tutti", className, fill }: ShowMoreProps<T>) {
   const head = items.slice(0, limit);
   const rest = items.slice(limit);
   return (
-    <div className="flex flex-col">
-      <ul className={className}>{head.map(render)}</ul>
+    <div className={cn("flex flex-col", fill && "flex-1")}>
+      <ul className={cn(className, fill && "flex-1 justify-between")}>{head.map(render)}</ul>
       {rest.length > 0 && (
         <Disclosure>
           {({ isExpanded }) => (

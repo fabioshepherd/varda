@@ -6,6 +6,7 @@ import {
   formatPercent,
   formatRate,
   formatRelative,
+  formatShortDateTime,
   formatTemp,
 } from "./format";
 
@@ -23,6 +24,10 @@ describe("format (it-IT)", () => {
     expect(formatTemp(52.4)).toBe("52 °C");
     expect(formatLoad([0.42, 0.5, 1])).toBe("0,42 · 0,50 · 1,00");
     expect(formatPercent(77.5)).toBe("77,5%");
+  });
+
+  it("formats a short date and time for captions", () => {
+    expect(formatShortDateTime(new Date(2026, 11, 8, 11, 5).getTime())).toBe("8 dic, 11:05");
   });
 
   it("formats durations compactly", () => {

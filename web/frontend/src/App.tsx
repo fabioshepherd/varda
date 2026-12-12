@@ -1,4 +1,4 @@
-import { Alert, Badge, Button, Tabs, useTheme } from "@heroui/react";
+import { Alert, Button, Chip, Tabs } from "@heroui/react";
 import { useCallback, useEffect, useState } from "react";
 import { describeError } from "./api/client";
 import { useOverview } from "./api/queries";
@@ -6,7 +6,6 @@ import { ContainersCard } from "./cards/ContainersCard";
 import { DownloadsCard } from "./cards/DownloadsCard";
 import { FirewallCard } from "./cards/FirewallCard";
 import { HistoryCard } from "./cards/HistoryCard";
-import { PiCard } from "./cards/PiCard";
 import { SecurityCard } from "./cards/SecurityCard";
 import { SystemCard } from "./cards/SystemCard";
 import { UpdatesCard } from "./cards/UpdatesCard";
@@ -45,17 +44,17 @@ function TabLabel({ id, label }: { id: TabId; label: string }) {
   const { count, critical } = useTodoCount(id);
   if (id === "panoramica" || count === 0) return <>{label}</>;
   return (
-    <Badge.Anchor className="pe-3">
+    <span className="flex items-center gap-2">
       {label}
-      <Badge aria-hidden="true" size="sm" color={critical ? "danger" : "warning"}>
+      <Chip aria-hidden="true" size="sm" variant="soft" color={critical ? "danger" : "warning"} className="min-w-5 justify-center px-1.5 tabular-nums">
         {count}
-      </Badge>
+      </Chip>
       <span className="sr-only">, {count} da fare</span>
-    </Badge.Anchor>
+    </span>
   );
 }
 
-/** Panoramica (spec §5.5): numeri grandi, poi Download | Container, Aggiornamenti | Pi. */
+/** Panoramica (spec §5.5): numeri grandi, poi Download | Container, poi Aggiornamenti. */
 function Overview() {
   return (
     <div className="flex flex-col gap-6">
@@ -63,16 +62,13 @@ function Overview() {
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         <DownloadsCard className="lg:col-span-7" />
         <ContainersCard className="lg:col-span-5" />
-        <UpdatesCard className="lg:col-span-8" />
-        <PiCard className="lg:col-span-4" />
+        <UpdatesCard className="lg:col-span-12" />
       </div>
     </div>
   );
 }
 
 export function App() {
-  // Chiaro/scuro come il sistema; HeroUI mette classe e data-theme su <html>.
-  useTheme("system");
   const [tab, setTab] = useHashTab();
   const [target, setTarget] = useState<string | null>(null);
 
