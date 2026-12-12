@@ -6,15 +6,18 @@ import pytest
 
 from pokedex_agent.db import Db
 from pokedex_azioni import actions
-from pokedex_azioni.config import AGENT_BIN
+from pokedex_azioni.config import AGENT_BIN, Config, LockedRule
 from pokedex_azioni.containers import Container
 from pokedex_azioni.downloads import MagnetRequest, QbitClient
-from pokedex_azioni.jobs import JobRunner
+from pokedex_azioni.jobs import JobRunner, write_job_result
 from pokedex_azioni.models import ActionError
 from pokedex_azioni.runner import FakeRunner, RunResult
 
 HASH = "a" * 40
 URI = f"magnet:?xt=urn:btih:{HASH}&dn=Segreto"
+
+
+OKR = RunResult(0, "", "")
 
 
 class Auto(dict):
@@ -24,6 +27,9 @@ class Auto(dict):
 
     def __missing__(self, key):
         return RunResult(self.rc, "", "err" if self.rc else "")
+
+
+CFG = Config(allowed_login="fabio@example.com", locked_rules=[LockedRule(port="22")])
 
 
 def db_of(tmp_path: Path) -> Db:
@@ -41,7 +47,7 @@ def jobs_of(tmp_path: Path):
     runner = FakeRunner({})
     runner.responses = Auto()
     db = db_of(tmp_path)
-    return JobRunner(runner, db), runner, db
+    return JobRunner(runner, db, tmp_path / "state"), runner, db
 
 
 def test_apt_upgrade_argv(tmp_path: Path) -> None:
@@ -54,19 +60,55 @@ def test_apt_upgrade_argv(tmp_path: Path) -> None:
 def test_images_update_all_and_one(tmp_path: Path) -> None:
     jobs, runner, db = jobs_of(tmp_path)
     projects = {"a": "/srv/a", "b": "/srv/b"}
-    actions.images_update(jobs, projects, None)
+    actions.images_update(jobs, CFG, projects, None)
     assert runner.calls[0][-4:] == [AGENT_BIN, "run-compose-update", "/srv/a", "/srv/b"]
-    actions.images_update(jobs, projects, "b")
-    assert runner.calls[1][-3:] == [AGENT_BIN, "run-compose-update", "/srv/b"]
+    actions.images_update(jobs, CFG, projects, "b")
+    starts = [c for c in runner.calls if c[0] == "systemd-run"]
+    assert starts[1][-3:] == [AGENT_BIN, "run-compose-update", "/srv/b"]
     assert db.audit_list()[0].params == {"project": "b"}
 
 
 def test_images_update_excluded_project_refused(tmp_path: Path) -> None:
     jobs, runner, db = jobs_of(tmp_path)
     with pytest.raises(ActionError) as e:
-        actions.images_update(jobs, {"a": "/srv/a"}, "pokedex")
+        actions.images_update(jobs, CFG, {"a": "/srv/a"}, "nope")
     assert e.value.status == 404
     assert runner.calls == [] and db.audit_list() == []
+
+
+def test_images_update_excluded_present_in_dict_409(tmp_path: Path) -> None:
+    jobs, runner, db = jobs_of(tmp_path)
+    with pytest.raises(ActionError) as e:
+        actions.images_update(jobs, CFG, {"pokedex": "/srv/p"}, "pokedex")
+    assert e.value.status == 409 and runner.calls == []
+
+
+def test_images_update_all_skips_excluded(tmp_path: Path) -> None:
+    jobs, runner, _ = jobs_of(tmp_path)
+    actions.images_update(jobs, CFG, {"pokedex": "/srv/p", "a": "/srv/a"}, None)
+    assert runner.calls[0][-3:] == [AGENT_BIN, "run-compose-update", "/srv/a"]
+
+
+def test_concurrent_updates_409_and_reboot_409(tmp_path: Path) -> None:
+    jobs, runner, db = jobs_of(tmp_path)
+    runner.responses = Auto()
+    job = actions.apt_upgrade(jobs)
+    unit = ("systemctl", "show", f"{job.id}.service", "--property=LoadState,ActiveState,SubState")
+    runner.responses[unit] = RunResult(0, "LoadState=loaded\nActiveState=active\n", "")
+    runner.responses[
+        ("journalctl", "-u", f"{job.id}.service", "-o", "cat", "--no-pager", "-n", "2000")
+    ] = OKR
+    with pytest.raises(ActionError) as e:
+        actions.apt_upgrade(jobs)
+    assert e.value.status == 409 and "già in corso" in str(e.value)
+    with pytest.raises(ActionError) as e:
+        actions.images_update(jobs, CFG, {"a": "/a"}, None)
+    assert e.value.status == 409
+    with pytest.raises(ActionError) as e:
+        actions.reboot(runner, db, jobs)
+    assert e.value.status == 409
+    write_job_result(tmp_path / "state", job.id, 0)
+    assert actions.reboot(runner, db, jobs).ok
 
 
 def test_restart_unknown_container_404(tmp_path: Path) -> None:
@@ -101,7 +143,7 @@ def test_reboot_scheduled_with_delay(tmp_path: Path) -> None:
     runner = FakeRunner({})
     runner.responses = Auto()
     db = db_of(tmp_path)
-    r = actions.reboot(runner, db)
+    r = actions.reboot(runner, db, JobRunner(runner, db, tmp_path / "state"))
     assert r.ok
     assert runner.calls == [
         ["systemd-run", "--on-active=5", "--unit=pokedex-reboot", "systemctl", "reboot"]
@@ -136,6 +178,18 @@ def test_add_magnet_btmh_hash(tmp_path: Path) -> None:
     assert db.audit_list()[0].params == {"kind": "serie", "hash": h}
 
 
+def test_add_magnet_auth_error_502(tmp_path: Path) -> None:
+    def handler(req: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, text="Fails.")
+
+    client = QbitClient("http://q", "u", "p", transport=httpx.MockTransport(handler))
+    db = db_of(tmp_path)
+    with pytest.raises(ActionError) as e:
+        actions.add_magnet(client, db, MagnetRequest(uri=URI, kind="film"))
+    assert e.value.status == 502 and "autenticazione" in str(e.value)
+    assert "autenticazione" in db.audit_list()[0].log
+
+
 @pytest.mark.parametrize("kw", [{"status": 500}, {"raise_conn": True}])
 def test_add_magnet_qbit_error_502(tmp_path: Path, kw) -> None:
     db = db_of(tmp_path)
@@ -150,9 +204,9 @@ def test_add_magnet_qbit_error_502(tmp_path: Path, kw) -> None:
 def test_every_action_writes_audit(tmp_path: Path) -> None:
     jobs, runner, db = jobs_of(tmp_path)
     actions.apt_upgrade(jobs)
-    actions.images_update(jobs, {"a": "/a"}, None)
+    actions.images_update(jobs, CFG, {"a": "/a"}, None)
     actions.restart_container(runner, db, [ctr("web")], "web")
-    actions.reboot(runner, db)
+    actions.reboot(runner, db, JobRunner(runner, db, tmp_path / "state"))
     actions.add_magnet(qbit(), db, MagnetRequest(uri=URI, kind="film"))
     assert [e.action for e in db.audit_list()][::-1] == [
         "apt_upgrade", "images_update", "restart_container", "reboot", "add_magnet",

@@ -4,7 +4,7 @@ import re
 
 import httpx
 
-from pokedex_azioni.config import AGENT_BIN
+from pokedex_azioni.config import AGENT_BIN, Config
 from pokedex_azioni.containers import Container
 from pokedex_azioni.downloads import MagnetRequest, QbitAuthError, QbitClient
 from pokedex_azioni.jobs import Job, JobRunner
@@ -15,14 +15,25 @@ _HASH_RE = re.compile(r"urn:btih:([0-9a-fA-F]{40}|[A-Za-z2-7]{32})|urn:btmh:([0-
 
 
 def apt_upgrade(jobs: JobRunner) -> Job:
+    _refuse_if_updating(jobs)
     return jobs.start("apt_upgrade", {}, [AGENT_BIN, "run-apt-upgrade"])
 
 
-def images_update(jobs: JobRunner, projects: dict[str, str], project: str | None) -> Job:
+def _refuse_if_updating(jobs: JobRunner) -> None:
+    if jobs.running("apt_upgrade", "images_update"):
+        raise ActionError(409, "un aggiornamento è già in corso")
+
+
+def images_update(
+    jobs: JobRunner, cfg: Config, projects: dict[str, str], project: str | None
+) -> Job:
+    if project is not None and project in cfg.excluded_projects:
+        raise ActionError(409, "questo progetto è escluso dagli aggiornamenti")
+    _refuse_if_updating(jobs)
     if project is None:
         if not projects:
             raise ActionError(404, "nessun progetto da aggiornare")
-        dirs = list(projects.values())
+        dirs = [d for p, d in projects.items() if p not in cfg.excluded_projects]
     else:
         if project not in projects:
             raise ActionError(404, "progetto sconosciuto o escluso")
@@ -51,7 +62,9 @@ def restart_container(
     return ActionResult(ok=ok, message=message, audit_id=audit_id)
 
 
-def reboot(runner: Runner, db: AuditLog) -> ActionResult:
+def reboot(runner: Runner, db: AuditLog, jobs: JobRunner) -> ActionResult:
+    if jobs.running():
+        raise ActionError(409, "un job è in corso")
     argv = ["systemd-run", "--on-active=5", "--unit=pokedex-reboot", "systemctl", "reboot"]
     try:
         res = runner.run(argv)
@@ -73,8 +86,13 @@ def add_magnet(client: QbitClient, db: AuditLog, req: MagnetRequest) -> ActionRe
     params = {"kind": req.kind, "hash": _magnet_hash(req.uri)}
     try:
         client.add_magnet(req.uri, req.kind)
-    except (httpx.HTTPError, QbitAuthError) as e:
-        db.audit("add_magnet", params, "errore", f"qBittorrent: {type(e).__name__}")
+    except QbitAuthError as e:
+        db.audit("add_magnet", params, "errore", "qBittorrent: autenticazione fallita")
+        raise ActionError(502, "qBittorrent: autenticazione fallita") from e
+    except httpx.HTTPError as e:
+        db.audit(
+            "add_magnet", params, "errore", f"qBittorrent non raggiungibile: {type(e).__name__}"
+        )
         raise ActionError(502, "qBittorrent non raggiungibile") from e
     audit_id = db.audit("add_magnet", params, "ok")
     return ActionResult(ok=True, message="Magnet aggiunto", audit_id=audit_id)
