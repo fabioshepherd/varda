@@ -281,6 +281,14 @@ def test_static_never_escapes_dir(client: TestClient) -> None:
         assert "fuori dalla cartella" not in r.text, path
 
 
+def test_static_null_byte_is_404(client: TestClient) -> None:
+    """Path con un byte nullo: `resolve()` solleva ValueError; risposta 404, mai 500."""
+    for path in ("/%00", "/assets/app.js%00.txt", "/a%00b/c"):
+        r = client.get(path, headers=AUTH)
+        assert r.status_code == 404, path
+        assert r.json() == NOT_FOUND
+
+
 def test_static_only_get(client: TestClient) -> None:
     r = client.post("/firewall", headers=POST_OK, json={})
     assert r.status_code == 404

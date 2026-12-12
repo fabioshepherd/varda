@@ -16,7 +16,7 @@ Container non root, senza segreti. Sta fra `tailscale serve` e l'agente: autenti
 - Accesso: `Tailscale-User-Login` presente una sola volta e uguale a `POKEDEX_ALLOWED_LOGIN` (parte locale esatta, dominio senza maiuscole), altrimenti 403. Metodi diversi da GET/HEAD: `Sec-Fetch-Site: same-origin`, oppure (se manca) `Origin` = `https://<Host>` o `https://<X-Forwarded-Host>`, altrimenti 403; `Content-Type` non JSON → 415.
 - Corpo massimo 16 KiB (413). Tempi verso l'agente: 15 s per GET, 100 s per POST (il lucchetto dell'agente attende fino a 90 s). Agente irraggiungibile → 502 `agente non raggiungibile`; tempo scaduto → 504 `l'agente non ha risposto in tempo`.
 - Errori sempre `{"detail": str}` in italiano. Documentazione OpenAPI di FastAPI disattivata.
-- File statici: solo dentro `POKEDEX_STATIC_DIR`; percorso sconosciuto → `index.html` con `Cache-Control: no-store`.
+- File statici: solo dentro `POKEDEX_STATIC_DIR`; percorso sconosciuto → `index.html` con `Cache-Control: no-store`. Percorso con un byte nullo → 404 (mai 500).
 - I test di autenticazione e CSRF non si indeboliscono né si cancellano.
 
 ## Configurazione (variabili d'ambiente)

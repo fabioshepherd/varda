@@ -61,8 +61,12 @@ def create_app(
         if static_root is None:
             return proxy.error(404, NOT_FOUND)
         index = static_root / "index.html"
-        candidate = (static_root / path.lstrip("/")).resolve()
-        if candidate != index and candidate.is_relative_to(static_root) and candidate.is_file():
+        try:
+            candidate = (static_root / path.lstrip("/")).resolve()
+            found = candidate.is_relative_to(static_root) and candidate.is_file()
+        except ValueError:  # byte nullo nel percorso: nessun file ha questo nome
+            return proxy.error(404, NOT_FOUND)
+        if candidate != index and found:
             return FileResponse(candidate)
         if not index.is_file():
             return proxy.error(404, NOT_FOUND)
