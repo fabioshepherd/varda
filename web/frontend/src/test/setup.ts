@@ -1,4 +1,5 @@
 import "@testing-library/jest-dom/vitest";
+import { toast } from "@heroui/react";
 import { cleanup } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll, vi } from "vitest";
 import { server } from "./handlers";
@@ -29,6 +30,8 @@ beforeAll(() => server.listen({ onUnhandledFrame: "error" }));
 afterEach(() => {
   cleanup();
   window.location.hash = "";
+  sessionStorage.clear(); // ultimo job seguito (JobLog)
+  toast.clear();
   server.resetHandlers();
 });
 afterAll(() => server.close());

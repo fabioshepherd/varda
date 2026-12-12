@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, apiGet, apiPost } from "./client";
-import type { Me, Overview, Unavailable } from "./types";
+import type { Job, Me, Overview, Unavailable } from "./types";
 
 export const overviewKey = ["overview"] as const;
 export const meKey = ["me"] as const;
@@ -32,6 +32,23 @@ export function useApiMutation<TResult, TBody = Record<string, unknown>>(path: s
   return useMutation<TResult, unknown, TBody>({
     mutationFn: (body) => apiPost<TResult>(path, body),
     onSettled: () => client.invalidateQueries({ queryKey: overviewKey }),
+  });
+}
+
+/** Un job (apt, immagini) va riletto ogni 2 s finché è in corso (piano, Task 14). */
+export const JOB_POLL_MS = 2_000;
+
+export const jobKey = (id: string) => ["job", id] as const;
+
+/** Stato e log di un job; smette di interrogare l'agente appena il job è finito. */
+export function useJob(id: string | null, pollMs: number = JOB_POLL_MS) {
+  return useQuery({
+    queryKey: jobKey(id ?? ""),
+    queryFn: () => apiGet<Job>(`/jobs/${encodeURIComponent(id ?? "")}`),
+    enabled: id !== null,
+    refetchInterval: (query) => (query.state.data?.state === "in_corso" ? pollMs : false),
+    refetchIntervalInBackground: true,
+    refetchOnWindowFocus: false,
   });
 }
 

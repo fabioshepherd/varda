@@ -30,8 +30,8 @@ describe("DownloadsCard", () => {
     expect(stuck.parentElement).toHaveTextContent("nessuna fonte");
     // stato normale: nessuna parola, solo la barra
     expect(within(card).queryByText("in download")).not.toBeInTheDocument();
-    // posto riservato al campo magnet (Task 14)
-    expect(within(card).getByText("Aggiungi un magnet")).toBeInTheDocument();
+    // campo magnet in cima alla card
+    expect(within(card).getByRole("form", { name: "Aggiungi un magnet" })).toBeInTheDocument();
   });
 
   it("says so when there are no torrents", async () => {

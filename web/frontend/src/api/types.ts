@@ -19,6 +19,13 @@ export type UfwRule = S["UfwRule"];
 export type DockerBypass = S["DockerBypass"];
 export type TodoItem = S["TodoItem"];
 export type TodoLevel = TodoItem["level"];
+export type AptPackage = S["AptPackage"];
+export type Job = S["Job"];
+export type JobState = Job["state"];
+export type ActionResult = S["ActionResult"];
+export type MagnetRequest = S["MagnetRequest"];
+export type ImagesUpdateRequest = S["ImagesUpdateRequest"];
+export type RestartRequest = S["RestartRequest"];
 
 /** Risposta di `/api/me`: la fornisce il backend web, non l'agente, quindi non è nello schema. */
 export interface Me {

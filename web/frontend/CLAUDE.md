@@ -15,6 +15,9 @@ React 19 + Vite 8 + TypeScript, **HeroUI v3** (`@heroui/react` 3.2.x, React Aria
 - Testi dell'interfaccia in italiano; codice e identificatori in inglese. Numeri e tempi solo da `src/format.ts` (it-IT: "2,1 MB/s", "52 °C", "12 g 3 h").
 - Dati solo tramite gli hook di `src/api/queries.ts` (`useOverview`, `useMe`, `useOverviewPart`); chiamate solo con `apiGet`/`apiPost` di `src/api/client.ts` (errori → `ApiError(status, detail)`; 502/504 = "agente non disponibile", 403 = "accesso non consentito").
 - Azioni (Task 14–15): `useApiMutation(path)` in `queries.ts` (POST JSON, poi rilegge la panoramica); pulsanti nello slot `actions` di `BlockCard`. Intervallo di aggiornamento: `OVERVIEW_REFETCH_MS` / parametro di `useOverview`.
+- Ogni azione: pulsante → `ConfirmDialog` (`AlertDialog`, fuoco su "Annulla", Escape annulla, `tone="danger"` per riavvii e firewall, `requireText="RIAVVIA"` solo per la Pi) → mutazione. Annullare non chiama mai l'API (test). Esiti brevi e rifiuti dell'agente (409, 503 "agente occupato", 404) come `Toast` col `detail` dell'agente: `showResult`/`showActionError` in `components/ActionResult.tsx`. Il 400 del magnet va sotto il campo (`FieldError`).
+- Job (apt, immagini): `useJob(id)` rilegge ogni 2 s (`JOB_POLL_MS`) finché `state === "in_corso"`. `JobsProvider` (in `Providers.tsx`, insieme a `Toast.Provider`) segue l'ultimo job avviato (`useJobs().track(job, kind, title)`), apre il log (`Modal`, `<pre>` che segue la coda se non si è scorso in su) e lo tiene in `sessionStorage` (`pokedex.job`): l'agente non espone i job in corso nella panoramica. Chiudere il log non annulla il job. `JobButton` mostra "in corso" (riapre il log) per il suo `kind` (`apt`, `images`, `images:<progetto>`) e si disabilita mentre ne gira un altro. Job finito a log chiuso → toast.
+- Pulsanti calmi: `ghost`/`secondary` piccoli, colore solo per ciò che chiede attenzione; icone sole con `aria-label` e `Tooltip`.
 - Tipi solo da `src/api/schema.d.ts`, generato (`npm run gen:api`, che esporta prima `agent/openapi.json`); alias in `src/api/types.ts`. Non modificare `schema.d.ts` a mano; rigenerarlo dopo ogni modifica alle rotte dell'agente e versionarlo.
 - Titoli: `h1` BadServer, `h2` blocchi (`Card.Title` reso come `h2`), `h3` sezioni (`SectionTitle`); niente livelli saltati (test in `App.test.tsx`).
 - Ogni blocco è un `BlockCard` (`src/components/Card.tsx`, regione `blocco-<block>`, titolo `titolo-<block>` con `tabIndex=-1`) e ogni parte passa da `PartView`: quattro stati obbligatori (caricamento con `Skeleton` a forma del contenuto, vuoto, errore, non disponibile con `Unavailable`) più `null` = "non ancora calcolato".
@@ -33,14 +36,14 @@ React 19 + Vite 8 + TypeScript, **HeroUI v3** (`@heroui/react` 3.2.x, React Aria
 - Le schede diverse da Panoramica mostrano il numero di voci "Da fare" in un `Chip` accanto all'etichetta (non un `Badge` sovrapposto).
 
 ## Dove vanno le prossime funzioni
-- Task 14 (comandi): campo magnet in `MagnetSlot` (`DownloadsCard`); Riavvia/Aggiorna immagine nella riga di `ContainerRow`; "Aggiorna pacchetti"/"Aggiorna immagini" nello slot azione di `SummaryLine` (`UpdatesCard`); "Riavvia la Pi" al posto di `RebootSlot` nelle `actions` di `UpdatesCard`; categoria Film/Serie con `ToggleButtonGroup`; esito delle azioni con `Toast`. Sempre `useApiMutation` + conferma.
+- Comandi (Task 14, fatti): `MagnetForm` in cima a `DownloadsCard`; ↻ (solo `restartable`) e "Aggiorna" (immagine aggiornabile, progetto compose noto, non escluso) nella riga di `ContainerRow`; "Aggiorna apt"/"Aggiorna tutte le immagini" nello slot azione di `SummaryLine`; "Riavvia la Pi" nelle `actions` di `UpdatesCard`.
 - Task 15 (firewall): modifica regole nella scheda Firewall (`FirewallCard`), con il conto alla rovescia di `PendingAlert` (scadenza = `dataUpdatedAt` + `seconds_left`: orologio del browser, mai quello della Pi).
 - Task 16 (storico): grafici uPlot e registro azioni in `HistoryCard` (scheda Storico, ora segnaposto "In arrivo").
 - Soglie solo per colorare (`src/thresholds.ts`); le voci "Da fare" le decide l'agente.
 - Budget: JS compresso < 300 KB (`npm run build` stampa le dimensioni). Niente librerie di grafici oltre a uPlot (Task 16).
 
 ## Test
-- Vitest + Testing Library + MSW (`src/test/`; `setup.ts` aggiunge a jsdom `matchMedia`, `scrollIntoView`, `ResizeObserver`, `getAnimations` e azzera `location.hash`): `handlers.ts` (server MSW, `serveOverview`, `failOverview`), `fixtures.ts` (panoramica reale di `serve --fake` in `overview.json`), `render.tsx` (`renderWithClient`).
+- Vitest + Testing Library + MSW (`src/test/`; `setup.ts` aggiunge a jsdom `matchMedia`, `scrollIntoView`, `ResizeObserver`, `getAnimations` e azzera `location.hash`, `sessionStorage` e i toast): `handlers.ts` (server MSW, `serveOverview`, `failOverview`, `recordPost` per i corpi delle POST, `serveJob` per una sequenza di stati di un job), `fixtures.ts` (panoramica e risposte delle azioni reali di `serve --fake`), `render.tsx` (`renderWithClient(ui, client, { jobPollMs })`).
 - Cercare per ruolo ed etichetta (`getByRole`, `getByLabelText`), non per classi, salvo i colori di stato (`chip--danger`).
 - Login nei test solo `fabio@example.com`.
 - Comandi: `npm run typecheck && npm test && npm run build`.

@@ -4,6 +4,7 @@ import type { Torrent } from "../api/types";
 import { BlockCard, PartView } from "../components/Card";
 import { ShowMore } from "../components/ShowMore";
 import { formatDuration, formatPercent, formatRate } from "../format";
+import { MagnetForm } from "./MagnetForm";
 
 const STATE_IT: Record<string, string> = {
   downloading: "in download",
@@ -77,19 +78,6 @@ function TorrentItem({ t }: { t: Torrent }) {
   );
 }
 
-/** Posto riservato al campo magnet (Task 14: campo, Film/Serie, Aggiungi). */
-function MagnetSlot() {
-  return (
-    <div
-      data-slot="magnet"
-      className="flex items-center justify-between gap-3 rounded-md border border-dashed border-border px-4 py-3 text-sm text-muted"
-    >
-      <span>Aggiungi un magnet</span>
-      <span className="text-xs">in arrivo</span>
-    </div>
-  );
-}
-
 const skeleton = (
   <>
     {[0, 1, 2].map((i) => (
@@ -145,8 +133,8 @@ export function DownloadsCard({ className }: { className?: string }) {
       busy={part.kind === "loading"}
       description={part.kind === "ready" && part.value.length > 0 ? `↓ ${formatRate(totalDown)}` : undefined}
     >
+      <MagnetForm />
       <QbitSetupWarnings />
-      <MagnetSlot />
       <PartView part={part} skeleton={skeleton} isEmpty={(ts) => ts.length === 0} empty="Nessun torrent.">
         {(torrents) => (
           <ShowMore

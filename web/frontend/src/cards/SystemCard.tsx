@@ -152,7 +152,7 @@ const skeleton = (
     {[0, 1, 2, 3, 4].map((i) => (
       <div key={i} className="flex flex-col gap-2.5">
         <Skeleton className="h-3 w-24 rounded-sm" />
-        <Skeleton className="h-8 w-24 rounded-md" />
+        <Skeleton className="h-8 w-24 rounded-2xl" />
         <Skeleton className="h-3 w-28 rounded-sm" />
       </div>
     ))}

@@ -19,3 +19,31 @@ export function serveOverview(body: Overview) {
 export function failOverview(status: number, detail: string) {
   server.use(http.get("/api/overview", () => HttpResponse.json({ detail }, { status })));
 }
+
+/**
+ * Registra le POST a `/api<path>` e risponde con `body` (stato `status`): i corpi ricevuti
+ * finiscono in `calls`, così un test può dimostrare che l'API non è stata chiamata.
+ */
+export function recordPost(path: string, body: unknown, status = 200) {
+  const calls: unknown[] = [];
+  server.use(
+    http.post(`/api${path}`, async ({ request }) => {
+      calls.push(await request.json());
+      return HttpResponse.json(body as object, { status });
+    }),
+  );
+  return calls;
+}
+
+/** `/api/jobs/<id>` risponde con le risposte date, una per richiesta (l'ultima poi resta). */
+export function serveJob(id: string, ...responses: unknown[]) {
+  const calls = { n: 0 };
+  server.use(
+    http.get(`/api/jobs/${id}`, () => {
+      const res = responses[Math.min(calls.n, responses.length - 1)];
+      calls.n += 1;
+      return HttpResponse.json(res as object);
+    }),
+  );
+  return calls;
+}

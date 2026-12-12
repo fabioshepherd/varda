@@ -12,12 +12,12 @@ export function makeClient() {
 }
 
 /** Rende con un QueryClient nuovo (niente cache condivisa fra i test) e i provider dell'app. */
-export function renderWithClient(ui: ReactElement, client = makeClient()) {
+export function renderWithClient(ui: ReactElement, client = makeClient(), options: { jobPollMs?: number } = {}) {
   return {
     client,
     ...render(
       <QueryClientProvider client={client}>
-        <Providers>{ui}</Providers>
+        <Providers jobPollMs={options.jobPollMs}>{ui}</Providers>
       </QueryClientProvider>,
     ),
   };
