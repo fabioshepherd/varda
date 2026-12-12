@@ -429,6 +429,24 @@
           }
         }
       }
+    },
+    "/actions/firewall/revert": {
+      "post": {
+        "summary": "Firewall Revert",
+        "operationId": "firewall_revert_actions_firewall_revert_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActionResult"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -736,6 +754,16 @@
                 "type": "null"
               }
             ]
+          },
+          "last_change": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LastChange"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -879,6 +907,35 @@
           "audit_id"
         ],
         "title": "Job"
+      },
+      "LastChange": {
+        "properties": {
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "confermata",
+              "annullata_auto",
+              "annullata_a_mano"
+            ],
+            "title": "Outcome"
+          },
+          "at": {
+            "type": "integer",
+            "title": "At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "description",
+          "outcome",
+          "at"
+        ],
+        "title": "LastChange",
+        "description": "Esito dell'ultima modifica uscita dall'attesa (conferma o annullamento)."
       },
       "Listener": {
         "properties": {

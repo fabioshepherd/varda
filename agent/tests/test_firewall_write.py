@@ -632,3 +632,175 @@ def test_apply_refuses_unusable_snapshot(cfg, ufw_dir, db):
     assert e.value.status == 500
     assert runner.calls == []
     assert not pending_file(cfg).exists() and not snapshot_dir(cfg).exists()
+
+
+# --- annullamento a mano ed esito dell'ultima modifica --------------------------------
+
+
+def last_file(cfg: Config) -> Path:
+    return cfg.state_dir / "fw-last.json"
+
+
+def test_revert_now_restores_snapshot_and_records_manual(cfg, ufw_dir, db):
+    runner = make_runner()
+    p = fw.apply(runner, db, cfg, add(), NOW, ufw_dir=ufw_dir)
+    (ufw_dir / "user.rules").write_text("CHANGED v4\n")
+    (ufw_dir / "user6.rules").write_text("CHANGED v6\n")
+    n = len(runner.calls)
+    res = fw.revert_now(runner, db, cfg, NOW + 30, ufw_dir=ufw_dir)
+    assert res.ok and res.audit_id == p.audit_id
+    assert res.message == "Modifica del firewall annullata"
+    assert runner.calls[n:] == [list(RELOAD), list(STOP)]
+    assert (ufw_dir / "user.rules").read_text() == V4
+    assert (ufw_dir / "user6.rules").read_text() == V6
+    assert not pending_file(cfg).exists() and not snapshot_dir(cfg).exists()
+    entry = db.audit_list()[0]
+    assert entry.outcome == "annullato" and "annullata a mano" in entry.log
+    assert fw.last_change(cfg) == fw.LastChange(
+        description=p.description, outcome="annullata_a_mano", at=NOW + 30
+    )
+
+
+def test_revert_now_without_pending_is_409(cfg, ufw_dir, db):
+    runner = make_runner()
+    with pytest.raises(ActionError) as e:
+        fw.revert_now(runner, db, cfg, NOW, ufw_dir=ufw_dir)
+    assert e.value.status == 409
+    assert str(e.value) == "nessuna modifica del firewall in attesa"
+    assert runner.calls == []
+    assert fw.last_change(cfg) is None
+
+
+def test_revert_now_after_timer_already_reverted_is_409(cfg, ufw_dir, db):
+    """Il timer e il pulsante insieme: fw.lock li mette in fila, il secondo trova niente."""
+    runner = make_runner()
+    fw.apply(runner, db, cfg, add(), NOW, ufw_dir=ufw_dir)
+    fw.revert(runner, db, cfg, reason="nessuna conferma", ufw_dir=ufw_dir, now=NOW + 120)
+    with pytest.raises(ActionError) as e:
+        fw.revert_now(runner, db, cfg, NOW + 121, ufw_dir=ufw_dir)
+    assert e.value.status == 409
+    assert runner.calls.count(list(RELOAD)) == 1  # nessun secondo reload
+    last = fw.last_change(cfg)
+    assert last is not None and last.outcome == "annullata_auto" and last.at == NOW + 120
+
+
+def test_revert_now_waits_for_fw_lock(cfg, ufw_dir, db, monkeypatch):
+    import fcntl
+
+    runner = make_runner()
+    fw.apply(runner, db, cfg, add(), NOW, ufw_dir=ufw_dir)
+    monkeypatch.setattr(fw, "LOCK_WAIT_S", 0.3)
+    n = len(runner.calls)
+    with open(cfg.state_dir / "fw.lock", "w") as other:
+        fcntl.flock(other, fcntl.LOCK_EX)  # `fw-revert` del timer sta lavorando
+        with pytest.raises(ActionError) as e:
+            fw.revert_now(runner, db, cfg, NOW + 30, ufw_dir=ufw_dir)
+    assert e.value.status == 503
+    assert len(runner.calls) == n
+    assert pending_file(cfg).exists()
+
+
+def test_revert_now_keeps_pending_if_reload_fails(cfg, ufw_dir, db):
+    runner = make_runner({RELOAD: RunResult(1, "", "reload failed")})
+    fw.apply(runner, db, cfg, add(), NOW, ufw_dir=ufw_dir)
+    with pytest.raises(ActionError) as e:
+        fw.revert_now(runner, db, cfg, NOW + 30, ufw_dir=ufw_dir)
+    assert e.value.status == 500
+    assert pending_file(cfg).exists()
+    assert list(STOP) not in runner.calls  # il timer resta: annullerà lui
+    assert fw.last_change(cfg) is None
+
+
+def test_last_change_confirmed(cfg, ufw_dir, db):
+    runner = make_runner()
+    p = fw.apply(runner, db, cfg, add(), NOW, ufw_dir=ufw_dir)
+    fw.confirm(runner, db, cfg, NOW + 10)
+    assert fw.last_change(cfg) == fw.LastChange(
+        description=p.description, outcome="confermata", at=NOW + 10
+    )
+
+
+def test_last_change_timer_revert_is_auto(cfg, ufw_dir, db, monkeypatch):
+    runner = make_runner()
+    p = fw.apply(runner, db, cfg, add(), NOW, ufw_dir=ufw_dir)
+    monkeypatch.setattr(fw.time, "time", lambda: NOW + 120.7)
+    fw.revert(runner, db, cfg, reason="nessuna conferma", ufw_dir=ufw_dir)  # come `fw-revert`
+    assert fw.last_change(cfg) == fw.LastChange(
+        description=p.description, outcome="annullata_auto", at=NOW + 120
+    )
+
+
+def test_last_change_reconcile_is_auto(cfg, ufw_dir, db):
+    runner = make_runner({IS_ACTIVE: RunResult(3, "inactive\n", "")})
+    fw.apply(runner, db, cfg, add(), NOW, ufw_dir=ufw_dir)
+    assert fw.reconcile_firewall(runner, db, cfg, NOW + 125, ufw_dir=ufw_dir) is True
+    last = fw.last_change(cfg)
+    assert last is not None and last.outcome == "annullata_auto" and last.at == NOW + 125
+
+
+def test_last_change_startup_recovery_is_auto(cfg, ufw_dir, db):
+    runner = make_runner()
+    fw.apply(runner, db, cfg, add(), NOW, ufw_dir=ufw_dir)
+    runner2 = make_runner({IS_ACTIVE: RunResult(3, "inactive\n", "")})
+    fw.recover_on_startup(runner2, db, cfg, NOW + 60, ufw_dir=ufw_dir)
+    last = fw.last_change(cfg)
+    assert last is not None and last.outcome == "annullata_auto" and last.at == NOW + 60
+
+
+def test_last_change_keeps_previous_when_apply_rule_fails(cfg, ufw_dir, db):
+    """Una regola mai applicata non è un esito da mostrare: resta quello di prima."""
+    runner = make_runner()
+    fw.apply(runner, db, cfg, add(), NOW, ufw_dir=ufw_dir)
+    fw.confirm(runner, db, cfg, NOW + 10)
+    before = fw.last_change(cfg)
+    runner.responses[LAN_8080] = RunResult(1, "", "ERROR")
+    with pytest.raises(ActionError):
+        fw.apply(runner, db, cfg, add(), NOW + 20, ufw_dir=ufw_dir)
+    assert fw.last_change(cfg) == before
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        "",
+        "garbage",
+        "[]",
+        '{"description": "x", "outcome": "boh", "at": 1}',
+        '{"description": "x", "outcome": "confermata"}',
+        '{"description": "x", "outcome": "confermata", "at": "ieri"}',
+    ],
+)
+def test_last_change_corrupt_file_is_none(cfg, content):
+    cfg.state_dir.mkdir(parents=True)
+    last_file(cfg).write_text(content)
+    assert fw.last_change(cfg) is None
+
+
+def test_last_change_missing_file_is_none(cfg):
+    assert fw.last_change(cfg) is None
+
+
+def test_last_change_write_failure_does_not_break_confirm(cfg, ufw_dir, db, monkeypatch):
+    runner = make_runner()
+    fw.apply(runner, db, cfg, add(), NOW, ufw_dir=ufw_dir)
+    real = fw._atomic_write
+
+    def flaky(path, data, mode=None):
+        if path.name == "fw-last.json":
+            raise OSError("disco pieno")
+        real(path, data, mode)
+
+    monkeypatch.setattr(fw, "_atomic_write", flaky)
+    assert fw.confirm(runner, db, cfg, NOW + 10).ok
+    assert not pending_file(cfg).exists()
+    assert fw.last_change(cfg) is None
+
+
+def test_read_firewall_includes_last_change(cfg, ufw_dir, db):
+    runner = make_runner({STATUS: RunResult(0, (FIXTURES / "ufw_status.txt").read_text(), "")})
+    assert fw.read_firewall(runner, cfg, [], NOW).last_change is None
+    fw.apply(runner, db, cfg, add(), NOW, ufw_dir=ufw_dir)
+    fw.revert_now(runner, db, cfg, NOW + 5, ufw_dir=ufw_dir)
+    status = fw.read_firewall(runner, cfg, [], NOW + 6)
+    assert status.pending is None
+    assert status.last_change is not None and status.last_change.outcome == "annullata_a_mano"

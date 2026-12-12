@@ -223,6 +223,14 @@ def create_app(deps: Deps) -> FastAPI:
     async def firewall_confirm() -> ActionResult:
         return await locked(lambda: firewall.confirm(deps.runner, deps.db, deps.cfg, deps.clock()))
 
+    @app.post("/actions/firewall/revert")
+    async def firewall_revert() -> ActionResult:
+        return await locked(
+            lambda: firewall.revert_now(
+                deps.runner, deps.db, deps.cfg, deps.clock(), ufw_dir=deps.ufw_dir
+            )
+        )
+
     _add_rule_schema(app)
     return app
 

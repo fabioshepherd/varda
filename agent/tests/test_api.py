@@ -209,6 +209,25 @@ def test_firewall_preview_apply_confirm(deps: Deps) -> None:
     body = call(deps, "GET", "/overview").json()
     assert body["firewall"]["pending"]["deadline"] == NOW + 120
     assert call(deps, "POST", "/actions/firewall/confirm", content=b"").status_code == 200
+    last = call(deps, "GET", "/overview").json()["firewall"]["last_change"]
+    assert last == {"description": "aggiunta: allow 8096/tcp da LAN 192.168.1.0/24",
+                    "outcome": "confermata", "at": NOW}  # fmt: skip
+
+
+def test_firewall_revert_route(deps: Deps) -> None:
+    assert call(deps, "GET", "/overview").json()["firewall"]["last_change"] is None
+    res = call(deps, "POST", "/actions/firewall/revert")
+    assert res.status_code == 409
+    assert res.json() == {"detail": "nessuna modifica del firewall in attesa"}
+    assert call(deps, "POST", "/actions/firewall/apply", json=FW_SPEC).status_code == 200
+    res = call(deps, "POST", "/actions/firewall/revert", content=b"")
+    assert res.status_code == 200
+    assert res.json()["ok"] is True and res.json()["message"] == "Modifica del firewall annullata"
+    fw_part = call(deps, "GET", "/overview").json()["firewall"]
+    assert fw_part["pending"] is None
+    assert fw_part["last_change"]["outcome"] == "annullata_a_mano"
+    assert ["ufw", "reload"] in deps.runner.calls
+    assert call(deps, "POST", "/actions/firewall/revert", json={}).status_code == 409
 
 
 def test_empty_body_accepted_for_actions_without_params(deps: Deps) -> None:
@@ -241,6 +260,7 @@ MUTATING = [
     ("/actions/reboot", None),
     ("/actions/firewall/apply", FW_SPEC),
     ("/actions/firewall/confirm", None),
+    ("/actions/firewall/revert", None),
 ]
 
 
@@ -254,7 +274,7 @@ def test_mutating_route_takes_the_agent_lock(deps: Deps, path: str, body) -> Non
         deps.lock.release()
     assert res.status_code == 503
     assert res.json() == {"detail": "agente occupato: riprovare tra poco"}
-    if path == "/actions/firewall/confirm":
+    if path in ("/actions/firewall/confirm", "/actions/firewall/revert"):
         return  # senza modifica in attesa: 409, non 503
     assert call(deps, "POST", path, json=body).status_code == 200
 
@@ -365,6 +385,8 @@ def test_reconcile_closes_jobs_and_reverts_overdue_firewall(deps: Deps) -> None:
 def test_openapi_lists_routes(deps: Deps) -> None:
     schema = create_app(deps).openapi()
     assert "/actions/firewall/apply" in schema["paths"]
+    assert "/actions/firewall/revert" in schema["paths"]
+    assert "LastChange" in schema["components"]["schemas"]
     assert "RuleSpec" in schema["components"]["schemas"]
     assert "Overview" in schema["components"]["schemas"]
 

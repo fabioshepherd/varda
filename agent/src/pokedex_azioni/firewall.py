@@ -212,6 +212,17 @@ class Preview(BaseModel):
     dry_run_output: str
 
 
+LastOutcome = Literal["confermata", "annullata_auto", "annullata_a_mano"]
+
+
+class LastChange(BaseModel):
+    """Esito dell'ultima modifica uscita dall'attesa (conferma o annullamento)."""
+
+    description: str
+    outcome: LastOutcome
+    at: int
+
+
 class DockerBypass(BaseModel):
     container: str
     port: PublishedPort
@@ -222,6 +233,7 @@ class FirewallStatus(BaseModel):
     rules: list[UfwRule]
     docker_bypass: list[DockerBypass]
     pending: Pending | None
+    last_change: LastChange | None = None
 
 
 def parse_spec(data: dict) -> RuleSpec:
@@ -359,6 +371,10 @@ def _snapshot_dir(cfg: Config) -> Path:
     return cfg.state_dir / "fw-snapshot"
 
 
+def _last_path(cfg: Config) -> Path:
+    return cfg.state_dir / "fw-last.json"
+
+
 def _fsync_dir(path: Path) -> None:
     fd = os.open(path, os.O_RDONLY)
     try:
@@ -399,6 +415,23 @@ def _read_pending(cfg: Config) -> dict | None:
         # modifiche e viene annullato dal timer o al prossimo avvio
         logger.error("file della modifica firewall in attesa illeggibile: %s", path)
         return {"deadline": 0, "audit_id": 0, "description": "modifica sconosciuta"}
+
+
+def _record_last(cfg: Config, description: str, outcome: LastOutcome, at: int) -> None:
+    """Scrive l'esito dell'ultima modifica. Mai bloccante: un errore si registra e basta."""
+    data = LastChange(description=description, outcome=outcome, at=at).model_dump_json()
+    try:
+        _atomic_write(_last_path(cfg), data.encode())
+    except OSError as e:
+        logger.error("esito della modifica firewall non salvato: %s", e)
+
+
+def last_change(cfg: Config) -> LastChange | None:
+    """Esito dell'ultima modifica; file assente o illeggibile → None."""
+    try:
+        return LastChange.model_validate_json(_last_path(cfg).read_bytes())
+    except (OSError, ValidationError):
+        return None
 
 
 def _clear_state(cfg: Config) -> None:
@@ -564,19 +597,64 @@ def confirm(runner: Runner, db: AuditLog, cfg: Config, now: int) -> ActionResult
         _clear_state(cfg)
         audit_id = int(data["audit_id"])
         _update_audit(db, audit_id, "ok", f"confermata: {data['description']}")
+        _record_last(cfg, str(data["description"]), "confermata", now)
         return ActionResult(ok=True, message="Modifica del firewall confermata", audit_id=audit_id)
 
 
-def revert(runner: Runner, db: AuditLog, cfg: Config, reason: str, ufw_dir: Path = UFW_DIR) -> None:
-    """Ripristina la copia delle regole e ricarica ufw. Idempotente."""
+def revert(
+    runner: Runner,
+    db: AuditLog,
+    cfg: Config,
+    reason: str,
+    ufw_dir: Path = UFW_DIR,
+    now: int | None = None,
+) -> None:
+    """Annullamento automatico (timer, riconciliazione, avvio): ripristina la copia delle
+    regole e ricarica ufw. Idempotente."""
     with _fw_lock(cfg):
-        _revert_locked(runner, db, cfg, reason, ufw_dir)
+        at = int(time.time()) if now is None else now
+        _revert_locked(runner, db, cfg, reason, ufw_dir, outcome="annullata_auto", at=at)
 
 
-def _revert_locked(runner: Runner, db: AuditLog, cfg: Config, reason: str, ufw_dir: Path) -> None:
+MANUAL_REASON = "annullata a mano dalla dashboard"
+
+
+def revert_now(
+    runner: Runner, db: AuditLog, cfg: Config, now: int, ufw_dir: Path = UFW_DIR
+) -> ActionResult:
+    """Pulsante "Annulla ora" della dashboard: stesso ripristino del timer, sotto lo stesso fw.lock
+    (se il timer è appena passato non resta nulla da annullare: 409, nessun secondo reload)."""
+    with _fw_lock(cfg):
+        data = _read_pending(cfg)
+        if data is None:
+            raise ActionError(409, "nessuna modifica del firewall in attesa")
+        restored = _revert_locked(
+            runner, db, cfg, MANUAL_REASON, ufw_dir, outcome="annullata_a_mano", at=now
+        )
+        audit_id = int(data["audit_id"])
+        if not restored:
+            return ActionResult(
+                ok=False,
+                message="copia delle regole mancante: modifica non annullata, controllare ufw",
+                audit_id=audit_id,
+            )
+        return ActionResult(ok=True, message="Modifica del firewall annullata", audit_id=audit_id)
+
+
+def _revert_locked(
+    runner: Runner,
+    db: AuditLog,
+    cfg: Config,
+    reason: str,
+    ufw_dir: Path,
+    outcome: LastOutcome | None = None,
+    at: int = 0,
+) -> bool:
+    """Ripristina la copia; True se le regole sono tornate come prima. `outcome` (se dato)
+    finisce in `last_change`: non lo si dà per una regola mai applicata."""
     data = _read_pending(cfg)
     if data is None:
-        return
+        return False
     audit_id = int(data["audit_id"])
     snap = _snapshot_dir(cfg)
     if not all((snap / name).is_file() for name in RULE_FILES):
@@ -584,7 +662,7 @@ def _revert_locked(runner: Runner, db: AuditLog, cfg: Config, reason: str, ufw_d
         _try(runner, ["systemctl", "stop", TIMER])
         _clear_state(cfg)
         _update_audit(db, audit_id, "errore", f"{reason}; copia delle regole mancante")
-        return
+        return False
     bad = [name for name in RULE_FILES if not _snapshot_ok(snap / name)]
     if bad:
         # non sovrascrivo /etc/ufw con una copia rovinata; pending resta
@@ -609,6 +687,9 @@ def _revert_locked(runner: Runner, db: AuditLog, cfg: Config, reason: str, ufw_d
     _try(runner, ["systemctl", "stop", TIMER])
     _clear_state(cfg)
     _update_audit(db, audit_id, "annullato", f"{data['description']}: annullata ({reason})")
+    if outcome is not None:
+        _record_last(cfg, str(data["description"]), outcome, at)
+    return True
 
 
 def _snapshot_ok(path: Path) -> bool:
@@ -634,7 +715,8 @@ def reconcile_firewall(
     if p is None or now < p.deadline + OVERDUE_GRACE_S or _timer_active(runner):
         return False
     try:
-        revert(runner, db, cfg, reason="annullamento automatico (ripreso)", ufw_dir=ufw_dir)
+        revert(runner, db, cfg, reason="annullamento automatico (ripreso)", ufw_dir=ufw_dir,
+               now=now)  # fmt: skip
     except ActionError as e:
         logger.error("annullamento firewall ripreso non riuscito: %s", e)
         return False
@@ -650,7 +732,7 @@ def recover_on_startup(
     if _timer_active(runner):
         return  # il timer c'è ancora: ci pensa lui (e reconcile_firewall se fallisce)
     try:
-        revert(runner, db, cfg, reason="riavvio durante la finestra", ufw_dir=ufw_dir)
+        revert(runner, db, cfg, reason="riavvio durante la finestra", ufw_dir=ufw_dir, now=now)
     except ActionError as e:
         logger.error("recupero firewall all'avvio non riuscito: %s", e)
 
@@ -669,5 +751,9 @@ def read_firewall(
         if p.all_interfaces
     ]
     return FirewallStatus(
-        active=active, rules=rules, docker_bypass=bypass, pending=pending(cfg, now)
+        active=active,
+        rules=rules,
+        docker_bypass=bypass,
+        pending=pending(cfg, now),
+        last_change=last_change(cfg),
     )
