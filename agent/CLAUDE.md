@@ -14,6 +14,7 @@ Servizio systemd root sull'host; ascolta solo sul socket Unix. Contiene tutta la
 - Configurazione non segreta in `/etc/pokedex-agent/config.toml` (esempio: `config.example.toml`); segreti solo in `/etc/mcp-homeserver.env`, letti con `load_secrets`.
 - `AGENT_BIN` (`config.py`) è il percorso dell'eseguibile installato sull'host.
 - Parametri validati da modelli pydantic.
+- `Db` (`pokedex_agent/db.py`): una connessione SQLite per operazione (WAL), orologio iniettabile `clock`; log del registro troncato a 64 KiB.
 
 ## Test
 - `FakeRunner` con fixture in `tests/fixtures/` prese da output reali dei comandi, non inventati.

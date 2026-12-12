@@ -1,0 +1,68 @@
+import sqlite3
+from pathlib import Path
+
+from pokedex_agent.db import Db
+
+DAY = 86400
+
+
+def make(tmp_path: Path, now: int = 1_000_000) -> Db:
+    return Db(tmp_path / "sub" / "h.db", clock=lambda: now)
+
+
+def test_series_buckets_average(tmp_path: Path) -> None:
+    db = make(tmp_path)
+    for ts, v in [(0, 10.0), (30, 20.0), (60, 40.0), (200, 5.0)]:
+        db.add_sample("soc_temp", ts, v)
+    db.add_sample("other", 10, 99.0)
+    assert db.series("soc_temp", 0, 300, 60) == [(0, 15.0), (60, 40.0), (180, 5.0)]
+
+
+def test_prune_removes_older_than_90_days(tmp_path: Path) -> None:
+    now = 100 * DAY
+    db = make(tmp_path, now - 91 * DAY)
+    db.audit("old", {}, "ok")
+    db.add_sample("soc_temp", now - 91 * DAY, 1.0)
+    db.add_sample("soc_temp", now - 89 * DAY, 2.0)
+    db._clock = lambda: now - 89 * DAY
+    db.audit("new", {}, "ok")
+    assert db.prune(now, 90) == 2
+    assert db.series("soc_temp", 0, now, 1) == [(now - 89 * DAY, 2.0)]
+    assert [e.action for e in db.audit_list()] == ["new"]
+
+
+def test_audit_log_truncated_to_64k(tmp_path: Path) -> None:
+    db = make(tmp_path)
+    i = db.audit("a", {"x": 1}, "in_corso", "è" * 40000)
+    log = db.audit_list()[0].log
+    assert len(log.encode()) <= 65536
+    assert log == "è" * 32768
+    db.update_audit(i, "ok", "x" * 70000)
+    e = db.audit_list()[0]
+    assert e.outcome == "ok" and len(e.log) == 65536
+
+
+def test_audit_list_newest_first_and_params(tmp_path: Path) -> None:
+    t = [1]
+    db = Db(tmp_path / "h.db", clock=lambda: t[0])
+    db.audit("a", {"k": "v"}, "ok")
+    t[0] = 2
+    db.audit("b", {}, "errore", "boom")
+    entries = db.audit_list(limit=1)
+    assert [e.action for e in entries] == ["b"]
+    assert [e.action for e in db.audit_list()] == ["b", "a"]
+    assert db.audit_list()[1].params == {"k": "v"} and db.audit_list()[1].ts == 1
+
+
+def test_seen_ip_first_false_then_true(tmp_path: Path) -> None:
+    db = make(tmp_path)
+    assert db.seen_ip("1.2.3.4") is False
+    assert db.seen_ip("1.2.3.4") is True
+
+
+def test_db_uses_wal_mode(tmp_path: Path) -> None:
+    db = make(tmp_path)
+    db.add_sample("m", 1, 1.0)
+    con = sqlite3.connect(tmp_path / "sub" / "h.db")
+    assert con.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
+    con.close()
