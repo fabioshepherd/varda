@@ -9,12 +9,14 @@ from pokedex_azioni.system import DiskUsage, SystemStatus
 
 FIXTURES = Path(__file__).parent / "fixtures"
 NOW = 1797069600
-SDA = ["smartctl", "-A", "-j", "/dev/sda"]
-SDA_SAT = ["smartctl", "-A", "-j", "-d", "sat", "/dev/sda"]
-MMC = ["smartctl", "-A", "-j", "/dev/mmcblk0"]
-MMC_SAT = ["smartctl", "-A", "-j", "-d", "sat", "/dev/mmcblk0"]
-ZRAM = ["smartctl", "-A", "-j", "/dev/zram0"]
-ZRAM_SAT = ["smartctl", "-A", "-j", "-d", "sat", "/dev/zram0"]
+SMART = ["smartctl", "-A", "-j", "-n", "standby"]
+SDA = [*SMART, "/dev/sda"]
+SDA_SAT = [*SMART, "-d", "sat", "/dev/sda"]
+MMC = [*SMART, "/dev/mmcblk0"]
+MMC_SAT = [*SMART, "-d", "sat", "/dev/mmcblk0"]
+ZRAM = [*SMART, "/dev/zram0"]
+ZRAM_SAT = [*SMART, "-d", "sat", "/dev/zram0"]
+ONLY_SDA = '{"blockdevices": [{"name": "sda", "type": "disk"}]}'
 
 
 def _fx(name: str) -> str:
@@ -84,3 +86,27 @@ def test_prune_uses_retention(db: Db, example_config_path: Path) -> None:
     db.add_sample("soc_temp", NOW - 91 * 86400, 1.0)
     db.add_sample("soc_temp", NOW, 2.0)
     assert sampler.prune(db, load_config(example_config_path), NOW) == 1
+
+
+@pytest.mark.parametrize("first_rc", [1, 2])
+def test_sampler_disk_in_standby_records_nothing(db: Db, caplog, first_rc: int) -> None:
+    standby = RunResult(2, _fx("smartctl_sda_standby.json"), "")
+    first = standby if first_rc == 2 else RunResult(1, _fx("smartctl_sda_unknown.json"), "")
+    runner = FakeRunner({
+        tuple(sampler.LSBLK): RunResult(0, ONLY_SDA, ""),
+        tuple(SDA): first,
+        tuple(SDA_SAT): standby,
+    })  # fmt: skip
+    with caplog.at_level("INFO"):
+        assert sampler.sample_disk_temps(db, runner, NOW) == 0
+    assert db.metrics() == []
+    assert not [r for r in caplog.records if r.levelname in ("WARNING", "ERROR")]
+    # in standby non si riprova: nessuna altra lettura che possa svegliare il disco
+    smart_calls = [c for c in runner.calls if c[0] == "smartctl"]
+    assert smart_calls == ([SDA] if first_rc == 2 else [SDA, SDA_SAT])
+
+
+def test_standby_status_alone_counts_as_standby() -> None:
+    assert sampler.is_standby(2, "") and sampler.is_standby(0, _fx("smartctl_sda_standby.json"))
+    assert not sampler.is_standby(1, _fx("smartctl_sda_unknown.json"))
+    assert not sampler.is_standby(0, _fx("smartctl_sda_sat.json"))

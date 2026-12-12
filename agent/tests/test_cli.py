@@ -94,3 +94,22 @@ def test_openapi_command_prints_schema(capsys) -> None:
     assert cli.main(["openapi"]) == 0
     schema = json.loads(capsys.readouterr().out)
     assert "/overview" in schema["paths"]
+
+
+def test_job_body_exception_still_writes_result(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setenv("POKEDEX_JOB_ID", JOB)
+
+    def denied(argv: list[str]) -> int:
+        raise PermissionError("permesso negato")
+
+    assert cli.run_apt_upgrade(tmp_path, denied) == 1
+    assert result(tmp_path)["rc"] == 1
+    (tmp_path / "jobs" / f"{JOB}.result.json").unlink()
+    assert cli.run_compose_update(tmp_path, [str(tmp_path)], denied) == 1
+    assert result(tmp_path)["rc"] == 1
+
+
+def test_cli_apt_argvs_wait_for_dpkg_lock() -> None:
+    for argv in (cli.APT_UPDATE, cli.APT_UPGRADE):
+        assert "DPkg::Lock::Timeout=300" in argv
+        assert argv[argv.index("DPkg::Lock::Timeout=300") - 1] == "-o"

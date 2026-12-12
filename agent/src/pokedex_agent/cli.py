@@ -23,6 +23,7 @@ from pokedex_azioni.downloads import QbitClient
 from pokedex_azioni.jobs import write_job_result
 from pokedex_azioni.models import ActionError
 from pokedex_azioni.runner import FakeRunner, SubprocessRunner, run_streaming
+from pokedex_azioni.updates import APT_UPDATE, DPKG_LOCK_WAIT
 
 logger = logging.getLogger("pokedex_agent")
 
@@ -31,9 +32,8 @@ DEFAULT_SECRETS = Path("/etc/mcp-homeserver.env")
 DEFAULT_SOCKET = Path("/run/pokedex-agent/agent.sock")
 SOCKET_MODE = 0o660
 FW_TIMEOUT_REASON = "nessuna conferma entro il tempo previsto"
-APT_UPDATE = ["apt-get", "update", "-q"]
 APT_UPGRADE = [
-    "apt-get", "-y", "-q",
+    "apt-get", "-y", "-q", *DPKG_LOCK_WAIT,
     "-o", "Dpkg::Options::=--force-confdef",
     "-o", "Dpkg::Options::=--force-confold",
     "upgrade",
@@ -129,19 +129,34 @@ def _finish_job(state_dir: Path, rc: int) -> int:
     return rc
 
 
-def run_apt_upgrade(state_dir: Path, run: Run = run_streaming) -> int:
-    rc = run(APT_UPDATE)
-    if rc == 0:
-        rc = run(APT_UPGRADE)
+def _guarded(state_dir: Path, body: Callable[[], int]) -> int:
+    """Qualunque eccezione nel corpo del job diventa rc 1: l'esito va scritto comunque."""
+    try:
+        rc = body()
+    except Exception as e:
+        print(f"job interrotto da un errore: {type(e).__name__}: {e}", file=sys.stderr)
+        rc = 1
     return _finish_job(state_dir, rc)
 
 
+def run_apt_upgrade(state_dir: Path, run: Run = run_streaming) -> int:
+    def body() -> int:
+        rc = run(APT_UPDATE)
+        return run(APT_UPGRADE) if rc == 0 else rc
+
+    return _guarded(state_dir, body)
+
+
 def run_compose_update(state_dir: Path, dirs: Sequence[str], run: Run = run_streaming) -> int:
+    return _guarded(state_dir, lambda: _compose_update(dirs, run))
+
+
+def _compose_update(dirs: Sequence[str], run: Run) -> int:
     for d in dirs:
         p = Path(d)
         if not p.is_absolute() or not p.is_dir():
             print(f"cartella del progetto non valida: {d!r}", file=sys.stderr)
-            return _finish_job(state_dir, 2)
+            return 2
     rc = 0 if dirs else 2
     for d in dirs:
         for argv in (
@@ -151,8 +166,8 @@ def run_compose_update(state_dir: Path, dirs: Sequence[str], run: Run = run_stre
             print(f"==> {' '.join(argv)}", flush=True)
             rc = run(argv)
             if rc != 0:
-                return _finish_job(state_dir, rc)
-    return _finish_job(state_dir, rc)
+                return rc
+    return rc
 
 
 def _streaming_env() -> Run:

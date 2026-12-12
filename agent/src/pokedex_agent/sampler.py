@@ -17,6 +17,15 @@ DISK_FREE = "disk_free_bytes"
 DISK_TEMP_PREFIX = "disk_temp:"
 LSBLK = ["lsblk", "-J", "-d", "-o", "NAME,TYPE"]
 SMART_TIMEOUT_S = 30
+SMARTCTL = ["smartctl", "-A", "-j", "-n", "standby"]  # non sveglia un disco fermo
+STANDBY_RC = 2  # bit 1: dispositivo in basso consumo (con -n standby)
+
+
+class Standby:
+    pass
+
+
+STANDBY = Standby()
 _DEV_RE = re.compile(r"^[a-z][a-z0-9]{0,31}$")  # il nome finisce in argv
 
 
@@ -51,9 +60,22 @@ def list_disks(runner: Runner) -> list[str]:
     ]
 
 
-def _smart_temp(runner: Runner, argv: list[str]) -> float | None:
-    # smartctl usa l'exit code come maschera di bit: conta solo il JSON
+def is_standby(returncode: int, stdout: str) -> bool:
+    """Con `-n standby` smartctl non legge un disco fermo ed esce con 2."""
+    if returncode == STANDBY_RC:
+        return True
+    try:
+        messages = json.loads(stdout)["smartctl"]["messages"]
+        return any("standby" in str(m.get("string", "")).lower() for m in messages)
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return False
+
+
+def _smart_temp(runner: Runner, argv: list[str]) -> float | None | Standby:
+    # smartctl usa l'exit code come maschera di bit: conta il JSON (o lo stato standby)
     res = runner.run(argv, timeout=SMART_TIMEOUT_S)
+    if is_standby(res.returncode, res.stdout):
+        return STANDBY
     try:
         value = json.loads(res.stdout)["temperature"]["current"]
     except (ValueError, KeyError, TypeError):
@@ -62,11 +84,15 @@ def _smart_temp(runner: Runner, argv: list[str]) -> float | None:
 
 
 def disk_temp(runner: Runner, name: str) -> float | None:
+    """Temperatura del disco, o None (nessun dato, o disco fermo: non lo si sveglia)."""
     dev = f"/dev/{name}"
-    temp = _smart_temp(runner, ["smartctl", "-A", "-j", dev])
+    temp = _smart_temp(runner, [*SMARTCTL, dev])
     if temp is None:  # ponti USB-SATA: serve `-d sat`
-        temp = _smart_temp(runner, ["smartctl", "-A", "-j", "-d", "sat", dev])
-    return temp
+        temp = _smart_temp(runner, [*SMARTCTL, "-d", "sat", dev])
+    if temp is STANDBY:
+        logger.debug("disco %s in standby: nessuna lettura", name)
+        return None
+    return temp  # type: ignore[return-value]
 
 
 def sample_disk_temps(db: Db, runner: Runner, now: int) -> int:

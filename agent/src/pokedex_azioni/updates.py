@@ -7,8 +7,10 @@ from pydantic import BaseModel
 from pokedex_azioni.config import Config
 from pokedex_azioni.runner import Runner
 
-APT_UPDATE = ["apt-get", "update", "-q"]
-APT_SIM = ["apt-get", "-s", "-q", "upgrade"]
+# apt attende fino a 5 minuti il lock di dpkg (es. un upgrade in corso) invece di fallire
+DPKG_LOCK_WAIT = ["-o", "DPkg::Lock::Timeout=300"]
+APT_UPDATE = ["apt-get", "update", "-q", *DPKG_LOCK_WAIT]
+APT_SIM = ["apt-get", "-s", "-q", *DPKG_LOCK_WAIT, "upgrade"]
 
 # Inst libc6 [2.36-9] (2.36-9+deb12u1 Debian:12.1/stable [arm64])
 # Inst newpkg (1.0 Debian:12.1/stable [arm64])   (nessuna versione installata)
@@ -40,10 +42,10 @@ def parse_apt_simulation(text: str) -> list[AptPackage]:
 
 def refresh_apt(runner: Runner, cfg: Config, now: Callable[[], float] = time.time) -> AptStatus:
     """Aggiorna gli indici e simula l'upgrade (la stessa `upgrade` che poi si applica)."""
-    upd = runner.run(APT_UPDATE, timeout=300)
+    upd = runner.run(APT_UPDATE, timeout=600)  # attesa del lock + download
     if upd.returncode != 0:
         raise RuntimeError(f"apt-get update fallito: {upd.stderr.strip()[:200]}")
-    sim = runner.run(APT_SIM, timeout=120)
+    sim = runner.run(APT_SIM, timeout=420)
     if sim.returncode != 0:
         raise RuntimeError(f"apt-get -s upgrade fallito: {sim.stderr.strip()[:200]}")
     packages = parse_apt_simulation(sim.stdout)

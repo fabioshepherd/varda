@@ -15,9 +15,9 @@ from pokedex_agent.deps import Deps
 from pokedex_agent.fake import build_fake_deps
 from pokedex_azioni.config import load_config
 from pokedex_azioni.downloads import QbitClient
-from pokedex_azioni.models import Unavailable
+from pokedex_azioni.models import ActionError, Unavailable
 from pokedex_azioni.runner import CommandTimeout, RunResult, ToolMissing
-from pokedex_azioni.updates import AptPackage, AptStatus
+from pokedex_azioni.updates import APT_UPDATE, AptPackage, AptStatus
 
 NOW = 1797069600  # 2026-12-12T10:00:00Z
 HEX40 = "0123456789abcdef0123456789abcdef01234567"
@@ -152,7 +152,7 @@ def test_refresh_updates_fills_cache(deps: Deps) -> None:
 
 
 def test_refresh_failure_becomes_unavailable(deps: Deps) -> None:
-    deps.runner.responses[("apt-get", "update", "-q")] = CommandTimeout("apt-get")
+    deps.runner.responses[tuple(APT_UPDATE)] = CommandTimeout("apt-get")
     loops.refresh_updates(deps)
     assert deps.cache.apt == Unavailable(error="il comando apt-get non ha risposto in tempo")
     assert isinstance(deps.cache.images, list)
@@ -232,6 +232,33 @@ def test_magnet_action(deps: Deps) -> None:
     assert audit[0]["action"] == "add_magnet" and audit[0]["params"]["hash"] == HEX40
 
 
+FW_SPEC = {"op": "add", "action": "allow", "port": "8096", "proto": "tcp", "source": "lan"}
+MUTATING = [
+    ("/actions/magnet", {"uri": f"magnet:?xt=urn:btih:{HEX40}", "kind": "film"}),
+    ("/actions/apt-upgrade", None),
+    ("/actions/images-update", {}),
+    ("/actions/container-restart", {"name": "emby"}),
+    ("/actions/reboot", None),
+    ("/actions/firewall/apply", FW_SPEC),
+    ("/actions/firewall/confirm", None),
+]
+
+
+@pytest.mark.parametrize(("path", "body"), MUTATING, ids=[p for p, _ in MUTATING])
+def test_mutating_route_takes_the_agent_lock(deps: Deps, path: str, body) -> None:
+    deps.lock_wait_s = 0.1
+    deps.lock.acquire()
+    try:
+        res = call(deps, "POST", path, json=body)
+    finally:
+        deps.lock.release()
+    assert res.status_code == 503
+    assert res.json() == {"detail": "agente occupato: riprovare tra poco"}
+    if path == "/actions/firewall/confirm":
+        return  # senza modifica in attesa: 409, non 503
+    assert call(deps, "POST", path, json=body).status_code == 200
+
+
 def test_actions_wait_for_the_agent_lock(deps: Deps) -> None:
     deps.lock.acquire()
     released = threading.Timer(0.3, deps.lock.release)
@@ -239,6 +266,61 @@ def test_actions_wait_for_the_agent_lock(deps: Deps) -> None:
     started = time.monotonic()
     assert call(deps, "POST", "/actions/reboot").status_code == 200
     assert time.monotonic() - started >= 0.25
+
+
+def test_preview_and_reads_do_not_take_the_lock(deps: Deps) -> None:
+    deps.lock_wait_s = 0.1
+    deps.lock.acquire()
+    try:
+        assert call(deps, "POST", "/actions/firewall/preview", json=FW_SPEC).status_code == 200
+        assert call(deps, "GET", "/overview").status_code == 200
+    finally:
+        deps.lock.release()
+
+
+def test_lifespan_startup_recovers_then_reconciles_under_lock(deps: Deps, monkeypatch) -> None:
+    from pokedex_azioni import firewall
+
+    seen: list[tuple[str, bool]] = []
+    monkeypatch.setattr(
+        firewall, "recover_on_startup",
+        lambda *a, **k: seen.append(("recover", deps.lock.locked())),
+    )  # fmt: skip
+    monkeypatch.setattr(deps.jobs, "reconcile", lambda: seen.append(("jobs", deps.lock.locked())))
+    started: list[Deps] = []
+    monkeypatch.setattr(loops, "start", lambda d: started.append(d) or [])
+    deps.background = True
+    app = create_app(deps)
+
+    async def go() -> None:
+        async with app.router.lifespan_context(app):
+            assert seen == [("recover", True), ("jobs", True)]
+            assert started == [deps]
+            assert not deps.lock.locked()
+
+    asyncio.run(go())
+
+
+def test_periodic_reconcile_takes_the_lock(deps: Deps, monkeypatch) -> None:
+    from pokedex_azioni import firewall
+
+    seen: list[tuple[str, bool]] = []
+    monkeypatch.setattr(
+        deps.jobs, "reconcile", lambda: seen.append(("jobs", deps.lock.locked())) or 0
+    )
+    monkeypatch.setattr(
+        firewall, "reconcile_firewall",
+        lambda *a, **k: seen.append(("firewall", deps.lock.locked())),
+    )  # fmt: skip
+    loops.reconcile(deps)
+    assert seen == [("jobs", True), ("firewall", True)]
+    deps.lock_wait_s = 0.1
+    deps.lock.acquire()
+    try:
+        with pytest.raises(ActionError):
+            loops.reconcile(deps)
+    finally:
+        deps.lock.release()
 
 
 def test_history_bucket_for_7d(deps: Deps) -> None:

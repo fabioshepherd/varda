@@ -66,10 +66,10 @@ class FakeHostRunner:
             tuple(APT_UPDATE): RunResult(0, "", ""),
             tuple(APT_SIM): RunResult(0, _fx("apt_sim.txt"), ""),
             ("lsblk", "-J", "-d", "-o", "NAME,TYPE"): RunResult(0, _fx("lsblk.json"), ""),
-            ("smartctl", "-A", "-j", "/dev/sda"): RunResult(
+            ("smartctl", "-A", "-j", "-n", "standby", "/dev/sda"): RunResult(
                 1, _fx("smartctl_sda_unknown.json"), ""
             ),
-            ("smartctl", "-A", "-j", "-d", "sat", "/dev/sda"): RunResult(
+            ("smartctl", "-A", "-j", "-n", "standby", "-d", "sat", "/dev/sda"): RunResult(
                 0, _fx("smartctl_sda_sat.json"), ""
             ),
         }

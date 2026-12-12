@@ -60,6 +60,7 @@ class Deps:
     ufw_dir: Path = UFW_DIR
     background: bool = True  # cicli e lavori di avvio nel lifespan (spenti nei test)
     collector_timeout_s: float = 5.0
+    lock_wait_s: float = LOCK_WAIT_S
     lock: threading.Lock = field(default_factory=threading.Lock)
     cache: UpdatesCache = field(default_factory=UpdatesCache)
     jobs: JobRunner = field(init=False)
@@ -79,7 +80,7 @@ class Deps:
     @contextmanager
     def locked(self) -> Iterator[None]:
         """Il lucchetto unico dell'agente: azioni che cambiano qualcosa e riconciliazioni."""
-        if not self.lock.acquire(timeout=LOCK_WAIT_S):
+        if not self.lock.acquire(timeout=self.lock_wait_s):
             raise ActionError(503, "agente occupato: riprovare tra poco")
         try:
             yield

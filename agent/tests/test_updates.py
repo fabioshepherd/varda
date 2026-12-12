@@ -59,3 +59,10 @@ def test_apt_simulation_failure_raises(cfg):
     )
     with pytest.raises(RuntimeError, match="apt-get -s"):
         refresh_apt(runner, cfg, lambda: NOW)
+
+
+def test_apt_waits_for_dpkg_lock():
+    lock = ["-o", "DPkg::Lock::Timeout=300"]
+    for argv in (APT_UPDATE, APT_SIM):
+        assert any(argv[i : i + 2] == lock for i in range(len(argv) - 1)), argv
+    assert APT_UPDATE[:2] == ["apt-get", "update"] and APT_SIM[-1] == "upgrade"
