@@ -1,6 +1,7 @@
-# Dashboard di BadServer — design
+# Project Pokédex — dashboard di BadServer — design
 
 Data: 12/12/2026 · Fonte dei requisiti: "Dashboard di BadServer — requisiti (12/12/2026)", raccolti in chat con Fabio.
+Nome in codice: **project-pokedex** [F]. Lo usano repo, immagine (`pokedex`), agente (`pokedex-agent`), gruppo di sistema e pacchetto delle azioni; nella pagina la dashboard resta intestata "BadServer".
 Legenda: **[F]** deciso da Fabio · **[C]** scelta di Claude, correggibile.
 
 ## 1. Perché
@@ -54,14 +55,14 @@ Successo: in 5 secondi dall'apertura sa se c'è qualcosa da fare; ogni operazion
  Mac (Tailscale) ──HTTPS──► tailscale serve (host) ──► 127.0.0.1:8088
                                                             │
                                             ┌───────────────▼───────────────┐
-                                            │ container "badserver-dash"    │
+                                            │ container "pokedex"    │
                                             │ utente non-root, nessun       │
                                             │ socket Docker, nessun segreto │
                                             │ FastAPI + React compilato     │
                                             └───────────────┬───────────────┘
-                                                            │ /run/badserver-agent/agent.sock
+                                                            │ /run/pokedex-agent/agent.sock
                                             ┌───────────────▼───────────────┐
- server MCP (/home/pi/mcp-system) ────►│ badserver-agent (systemd,root)│──► ufw, apt, systemctl,
+ server MCP (/home/pi/mcp-system) ────►│ pokedex-agent (systemd,root)│──► ufw, apt, systemctl,
                                             │ elenco chiuso di azioni       │    docker, vcgencmd,
                                             │ storico in SQLite             │    journalctl, tailscale,
                                             └───────────────────────────────┘    qBittorrent API
@@ -74,23 +75,23 @@ Successo: in 5 secondi dall'apertura sa se c'è qualcosa da fare; ogni operazion
 - Limite noto: le intestazioni non ci sono per richieste da dispositivi con tag Tailscale; il Mac di Fabio non deve essere taggato.
 - Le richieste che cambiano qualcosa (POST) richiedono anche un controllo anti-CSRF (es. verifica di `Origin`/`Sec-Fetch-Site`). [C]
 
-### 5.2 Agente (`badserver-agent`)
-- Servizio systemd con privilegi root, in Python. Ascolta **solo** su un socket Unix `/run/badserver-agent/agent.sock`, gruppo dedicato `badserver`, permessi 660. Nessuna porta di rete.
+### 5.2 Agente (`pokedex-agent`)
+- Servizio systemd con privilegi root, in Python. Ascolta **solo** su un socket Unix `/run/pokedex-agent/agent.sock`, gruppo dedicato `pokedex`, permessi 660. Nessuna porta di rete.
 - Protocollo [C]: HTTP/JSON sul socket Unix (es. FastAPI/uvicorn con `--uds`), così container e server MCP usano lo stesso client. L'agente verifica il chiamante con `SO_PEERCRED` (uid/gid ammessi).
 - Espone un **elenco chiuso** di azioni, ciascuna con parametri validati (tipi e valori ammessi: nomi di container presi dalla lista reale, regole firewall con schema rigido, URI magnet con formato verificato). Nessun parametro finisce in una shell; i comandi si lanciano con lista di argomenti.
 - Legge i segreti (credenziali qBittorrent) da `/etc/mcp-homeserver.env`. Il container non vede nessun segreto.
-- Scrive il registro dei comandi e lo storico in SQLite in `/var/lib/badserver-agent/`.
+- Scrive il registro dei comandi e lo storico in SQLite in `/var/lib/pokedex-agent/`.
 - Le operazioni lunghe (apt, pull immagini) girano come job: l'azione restituisce subito un id, il log e l'esito si leggono dopo. apt gira in un'unità transitoria `systemd-run` così sopravvive a un riavvio dell'agente o di Docker.
 
 ### 5.3 Condivisione con il server MCP
-- Le azioni vivono in un solo pacchetto Python (nome di lavoro `badserver_azioni`) usato dall'agente.
+- Le azioni vivono in un solo pacchetto Python (nome di lavoro `pokedex_azioni`) usato dall'agente.
 - Il server MCP esistente diventa un **client** dell'agente (stesso socket, stesso elenco di azioni) invece di avere una propria implementazione. Così le azioni root stanno in un posto solo e il server MCP smette di aver bisogno di privilegi propri per quelle operazioni.
 - Il codice del server MCP (`/home/pi/mcp-system/`) e la bozza della sessione precedente non sono disponibili qui; `/etc/mcp-homeserver.env` non esiste sulla Pi. Quindi l'agente nasce come **casa unica delle azioni** con un'API pensata per essere usata anche da un client MCP; il collegamento del server MCP all'agente è una fase separata, dopo la dashboard. [C]
 
-### 5.4 Container web (`badserver-dash`)
+### 5.4 Container web (`pokedex`)
 - Un'immagine sola: build multi-stage (Node per compilare il frontend, Python slim per il runtime), arm64. Gira come utente non root, filesystem in sola lettura, `cap_drop: ALL`, `no-new-privileges`. [C]
 - Backend FastAPI: autentica, fa da tramite verso l'agente, serve il frontend statico. Non ha logica privilegiata.
-- Monta il socket dell'agente; il gruppo del processo nel container coincide col gid `badserver` dell'host.
+- Monta il socket dell'agente; il gruppo del processo nel container coincide col gid `pokedex` dell'host.
 - Lo spazio per la futura chat LLM: un nuovo router del backend e un nuovo blocco del frontend; nulla nel design lo impedisce.
 
 ### 5.5 Frontend
@@ -154,7 +155,7 @@ Ogni comando che cambia qualcosa: conferma prima, esito e log dopo, voce nel reg
 - Immagini: pull e ricreazione con docker compose. Sulla Pi ogni servizio è un progetto compose in `/home/pi/docker/<nome>` (gestiti anche da Dockge): l'agente ricava i progetti dalle etichette compose dei container, aggiorna un progetto alla volta o tutti. Escluso il progetto della dashboard (la dashboard non aggiorna sé stessa). [C]
 
 **Riavvii**
-- Un container fra quelli in esecuzione sull'host (escluso `badserver-dash`). [C]
+- Un container fra quelli in esecuzione sull'host (escluso `pokedex`). [C]
 - La Pi intera, con doppia conferma. [C]
 
 **Firewall**
@@ -173,7 +174,7 @@ Ogni comando che cambia qualcosa: conferma prima, esito e log dopo, voce nel reg
 ## 8. Pacchetto e installazione [C]
 - Repo con: `agent/` (pacchetto Python + unità systemd + script di installazione), `web/` (backend + frontend + Dockerfile), `compose.yaml` d'esempio, documentazione di installazione.
 - Codice in questo repo (`fabioshepherd/project-pokedex`). [F]
-- Immagine `badserver-dash` arm64 compilata da GitHub Actions e pubblicata **pubblica** su GHCR, così la Pi la scarica senza token [F]; si aggiunge come progetto compose in `/home/pi/docker/badserver-dash`, come gli altri servizi.
+- Immagine `pokedex` arm64 compilata da GitHub Actions e pubblicata **pubblica** su GHCR, così la Pi la scarica senza token [F]; si aggiunge come progetto compose in `/home/pi/docker/pokedex`, come gli altri servizi.
 - Agente installato sull'host (Debian 13 trixie, aarch64, Python 3.13) con uv in un ambiente dedicato; lo script crea gruppo, cartelle, `/etc/mcp-homeserver.env`, unità systemd e configura `tailscale serve` (oggi nessuna configurazione serve attiva). Prerequisito da verificare: certificati HTTPS abilitati nella tailnet (console Tailscale, DNS → HTTPS); lo script lo controlla e si ferma con un messaggio chiaro se mancano.
 - Configurazione (login ammesso, soglie, regole bloccate, percorsi) in un file di configurazione dell'agente; segreti solo in `/etc/mcp-homeserver.env`.
 
