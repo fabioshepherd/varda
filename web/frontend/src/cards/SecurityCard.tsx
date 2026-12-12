@@ -78,7 +78,7 @@ function Access({ sec }: { sec: SecurityStatus }) {
         </Alert>
       )}
       <Table variant="secondary" className="table-root--compact">
-        <Table.ScrollContainer className="max-h-72">
+        <Table.ScrollContainer>
           <Table.Content aria-label="Ultimi accessi SSH" className="min-w-0">
             <Table.Header>
               <Table.Column isRowHeader>Utente e IP</Table.Column>
@@ -115,7 +115,7 @@ function Listening({ sec }: { sec: SecurityStatus }) {
     <section className="flex flex-col gap-3" aria-labelledby="sicurezza-porte">
       <SectionTitle id="sicurezza-porte">Porte in ascolto</SectionTitle>
       <Table variant="secondary" className="table-root--compact">
-        <Table.ScrollContainer className="max-h-72">
+        <Table.ScrollContainer>
           <Table.Content aria-label="Porte in ascolto" className="min-w-0">
             <Table.Header>
               <Table.Column isRowHeader className="w-24">Porta</Table.Column>
@@ -172,11 +172,11 @@ export function SecurityCard({ className }: { className?: string }) {
                 </Alert.Content>
               </Alert>
             )}
-            <div className="grid gap-6 md:grid-cols-2">
+            <div className="grid gap-10 md:grid-cols-2">
               <div className="flex min-w-0 flex-col gap-6">
                 <Access sec={sec} />
               </div>
-              <div className="flex min-w-0 flex-col gap-6">
+              <div className="flex min-w-0 flex-col gap-10">
                 <Network sec={sec} />
                 <Listening sec={sec} />
               </div>

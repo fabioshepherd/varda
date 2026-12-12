@@ -20,8 +20,12 @@ describe("DownloadsCard", () => {
     const card = await screen.findByRole("region", { name: "Download" });
     const bar = await within(card).findByRole("progressbar", { name: /Film in arrivo/ });
     expect(bar).toHaveAttribute("aria-valuenow", "42");
-    expect(within(card).getByText("↓ 2,5 MB/s · ↑ 40 kB/s")).toBeInTheDocument();
-    expect(within(card).getByText("bloccato")).toBeInTheDocument();
+    expect(within(card).getByText("↓ 2,5 MB/s · mancano 30 min")).toBeInTheDocument();
+    expect(within(card).getByText("bloccato").closest(".chip")).toHaveClass("chip--warning");
+    // stato normale: nessuna parola, solo la barra
+    expect(within(card).queryByText("in download")).not.toBeInTheDocument();
+    // posto riservato al campo magnet (Task 14)
+    expect(within(card).getByText("Aggiungi un magnet")).toBeInTheDocument();
   });
 
   it("says so when there are no torrents", async () => {

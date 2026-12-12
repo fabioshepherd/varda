@@ -24,6 +24,12 @@ function LockMark() {
   );
 }
 
+/** "Anywhere (v6)" → "ovunque": la famiglia IP è già nel chip "IPv6". */
+function sourceText(source: string): string {
+  const s = source.replace(/\s*\(v6\)$/, "");
+  return s === "Anywhere" ? "ovunque" : s;
+}
+
 /** Chiave per contenuto: i numeri di ufw cambiano quando si aggiunge o toglie una regola. */
 function ruleKey(r: UfwRule): string {
   return [r.action, r.direction, r.to, r.source, r.interface ?? "", r.v6 ? "v6" : "v4", r.comment ?? ""].join("|");
@@ -59,7 +65,7 @@ function RulesTable({ rules }: { rules: UfwRule[] }) {
         <Table.Content aria-label="Regole ufw" className="min-w-0">
           <Table.Header>
             <Table.Column className="w-8">#</Table.Column>
-            <Table.Column isRowHeader>Verso</Table.Column>
+            <Table.Column isRowHeader>Porta</Table.Column>
             <Table.Column>Da</Table.Column>
             <Table.Column className="w-9">
               <span className="sr-only">Bloccata</span>
@@ -72,14 +78,26 @@ function RulesTable({ rules }: { rules: UfwRule[] }) {
                 <Table.Row key={ruleKey(r)} id={ruleKey(r)}>
                   <Table.Cell className="text-muted tabular-nums">{r.number}</Table.Cell>
                   <Table.Cell>
-                    <span className="font-medium">{r.to}</span>
-                    {r.action !== "ALLOW" && (
-                      <Chip size="sm" variant="soft" color={action.color} className="ms-1">
-                        {action.label}
-                      </Chip>
-                    )}
+                    <span className="flex flex-wrap items-center gap-1">
+                      <span className="font-medium tabular-nums">{r.proto ? `${r.port}/${r.proto}` : r.port}</span>
+                      {r.interface && (
+                        <Chip size="sm" variant="soft">
+                          {r.interface}
+                        </Chip>
+                      )}
+                      {r.v6 && (
+                        <Chip size="sm" variant="soft">
+                          IPv6
+                        </Chip>
+                      )}
+                      {r.action !== "ALLOW" && (
+                        <Chip size="sm" variant="soft" color={action.color}>
+                          {action.label}
+                        </Chip>
+                      )}
+                    </span>
                   </Table.Cell>
-                  <Table.Cell>{r.source}</Table.Cell>
+                  <Table.Cell className="tabular-nums">{sourceText(r.source)}</Table.Cell>
                   <Table.Cell>{r.locked ? <LockMark /> : null}</Table.Cell>
                 </Table.Row>
               );
@@ -115,7 +133,7 @@ const BYPASS_TITLE = "Porte dei container (non governate da ufw)";
 
 function BypassTable({ items }: { items: DockerBypass[] }) {
   return (
-    <section className="flex flex-col gap-2" aria-labelledby="firewall-bypass">
+    <section className="flex min-w-0 flex-col gap-2" aria-labelledby="firewall-bypass">
       <SectionTitle id="firewall-bypass">{BYPASS_TITLE}</SectionTitle>
       <p className="text-xs text-muted">Docker le apre scrivendo direttamente in iptables: le regole sopra non le filtrano.</p>
       <Table variant="secondary" className="table-root--compact">
@@ -154,13 +172,14 @@ const skeleton = (
   </>
 );
 
-export function FirewallCard() {
+export function FirewallCard({ className }: { className?: string }) {
   const part = useOverviewPart("firewall");
   const generatedAt = useOverview().data?.generated_at ?? 0;
   return (
     <BlockCard
       block="firewall"
       title="Firewall"
+      className={className}
       busy={part.kind === "loading"}
       description={
         part.kind === "ready" ? (
@@ -180,8 +199,13 @@ export function FirewallCard() {
         {(fw) => (
           <>
             {fw.pending && <PendingAlert pending={fw.pending} generatedAt={generatedAt} />}
-            <RulesTable rules={fw.rules} />
-            <BypassTable items={fw.docker_bypass} />
+            <div className="grid items-start gap-10 lg:grid-cols-[3fr_2fr]">
+              <section className="flex min-w-0 flex-col gap-2" aria-labelledby="firewall-regole">
+                <SectionTitle id="firewall-regole">Regole ufw</SectionTitle>
+                <RulesTable rules={fw.rules} />
+              </section>
+              <BypassTable items={fw.docker_bypass} />
+            </div>
           </>
         )}
       </PartView>

@@ -1,18 +1,22 @@
-import { screen, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { App } from "./App";
 import { failOverview } from "./test/handlers";
 import { renderWithClient } from "./test/render";
 
+const blockNames = () =>
+  screen
+    .getAllByRole("region")
+    .filter((r) => r.id.startsWith("blocco-") || r.getAttribute("aria-label") === "Da fare")
+    .map((r) => r.getAttribute("aria-label") ?? document.getElementById(r.getAttribute("aria-labelledby")!)?.textContent);
+
 describe("App", () => {
-  it("renders the blocks in the order of the design sketch", async () => {
+  it("renders Panoramica in the order of the design sketch", async () => {
     renderWithClient(<App />);
-    await screen.findByRole("grid", { name: "Container" });
-    const names = screen
-      .getAllByRole("region")
-      .filter((r) => r.id.startsWith("blocco-") || r.getAttribute("aria-label") === "Da fare")
-      .map((r) => r.getAttribute("aria-label") ?? document.getElementById(r.getAttribute("aria-labelledby")!)?.textContent);
-    expect(names).toEqual(["Da fare", "Sistema", "Container", "Download", "Aggiornamenti", "Sicurezza e rete", "Firewall"]);
+    await screen.findByText("qbittorrent");
+    expect(screen.getByRole("tab", { name: "Panoramica", selected: true })).toBeInTheDocument();
+    expect(blockNames()).toEqual(["Da fare", "Sistema", "Download", "Container", "Aggiornamenti", "Pi"]);
   });
 
   it("shows 'agente non disponibile' when the backend answers 502 or 504", async () => {
@@ -29,14 +33,59 @@ describe("App", () => {
     renderWithClient(<App />);
     expect(await within(await screen.findByRole("alert")).findByText("Accesso non consentito")).toBeInTheDocument();
   });
-});
 
-describe("App headings", () => {
   it("never skips a heading level", async () => {
     renderWithClient(<App />);
-    await screen.findByRole("grid", { name: "Container" });
+    await screen.findByText("qbittorrent");
     const levels = [...document.querySelectorAll("h1,h2,h3,h4,h5,h6")].map((h) => Number(h.tagName[1]));
     expect(levels[0]).toBe(1);
     for (let i = 1; i < levels.length; i++) expect(levels[i]! - levels[i - 1]!).toBeLessThanOrEqual(1);
+  });
+});
+
+describe("App tabs", () => {
+  it("opens the tab named in the hash and follows hash changes", async () => {
+    window.location.hash = "#firewall";
+    renderWithClient(<App />);
+    expect(screen.getByRole("tab", { name: "Firewall", selected: true })).toBeInTheDocument();
+    expect(await screen.findByRole("region", { name: "Firewall" })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Download" })).not.toBeInTheDocument();
+
+    act(() => {
+      window.location.hash = "#storico";
+      window.dispatchEvent(new HashChangeEvent("hashchange"));
+    });
+    expect(await screen.findByRole("region", { name: "Storico" })).toBeInTheDocument();
+    expect(screen.getByText("In arrivo")).toBeInTheDocument();
+  });
+
+  it("writes the selected tab to the hash", async () => {
+    renderWithClient(<App />);
+    await userEvent.click(screen.getByRole("tab", { name: /Sicurezza/ }));
+    expect(window.location.hash).toBe("#sicurezza");
+    expect(await screen.findByRole("region", { name: "Sicurezza e rete" })).toBeInTheDocument();
+  });
+
+  it("falls back to Panoramica for an unknown hash", () => {
+    window.location.hash = "#boh";
+    renderWithClient(<App />);
+    expect(screen.getByRole("tab", { name: "Panoramica", selected: true })).toBeInTheDocument();
+  });
+
+  it("a todo item opens the right tab and focuses its block", async () => {
+    renderWithClient(<App />);
+    await userEvent.click(await screen.findByRole("button", { name: /3 accessi SSH falliti/ }));
+    expect(window.location.hash).toBe("#sicurezza");
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Sicurezza e rete" })).toHaveFocus());
+    // e dalla scheda Sicurezza una voce della Panoramica riporta indietro
+    await userEvent.click(screen.getByRole("button", { name: /qbittorrent: non sano/ }));
+    expect(window.location.hash).toBe("#panoramica");
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Container" })).toHaveFocus());
+  });
+
+  it("shows how many todo items each other tab has", async () => {
+    renderWithClient(<App />);
+    expect(await screen.findByRole("tab", { name: "Sicurezza, 1 da fare" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Firewall" })).toBeInTheDocument();
   });
 });

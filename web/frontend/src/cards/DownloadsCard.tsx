@@ -1,8 +1,9 @@
-import { Alert, Chip, Label, ProgressBar, Skeleton } from "@heroui/react";
+import { Alert, Chip, ProgressBar, Skeleton, Tooltip } from "@heroui/react";
 import { useOverviewPart } from "../api/queries";
 import type { Torrent } from "../api/types";
 import { BlockCard, PartView } from "../components/Card";
-import { formatDuration, formatRate } from "../format";
+import { ShowMore } from "../components/ShowMore";
+import { formatDuration, formatPercent, formatRate } from "../format";
 
 const STATE_IT: Record<string, string> = {
   downloading: "in download",
@@ -27,35 +28,64 @@ const STATE_IT: Record<string, string> = {
   missingFiles: "file mancanti",
 };
 
+/** Stati "normali": non servono parole, basta la barra. */
+const NORMAL_STATES = new Set(["downloading", "forcedDL", "uploading", "forcedUP", "stalledUP", "queuedUP", "pausedUP", "stoppedUP"]);
+
 function TorrentItem({ t }: { t: Torrent }) {
   const done = t.progress >= 1;
   const color = t.problem === "errore" ? "danger" : t.problem === "bloccato" ? "warning" : done ? "success" : "accent";
-  const eta = !done && t.eta_s !== null && t.eta_s > 0 ? `mancano ${formatDuration(t.eta_s)}` : null;
+  const detail = done
+    ? `in condivisione · ↑ ${formatRate(t.upspeed)}`
+    : t.dlspeed > 0
+      ? `↓ ${formatRate(t.dlspeed)}${t.eta_s !== null && t.eta_s > 0 ? ` · mancano ${formatDuration(t.eta_s)}` : ""}`
+      : null;
+  const stateText = t.problem ?? (NORMAL_STATES.has(t.state) ? null : (STATE_IT[t.state] ?? t.state));
   return (
-    <li className="flex flex-col gap-1.5">
-      <ProgressBar value={t.progress * 100} color={color} size="sm" formatOptions={{ style: "percent", maximumFractionDigits: 0 }}>
-        <Label className="min-w-0 truncate font-medium">{t.name}</Label>
-        <ProgressBar.Output />
+    <li className="flex flex-col gap-2 py-3 first:pt-0 last:pb-0">
+      <div className="flex items-baseline justify-between gap-3">
+        <Tooltip delay={400}>
+          <Tooltip.Trigger className="min-w-0 rounded-sm outline-none focus-visible:focus-ring">
+            <span className="block truncate font-medium">{t.name}</span>
+          </Tooltip.Trigger>
+          <Tooltip.Content>
+            <p>Categoria: {t.category || "nessuna"}</p>
+            <p>Stato in qBittorrent: {STATE_IT[t.state] ?? t.state}</p>
+            <p className="tabular-nums">
+              ↓ {formatRate(t.dlspeed)} · ↑ {formatRate(t.upspeed)}
+            </p>
+          </Tooltip.Content>
+        </Tooltip>
+        <span className="shrink-0 text-sm text-muted tabular-nums">{formatPercent(Math.floor(t.progress * 100))}</span>
+      </div>
+      <ProgressBar aria-label={t.name} value={t.progress * 100} color={color} size="sm">
         <ProgressBar.Track>
           <ProgressBar.Fill />
         </ProgressBar.Track>
       </ProgressBar>
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
-        <Chip size="sm" variant="soft">
-          {t.category || "senza categoria"}
-        </Chip>
-        {t.problem && (
-          <Chip size="sm" variant="soft" color={t.problem === "errore" ? "danger" : "warning"}>
-            {t.problem}
-          </Chip>
-        )}
-        <span>{STATE_IT[t.state] ?? t.state}</span>
-        <span className="tabular-nums">
-          ↓ {formatRate(t.dlspeed)} · ↑ {formatRate(t.upspeed)}
-        </span>
-        {eta && <span className="tabular-nums">{eta}</span>}
-      </div>
+      {(detail || stateText) && (
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
+          {stateText && (
+            <Chip size="sm" variant="soft" color={t.problem === "errore" ? "danger" : "warning"}>
+              {stateText}
+            </Chip>
+          )}
+          {detail && <span className="tabular-nums">{detail}</span>}
+        </div>
+      )}
     </li>
+  );
+}
+
+/** Posto riservato al campo magnet (Task 14: campo, Film/Serie, Aggiungi). */
+function MagnetSlot() {
+  return (
+    <div
+      data-slot="magnet"
+      className="flex items-center justify-between gap-3 rounded-xl border border-dashed border-border px-4 py-3 text-sm text-muted"
+    >
+      <span>Aggiungi un magnet</span>
+      <span className="text-xs">in arrivo</span>
+    </div>
   );
 }
 
@@ -95,24 +125,35 @@ function QbitSetupWarnings() {
   );
 }
 
-export function DownloadsCard() {
+const TORRENT_LIMIT = 5;
+
+/** Prima i problemi, poi quelli in download, poi i completati. */
+function sortTorrents(ts: Torrent[]): Torrent[] {
+  const rank = (t: Torrent) => (t.problem ? 0 : t.progress < 1 ? 1 : 2);
+  return [...ts].sort((a, b) => rank(a) - rank(b));
+}
+
+export function DownloadsCard({ className }: { className?: string }) {
   const part = useOverviewPart("downloads");
   const totalDown = part.kind === "ready" ? part.value.reduce((sum, t) => sum + t.dlspeed, 0) : 0;
   return (
     <BlockCard
       block="download"
       title="Download"
+      className={className}
       busy={part.kind === "loading"}
-      description={part.kind === "ready" && part.value.length > 0 ? `↓ ${formatRate(totalDown)} in totale` : undefined}
+      description={part.kind === "ready" && part.value.length > 0 ? `↓ ${formatRate(totalDown)}` : undefined}
     >
       <QbitSetupWarnings />
+      <MagnetSlot />
       <PartView part={part} skeleton={skeleton} isEmpty={(ts) => ts.length === 0} empty="Nessun torrent.">
         {(torrents) => (
-          <ul className="flex flex-col gap-4" aria-label="Torrent">
-            {torrents.map((t) => (
-              <TorrentItem key={t.hash} t={t} />
-            ))}
-          </ul>
+          <ShowMore
+            items={sortTorrents(torrents)}
+            limit={TORRENT_LIMIT}
+            className="flex flex-col divide-y divide-separator"
+            render={(t) => <TorrentItem key={t.hash} t={t} />}
+          />
         )}
       </PartView>
     </BlockCard>

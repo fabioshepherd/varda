@@ -4,7 +4,7 @@ import type { Part } from "../api/queries";
 import { Unavailable } from "./Unavailable";
 
 /** Valori di `TodoItem.block` mandati dall'agente (`pokedex_azioni/todo.py`). */
-export type BlockId = "sistema" | "container" | "download" | "aggiornamenti" | "sicurezza" | "firewall";
+export type BlockId = "sistema" | "container" | "download" | "aggiornamenti" | "sicurezza" | "firewall" | "pi" | "storico";
 
 export const blockElementId = (block: string) => `blocco-${block}`;
 export const blockHeadingId = (block: string) => `titolo-${block}`;

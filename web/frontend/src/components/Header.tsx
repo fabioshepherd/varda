@@ -1,4 +1,4 @@
-import { Button, Skeleton, Spinner, Tooltip } from "@heroui/react";
+import { Avatar, Button, Skeleton, Spinner, Tooltip } from "@heroui/react";
 import { useMe, useOverview } from "../api/queries";
 import { formatClock, formatDateTime } from "../format";
 
@@ -24,9 +24,14 @@ export function Header() {
         {me.isPending ? (
           <Skeleton className="h-4 w-14 rounded" />
         ) : login ? (
-          <span>
-            <span className="sr-only">Utente: </span>
-            <span className="font-medium text-foreground">{login}</span>
+          <span className="flex items-center gap-2">
+            <Avatar size="sm" variant="soft" color="accent" aria-hidden="true">
+              <Avatar.Fallback>{(me.data?.name ?? login).slice(0, 1).toUpperCase()}</Avatar.Fallback>
+            </Avatar>
+            <span>
+              <span className="sr-only">Utente: </span>
+              <span className="font-medium text-foreground">{login}</span>
+            </span>
           </span>
         ) : null}
         {updatedAt > 0 ? (

@@ -3,7 +3,7 @@ import { cleanup } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll, vi } from "vitest";
 import { server } from "./handlers";
 
-// jsdom non implementa matchMedia (tema di sistema) né scrollIntoView (striscia "Da fare").
+// jsdom non implementa matchMedia (tema di sistema), scrollIntoView (striscia "Da fare")…
 Object.defineProperty(window, "matchMedia", {
   writable: true,
   value: (query: string) => ({
@@ -18,10 +18,22 @@ Object.defineProperty(window, "matchMedia", {
   }),
 });
 Element.prototype.scrollIntoView = vi.fn();
+// …né ResizeObserver (indicatore delle schede, ScrollShadow).
+globalThis.ResizeObserver ??= class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+};
 
 beforeAll(() => server.listen({ onUnhandledFrame: "error" }));
 afterEach(() => {
   cleanup();
+  window.location.hash = "";
   server.resetHandlers();
 });
 afterAll(() => server.close());
+
+// Tabs (React Aria) aspetta la fine delle animazioni: jsdom non ha getAnimations.
+if (!Element.prototype.getAnimations) {
+  Element.prototype.getAnimations = () => [];
+}

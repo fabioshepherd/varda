@@ -26,8 +26,11 @@ export function goToBlock(block: string) {
   }
 }
 
-/** Striscia "Da fare": nascosta se vuota; ogni voce porta al blocco che la riguarda. */
-export function TodoStrip() {
+/**
+ * Striscia "Da fare": nascosta se vuota; ogni voce porta al blocco che la riguarda.
+ * `onNavigate` (da App) cambia prima scheda; senza, va direttamente al blocco.
+ */
+export function TodoStrip({ onNavigate = goToBlock }: { onNavigate?: (block: string) => void }) {
   const { data } = useOverview();
   const todo = data?.todo ?? [];
   if (todo.length === 0) return null;
@@ -41,9 +44,9 @@ export function TodoStrip() {
   return (
     <Alert status={status} role="region" aria-label="Da fare" className="items-start">
       <Alert.Content>
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
-          <span className="text-sm font-semibold tracking-wide">⚠ DA FARE:</span>
-          <ul className="flex flex-wrap items-center gap-x-1 gap-y-1.5">
+        <div className="flex items-start gap-x-3">
+          <span className="shrink-0 pt-0.5 text-sm font-semibold tracking-wide">⚠ DA FARE:</span>
+          <ul className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1 gap-y-1.5">
             {todo.map((item, i) => (
               <li key={item.id} className="flex items-center gap-1">
                 {i > 0 && (
@@ -54,7 +57,7 @@ export function TodoStrip() {
                 <AriaButton
                   aria-label={`${item.text} (${LEVEL[item.level].label}): vai al blocco`}
                   className="cursor-(--cursor-interactive) rounded-2xl outline-none focus-visible:focus-ring data-[hovered=true]:opacity-80"
-                  onPress={() => goToBlock(item.block)}
+                  onPress={() => onNavigate(item.block)}
                 >
                   <Chip color={LEVEL[item.level].color} variant="soft">
                     {LEVEL[item.level].mark && (

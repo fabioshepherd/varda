@@ -1,7 +1,8 @@
-import { Chip, Skeleton, Table } from "@heroui/react";
+import { Chip, Skeleton, Tooltip } from "@heroui/react";
 import { useOverviewPart } from "../api/queries";
 import type { Container } from "../api/types";
 import { BlockCard, PartView } from "../components/Card";
+import { ShowMore } from "../components/ShowMore";
 import { StatusDot, type Tone } from "../components/StatusDot";
 
 const STATE_IT: Record<Container["state"], string> = {
@@ -33,72 +34,89 @@ const CHIP_COLOR: Record<Tone, "success" | "warning" | "danger" | "default"> = {
   default: "default",
 };
 
+/** Un container è "ok" se gira e non ha un healthcheck fallito o in corso. */
+function isOk(c: Container) {
+  return containerStatus(c).tone === "success";
+}
+
+function ContainerRow({ c, updatable }: { c: Container; updatable: boolean }) {
+  const status = containerStatus(c);
+  const ok = status.tone === "success";
+  return (
+    <li className="flex min-h-9 items-center gap-3 py-1.5">
+      <StatusDot tone={status.tone} />
+      <Tooltip delay={400}>
+        <Tooltip.Trigger className="min-w-0 rounded-sm outline-none focus-visible:focus-ring">
+          <span className={ok ? "block truncate" : "block truncate font-medium"}>{c.name}</span>
+        </Tooltip.Trigger>
+        <Tooltip.Content>
+          <p>{c.image}</p>
+          <p>Docker: {c.status_text}</p>
+          {c.project && <p>Progetto compose: {c.project}</p>}
+        </Tooltip.Content>
+      </Tooltip>
+      <span className="ms-auto flex shrink-0 items-center gap-2">
+        {updatable && (
+          <Chip size="sm" variant="soft" color="accent">
+            aggiornabile
+          </Chip>
+        )}
+        {ok ? (
+          <span className="sr-only">{status.label}</span>
+        ) : (
+          <Chip size="sm" variant="soft" color={CHIP_COLOR[status.tone]}>
+            {status.label}
+          </Chip>
+        )}
+        {/* Task 14: pulsanti "Riavvia" e "Aggiorna immagine" del singolo container */}
+      </span>
+    </li>
+  );
+}
+
 const skeleton = (
   <>
-    {[0, 1, 2, 3, 4].map((i) => (
-      <div key={i} className="flex items-center gap-3">
+    {[0, 1, 2, 3, 4, 5].map((i) => (
+      <div key={i} className="flex items-center gap-3 py-1.5">
         <Skeleton className="size-2 rounded-full" />
-        <Skeleton className="h-4 flex-1 rounded" />
-        <Skeleton className="h-5 w-16 rounded-2xl" />
+        <Skeleton className="h-4 w-40 rounded" />
       </div>
     ))}
   </>
 );
 
-function Summary({ containers }: { containers: Container[] }) {
-  const running = containers.filter((c) => c.state === "running").length;
-  return (
-    <>
-      {running} su {containers.length} avviati
-    </>
-  );
-}
+const CONTAINER_LIMIT = 8;
 
-export function ContainersCard() {
+export function ContainersCard({ className }: { className?: string }) {
   const part = useOverviewPart("containers");
+  const images = useOverviewPart("images");
+  const updatable = new Set(
+    images.kind === "ready" ? images.value.filter((i) => i.update_available && !i.error).map((i) => i.image) : [],
+  );
   return (
     <BlockCard
       block="container"
       title="Container"
+      className={className}
       busy={part.kind === "loading"}
-      description={part.kind === "ready" && part.value.length > 0 ? <Summary containers={part.value} /> : undefined}
+      description={
+        part.kind === "ready" && part.value.length > 0
+          ? `${part.value.filter(isOk).length} su ${part.value.length} ok`
+          : undefined
+      }
     >
       <PartView part={part} skeleton={skeleton} isEmpty={(cs) => cs.length === 0} empty="Nessun container.">
         {(containers) => {
-          const rows = containers
-            .map((c) => ({ c, status: containerStatus(c) }))
-            .sort((a, b) => a.status.rank - b.status.rank || a.c.name.localeCompare(b.c.name));
+          const sorted = [...containers].sort(
+            (a, b) => containerStatus(a).rank - containerStatus(b).rank || a.name.localeCompare(b.name),
+          );
           return (
-            <Table variant="secondary" className="table-root--compact">
-              <Table.ScrollContainer>
-                <Table.Content aria-label="Container" className="min-w-0">
-                  <Table.Header>
-                    <Table.Column isRowHeader>Nome</Table.Column>
-                    <Table.Column className="w-28 text-end">Stato</Table.Column>
-                  </Table.Header>
-                  <Table.Body>
-                    {rows.map(({ c, status }) => (
-                      <Table.Row key={c.name} id={c.name}>
-                        <Table.Cell>
-                          <div className="flex min-w-0 items-center gap-2">
-                            <StatusDot tone={status.tone} />
-                            <div className="flex min-w-0 flex-col">
-                              <span className="truncate font-medium">{c.name}</span>
-                              <span className="truncate text-xs text-muted">{c.image}</span>
-                            </div>
-                          </div>
-                        </Table.Cell>
-                        <Table.Cell className="text-end">
-                          <Chip size="sm" variant="soft" color={CHIP_COLOR[status.tone]}>
-                            {status.label}
-                          </Chip>
-                        </Table.Cell>
-                      </Table.Row>
-                    ))}
-                  </Table.Body>
-                </Table.Content>
-              </Table.ScrollContainer>
-            </Table>
+            <ShowMore
+              items={sorted}
+              limit={CONTAINER_LIMIT}
+              className="flex flex-col"
+              render={(c) => <ContainerRow key={c.name} c={c} updatable={updatable.has(c.image)} />}
+            />
           );
         }}
       </PartView>

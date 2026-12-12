@@ -24,8 +24,9 @@ describe("SystemCard", () => {
     expect(await within(card).findByText("48 °C")).toBeInTheDocument();
     expect(within(card).getByText("4 g 3 h")).toBeInTheDocument();
     expect(within(card).getByText("nessun problema")).toBeInTheDocument();
-    expect(within(card).getByText("0,42 · 0,55 · 0,61")).toBeInTheDocument();
-    expect(within(card).getByRole("meter", { name: /\/mnt\/badhd/ })).toHaveAttribute("aria-valuenow", "77.5");
+    expect(within(card).getByText("77,5%")).toBeInTheDocument();
+    expect(within(card).getByRole("progressbar", { name: /\/mnt\/badhd/ })).toHaveAttribute("aria-valuenow", "77.5");
+    expect(within(card).getByRole("meter", { name: /Temperatura SoC 48 °C/ })).toBeInTheDocument();
     expect(within(card).getByText("900 GB liberi su 4 TB")).toBeInTheDocument();
   });
 

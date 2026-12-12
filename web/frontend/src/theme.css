@@ -58,3 +58,30 @@
     @apply px-2 py-2 break-words;
   }
 }
+
+/* Cerchio grande per i numeri della Panoramica (disco). */
+@layer components {
+  .progress-circle--xl .progress-circle__track {
+    @apply size-16;
+  }
+}
+
+/* Cambio scheda: dissolvenza breve, nulla se l'utente riduce le animazioni. */
+@layer components {
+  .tab-panel {
+    animation: tab-panel-in 160ms ease-out;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .tab-panel {
+      animation: none;
+    }
+  }
+}
+
+@keyframes tab-panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
