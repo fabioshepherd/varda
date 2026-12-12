@@ -153,3 +153,61 @@ def test_serve_seeds_demo_data_only_in_fake_mode(
     assert cli.cmd_serve(args) == 0
     assert built == ([] if fake else ["real"])
     assert len(seeded) == (1 if fake else 0)
+
+
+def test_check_config_ok(example_config_path: Path, capsys) -> None:
+    assert cli.main(["check-config", "--config", str(example_config_path)]) == 0
+    assert capsys.readouterr().out.strip() == "config ok"
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "expected"),
+    [
+        (
+            "soc_temp_warn_c = 65.0",
+            "soc_temp_warn_c = 80.0",
+            "soc_temp_warn_c deve essere minore di soc_temp_max_c",
+        ),
+        ('film = "/movies"', '"film 4k" = "/movies"', "qbit_categories: chiavi non ammesse"),
+        ("disk_warn_pct = 85", 'disk_warn_pct = "tanto"', "disk_warn_pct: "),
+        (
+            "retention_days = 90",
+            "retention_days = 90\nporta_strana = 1",
+            "porta_strana: campo sconosciuto",
+        ),
+    ],
+)
+def test_check_config_reports_errors_in_italian(
+    tmp_path: Path, example_config_path: Path, capsys, old: str, new: str, expected: str
+) -> None:
+    text = example_config_path.read_text()
+    assert old in text
+    cfg = tmp_path / "config.toml"
+    cfg.write_text(text.replace(old, new, 1))
+    assert cli.main(["check-config", "--config", str(cfg)]) == 1
+    out = capsys.readouterr()
+    assert out.out == ""
+    assert out.err.startswith("configurazione non valida")
+    assert expected in out.err
+    assert "Value error" not in out.err
+
+
+def test_check_config_missing_field(tmp_path: Path, capsys) -> None:
+    cfg = tmp_path / "config.toml"
+    cfg.write_text('[[locked_rules]]\nport = "22"\n')
+    assert cli.main(["check-config", "--config", str(cfg)]) == 1
+    assert "allowed_login: campo obbligatorio mancante" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("content", [None, "allowed_login = ", b"\xff\xfe"])
+def test_check_config_unreadable(tmp_path: Path, capsys, content) -> None:
+    cfg = tmp_path / "config.toml"
+    if isinstance(content, str):
+        cfg.write_text(content)
+    elif isinstance(content, bytes):
+        cfg.write_bytes(content)
+    assert cli.main(["check-config", "--config", str(cfg)]) == 1
+    err = capsys.readouterr().err
+    assert err.startswith("configurazione non leggibile") or err.startswith(
+        "configurazione non valida"
+    )

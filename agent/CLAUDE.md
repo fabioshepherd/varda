@@ -13,6 +13,7 @@ Servizio systemd root sull'host; ascolta solo sul socket Unix. Contiene tutta la
 - Ogni azione che cambia qualcosa scrive il registro e, in caso di rifiuto, solleva `ActionError(status)`.
 - Configurazione non segreta in `/etc/pokedex-agent/config.toml` (esempio: `config.example.toml`); segreti solo in `/etc/mcp-homeserver.env`, letti con `load_secrets`.
 - `AGENT_BIN` (`config.py`) è il percorso dell'eseguibile installato sull'host.
+- `pokedex-agent check-config [--config PATH]`: stessa `load_config` del servizio; stampa `config ok` (rc 0) o gli errori in italiano (rc 1, `cli.config_errors`). `install.sh` lo esegue prima di abilitare o riavviare l'unità. Validatore nuovo in `Config` → messaggio italiano in `ValueError`.
 - Parametri validati da modelli pydantic.
 - `Db` (`pokedex_agent/db.py`): una connessione SQLite per operazione (WAL), orologio iniettabile `clock`; log del registro troncato a 64 KiB.
 - Agente finto: `serve --fake` riempie all'avvio storico (SoC 7 g con un buco di 3 h, spazio libero 30 g, `disk_temp:sda` 7 g) e registro con `seed_demo` (`fake.py`, voci negli stessi formati di `actions`/`jobs`/`firewall`); i campioni veri continuano da lì. `build_fake_deps` (usato dai test API) non lo fa.

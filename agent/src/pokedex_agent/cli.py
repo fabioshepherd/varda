@@ -9,12 +9,14 @@ import stat
 import sys
 import tempfile
 import time
+import tomllib
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
 import httpx
 import uvicorn
 from fastapi import FastAPI
+from pydantic import ValidationError
 
 from pokedex_agent.db import Db
 from pokedex_agent.deps import DB_NAME, Deps, build_real_deps
@@ -213,6 +215,50 @@ def cmd_setup_qbit(args: argparse.Namespace) -> int:
     return 0
 
 
+# messaggi di pydantic tradotti per `check-config`; gli altri restano com'è
+_PYDANTIC_IT = {
+    "missing": "campo obbligatorio mancante",
+    "extra_forbidden": "campo sconosciuto",
+    "string_type": "deve essere un testo",
+    "int_type": "deve essere un numero intero",
+    "int_parsing": "deve essere un numero intero",
+    "float_type": "deve essere un numero",
+    "float_parsing": "deve essere un numero",
+    "list_type": "deve essere un elenco",
+    "dict_type": "deve essere una tabella",
+    "too_short": "non può essere vuoto",
+    "string_pattern_mismatch": "valore non ammesso",
+}
+
+
+def config_errors(e: ValidationError) -> list[str]:
+    out = []
+    for err in e.errors():
+        where = ".".join(str(p) for p in err["loc"]) or "configurazione"
+        if err["type"] == "value_error":
+            msg = str(err["ctx"]["error"])  # messaggio italiano dei nostri validatori
+        else:
+            msg = _PYDANTIC_IT.get(err["type"], err["msg"])
+        out.append(f"{where}: {msg}")
+    return out
+
+
+def cmd_check_config(args: argparse.Namespace) -> int:
+    """Stessa lettura e stessi controlli del servizio: install.sh lo usa prima dell'avvio."""
+    try:
+        load_config(args.config)
+    except ValidationError as e:
+        print(f"configurazione non valida ({args.config}):", file=sys.stderr)
+        for line in config_errors(e):
+            print(f"  - {line}", file=sys.stderr)
+        return 1
+    except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError) as e:
+        print(f"configurazione non leggibile ({args.config}): {e}", file=sys.stderr)
+        return 1
+    print("config ok")
+    return 0
+
+
 def cmd_openapi(_args: argparse.Namespace) -> int:
     print(json.dumps(openapi_app().openapi(), ensure_ascii=False, indent=2))
     return 0
@@ -238,6 +284,7 @@ def build_parser() -> argparse.ArgumentParser:
     compose = add("run-compose-update", cmd_run_compose_update, "pull + up -d (dentro un job)")
     compose.add_argument("dirs", nargs="+", metavar="DIR")
     add("setup-qbit", cmd_setup_qbit, "crea categorie e impostazioni in qBittorrent", True)
+    add("check-config", cmd_check_config, "controlla la configurazione senza avviare nulla")
     openapi = sub.add_parser("openapi", help="stampa lo schema OpenAPI")
     openapi.set_defaults(fn=cmd_openapi)
     return parser
