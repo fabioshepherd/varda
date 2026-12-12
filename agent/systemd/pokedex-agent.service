@@ -11,6 +11,9 @@ Group=pokedex
 UMask=0007
 RuntimeDirectory=pokedex-agent
 RuntimeDirectoryMode=0750
+# la cartella resta tra un riavvio e l'altro dell'agente: il container la monta (bind),
+# e una cartella ricreata non sarebbe più quella vista dal container
+RuntimeDirectoryPreserve=yes
 StateDirectory=pokedex-agent
 ExecStart=/opt/pokedex-agent/bin/pokedex-agent serve
 Restart=on-failure

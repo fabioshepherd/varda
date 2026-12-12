@@ -1,0 +1,11 @@
+# Contesto di `docker build -f web/Dockerfile .`: servono solo web/ (backend e frontend)
+*
+!web/pyproject.toml
+!web/uv.lock
+!web/src/
+!web/frontend/
+web/frontend/node_modules/
+web/frontend/dist/
+**/__pycache__/
+**/*.pyc
+**/*.tsbuildinfo

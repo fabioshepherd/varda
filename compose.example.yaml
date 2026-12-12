@@ -1,0 +1,24 @@
+# Compose del container `pokedex` (dashboard di BadServer).
+# Va in /home/pi/docker/pokedex/compose.yaml, con accanto un file .env:
+#   POKEDEX_GID=<gid del gruppo pokedex, lo stampa install.sh>
+#   POKEDEX_ALLOWED_LOGIN=<login Tailscale ammesso, es. fabio@example.com>
+# Nome del progetto: pokedex (l'agente lo esclude da aggiornamenti e riavvii).
+name: pokedex
+
+services:
+  pokedex:
+    image: ghcr.io/fabioshepherd/pokedex:latest
+    container_name: pokedex
+    # solo sulla Pi: da fuori si entra con `tailscale serve` (https://badpi.<tailnet>.ts.net)
+    ports: ["127.0.0.1:8088:8080"]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    # il gruppo pokedex può aprire il socket dell'agente (root:pokedex 0660)
+    group_add: ["${POKEDEX_GID:?manca POKEDEX_GID nel .env}"]
+    volumes: ["/run/pokedex-agent:/run/pokedex-agent"]
+    environment:
+      POKEDEX_ALLOWED_LOGIN: ${POKEDEX_ALLOWED_LOGIN:?manca POKEDEX_ALLOWED_LOGIN nel .env}
+    mem_limit: 128m
+    restart: unless-stopped

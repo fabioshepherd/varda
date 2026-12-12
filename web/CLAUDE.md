@@ -22,6 +22,11 @@ Container non root, senza segreti. Sta fra `tailscale serve` e l'agente: autenti
 ## Configurazione (variabili d'ambiente)
 `POKEDEX_ALLOWED_LOGIN` (obbligatoria: senza, l'avvio è rifiutato), `POKEDEX_AGENT_SOCKET` (default `/run/pokedex-agent/agent.sock`), `POKEDEX_STATIC_DIR` (vuota = niente frontend), `POKEDEX_HOST` (default `127.0.0.1`), `POKEDEX_PORT` (default `8088`).
 
+## Immagine (`Dockerfile`, build dalla radice: `docker build -f web/Dockerfile .`)
+- Stadi: `node:24-alpine` (frontend, `npm ci`, build e `check:size`) → `python:3.13-slim` con uv (venv da `uv.lock`, `--no-dev`) → finale `python:3.13-slim` con solo venv e `/app/static`, utente `10001:10001`, `python -m pokedex_web` (un processo) su `0.0.0.0:8080`, `HEALTHCHECK` su `/healthz`.
+- Contesto ristretto da `.dockerignore` (radice): solo `web/` senza `node_modules`/`dist`. File nuovo da mettere nell'immagine → aggiungerlo lì.
+- Compose di esempio: `compose.example.yaml` (radice): porta solo `127.0.0.1:8088`, `read_only`, `cap_drop: [ALL]`, `no-new-privileges`, `group_add` col gid di `pokedex`, `mem_limit: 128m`.
+
 ## Test
 - `cd web && uv run pytest -q && uv run ruff check`
 - Agente finto con `httpx.MockTransport` (`tests/conftest.py`); login nei test solo `fabio@example.com`. `TestClient` di Starlette usa `httpx2` (dipendenza di sviluppo).

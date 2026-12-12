@@ -20,6 +20,7 @@ Spec e piano: `docs/superpowers/` (spec in `specs/`, piano in `plans/`). Leggili
 - Web (backend): `cd web && uv run pytest -q`
 - Frontend: `cd web/frontend && npm run typecheck && npm test && npm run build`
 - Dopo ogni modifica alle rotte dell'agente: `npm run gen:api` (in `web/frontend`).
+- Pacchetto: `shellcheck agent/install.sh`; immagine `docker build -f web/Dockerfile .` (dalla radice). L'immagine arm64 la pubblica la CI (job `image`, solo push su `main`).
 
 ## Modo di lavorare
 - TDD: prima il test che fallisce.
@@ -31,6 +32,7 @@ Spec e piano: `docs/superpowers/` (spec in `specs/`, piano in `plans/`). Leggili
 - Chi cambia una convenzione aggiorna il `CLAUDE.md` del pacchetto nello stesso commit.
 
 ## Dove guardare
+- `docs/installazione.md`: installazione sulla Pi (per il proprietario); `agent/install.sh`, `web/Dockerfile`, `compose.example.yaml`
 - `agent/CLAUDE.md`: agente e logica
 - `web/CLAUDE.md`: backend web
 - `web/frontend/CLAUDE.md`: frontend
