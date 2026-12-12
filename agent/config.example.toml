@@ -1,0 +1,33 @@
+# Configurazione non segreta di pokedex-agent (/etc/pokedex-agent/config.toml)
+allowed_login = "fabio@example.com"
+lan_cidr = "192.168.1.0/24"
+media_mount = "/mnt/badhd"
+disk_warn_pct = 85
+disk_crit_pct = 95
+soc_temp_max_c = 75.0
+fw_rollback_seconds = 120
+retention_days = 90
+qbit_url = "http://127.0.0.1:8080"
+qbit_temp_path = "/downloads/incomplete"
+qbit_stalled_hours = 6
+excluded_projects = ["pokedex"]
+excluded_containers = ["pokedex"]
+state_dir = "/var/lib/pokedex-agent"
+docker_packages = ["docker-ce", "docker-ce-cli", "containerd.io", "docker-compose-plugin", "docker-buildx-plugin", "docker.io", "containerd", "runc"]
+
+[qbit_categories]
+film = "/movies"
+serie = "/tv"
+
+[[locked_rules]]
+port = "22"
+source = "192.168.1.0/24"
+
+[[locked_rules]]
+port = "22"
+source = "100.64.0.0/10"
+
+[[locked_rules]]
+port = "443"
+proto = "tcp"
+interface = "tailscale0"

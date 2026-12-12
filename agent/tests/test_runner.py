@@ -1,0 +1,29 @@
+import pytest
+
+from pokedex_azioni.runner import FakeRunner, RunResult, SubprocessRunner, ToolMissing
+
+
+def test_subprocess_runner_never_uses_shell():
+    res = SubprocessRunner().run(["echo", "$HOME"])
+    assert res.returncode == 0
+    assert res.stdout == "$HOME\n"
+
+
+def test_missing_tool_raises_ToolMissing():
+    with pytest.raises(ToolMissing):
+        SubprocessRunner().run(["pokedex-no-such-tool-xyz"])
+
+
+def test_fake_runner_records_calls():
+    ok = RunResult(0, "ok", "")
+    fake = FakeRunner({("ls", "-l"): ok})
+    assert fake.run(["ls", "-l"]) is ok
+    assert fake.calls == [["ls", "-l"]]
+    with pytest.raises(KeyError):
+        fake.run(["rm", "x"])
+
+
+def test_fake_runner_raises_configured_exception():
+    fake = FakeRunner({("vcgencmd", "x"): ToolMissing("vcgencmd")})
+    with pytest.raises(ToolMissing):
+        fake.run(["vcgencmd", "x"])

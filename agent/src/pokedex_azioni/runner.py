@@ -1,0 +1,42 @@
+import subprocess
+from dataclasses import dataclass
+from typing import Protocol
+
+
+@dataclass(frozen=True)
+class RunResult:
+    returncode: int
+    stdout: str
+    stderr: str
+
+
+class ToolMissing(Exception):
+    """L'eseguibile richiesto non esiste sull'host."""
+
+
+class Runner(Protocol):
+    def run(self, argv: list[str], timeout: float = 30) -> RunResult: ...
+
+
+class SubprocessRunner:
+    """Esegue argv come lista: mai shell, mai stringhe di comando."""
+
+    def run(self, argv: list[str], timeout: float = 30) -> RunResult:
+        try:
+            p = subprocess.run(argv, capture_output=True, text=True, timeout=timeout, check=False)
+        except FileNotFoundError as e:
+            raise ToolMissing(argv[0]) from e
+        return RunResult(p.returncode, p.stdout, p.stderr)
+
+
+class FakeRunner:
+    def __init__(self, responses: dict[tuple[str, ...], RunResult | Exception]):
+        self.responses = responses
+        self.calls: list[list[str]] = []
+
+    def run(self, argv: list[str], timeout: float = 30) -> RunResult:
+        self.calls.append(list(argv))
+        response = self.responses[tuple(argv)]
+        if isinstance(response, Exception):
+            raise response
+        return response

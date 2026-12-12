@@ -2,3 +2,10 @@
 # Locale Claude Code
 CLAUDE.local.md
 .claude/settings.local.json
+
+# Python / uv
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/

@@ -1,0 +1,21 @@
+# agent/ — agente di BadServer
+
+Servizio systemd root sull'host; ascolta solo sul socket Unix. Contiene tutta la logica.
+
+## Pacchetti
+- `src/pokedex_azioni/`: logica riusabile, senza FastAPI (config, runner, modelli, collector, azioni). Riusabile dal futuro client MCP.
+- `src/pokedex_agent/`: il servizio (db, sampler, api, cli).
+
+## Convenzioni
+- Ogni comando di sistema passa da `Runner` (`runner.py`) con argv a lista fissa nel codice; mai `shell=True`, mai stringhe di comando.
+- Se manca l'eseguibile, `SubprocessRunner` solleva `ToolMissing`: il collector la trasforma in `Unavailable`.
+- Una fonte che fallisce diventa `Unavailable(error=...)` (`models.py`), mai un 500: la panoramica arriva comunque.
+- Ogni azione che cambia qualcosa scrive il registro e, in caso di rifiuto, solleva `ActionError(status)`.
+- Configurazione non segreta in `/etc/pokedex-agent/config.toml` (esempio: `config.example.toml`); segreti solo in `/etc/mcp-homeserver.env`, letti con `load_secrets`.
+- `AGENT_BIN` (`config.py`) è il percorso dell'eseguibile installato sull'host.
+- Parametri validati da modelli pydantic.
+
+## Test
+- `FakeRunner` con fixture in `tests/fixtures/` prese da output reali dei comandi, non inventati.
+- Nei test usare `fabio@example.com` come login.
+- Comandi: `cd agent && uv run pytest -q && uv run ruff check`
