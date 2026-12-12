@@ -59,3 +59,47 @@ def test_load_secrets_missing_key_raises(tmp_path: Path):
     env.write_text("QBIT_USER=admin\n")
     with pytest.raises(ValueError, match="QBIT_PASS"):
         load_secrets(env)
+
+
+def minimal(tmp_path: Path, extra: str = "") -> Path:
+    cfg = tmp_path / "c.toml"
+    cfg.write_text(
+        'allowed_login = "fabio@example.com"\n' + extra + '[[locked_rules]]\nport = "22"\n'
+    )
+    return cfg
+
+
+def test_new_settings_defaults(tmp_path: Path):
+    cfg = load_config(minimal(tmp_path))
+    assert cfg.soc_temp_warn_c == 65.0
+    assert cfg.qbit_container == "qbittorrent"
+    assert cfg.qbit_category_labels == {}
+
+
+def test_soc_warn_must_be_below_max(tmp_path: Path):
+    with pytest.raises(ValidationError, match="soc_temp_warn_c"):
+        load_config(minimal(tmp_path, "soc_temp_warn_c = 75.0\nsoc_temp_max_c = 75.0\n"))
+    assert load_config(minimal(tmp_path, "soc_temp_warn_c = 60.0\n")).soc_temp_warn_c == 60.0
+
+
+@pytest.mark.parametrize("name", ["-x", "a b", "qbit;rm", "", "q/b", "ä"])
+def test_qbit_container_name_validated(tmp_path: Path, name: str):
+    with pytest.raises(ValidationError):
+        load_config(minimal(tmp_path, f'qbit_container = "{name}"\n'))
+
+
+def test_qbit_container_name_ok(tmp_path: Path):
+    cfg = load_config(minimal(tmp_path, 'qbit_container = "qbit_torrent-1.2"\n'))
+    assert cfg.qbit_container == "qbit_torrent-1.2"
+
+
+def test_category_labels_only_for_known_categories(tmp_path: Path):
+    extra = '[qbit_category_labels]\nmusica = "Musica"\n'
+    with pytest.raises(ValidationError, match="musica"):
+        load_config(minimal(tmp_path, extra))
+
+
+@pytest.mark.parametrize("key", ["film hd", "", "a/b"])
+def test_category_keys_validated(tmp_path: Path, key: str):
+    with pytest.raises(ValidationError):
+        load_config(minimal(tmp_path, f'[qbit_categories]\n"{key}" = "/x"\n'))

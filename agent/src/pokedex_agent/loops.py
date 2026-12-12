@@ -11,7 +11,7 @@ from pokedex_agent.deps import Deps
 from pokedex_agent.overview import unavailable
 from pokedex_azioni import firewall
 from pokedex_azioni.containers import list_containers
-from pokedex_azioni.downloads import setup_problems
+from pokedex_azioni.downloads import missing_mounts, setup_problems
 from pokedex_azioni.registry import check_images
 from pokedex_azioni.updates import refresh_apt
 
@@ -93,6 +93,18 @@ def check_qbit_setup(deps: Deps) -> None:
         logger.warning("qBittorrent non raggiungibile all'avvio: %s", type(e).__name__)
     finally:
         client.close()
+
+
+def check_qbit_mounts(deps: Deps) -> None:
+    """All'avvio: cartelle di qBittorrent non montate nel container (riempie la cache)."""
+    try:
+        value = missing_mounts(deps.runner, deps.cfg)
+        for path in value:
+            logger.warning("qBittorrent: cartella %s non montata nel container", path)
+    except Exception as e:
+        logger.warning("mount di qBittorrent non controllabili: %s", e)
+        value = unavailable(e)
+    deps.mounts.value, deps.mounts.checked_at = value, deps.clock()
 
 
 def reconcile(deps: Deps) -> None:

@@ -81,7 +81,10 @@ def _magnet_hash(uri: str) -> str:
     return (m[1] or m[2]) if m else ""
 
 
-def add_magnet(client: QbitClient, db: AuditLog, req: MagnetRequest) -> ActionResult:
+def add_magnet(client: QbitClient, db: AuditLog, req: MagnetRequest, cfg: Config) -> ActionResult:
+    # solo una categoria dell'elenco configurato arriva a qBittorrent, mai testo libero
+    if req.kind not in cfg.qbit_categories:
+        raise ActionError(400, "categoria non configurata")
     # nel registro solo tipo e hash: mai l'URI intero (può contenere nomi e tracker)
     params = {"kind": req.kind, "hash": _magnet_hash(req.uri)}
     try:

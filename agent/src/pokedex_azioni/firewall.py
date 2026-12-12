@@ -275,7 +275,8 @@ def _port_numbers(port: str) -> set[int] | None:
     return out
 
 
-def _protected_ports(cfg: Config) -> set[int]:
+def protected_ports(cfg: Config) -> set[int]:
+    """Porte d'accesso: la 22 e le porte numeriche delle regole bloccate."""
     ports = {22}
     for lk in cfg.locked_rules:
         ports |= _port_numbers(lk.port) or set()
@@ -286,7 +287,7 @@ def _check_allowed(spec: RuleSpec, cfg: Config) -> None:
     if spec.op == "add":
         assert spec.port is not None
         covered = _port_numbers(spec.port)
-        if covered is None or covered & _protected_ports(cfg):  # non leggibile ⇒ rifiuto
+        if covered is None or covered & protected_ports(cfg):  # non leggibile ⇒ rifiuto
             raise ActionError(409, "la porta 22 e le porte delle regole bloccate non si toccano")
         return
     assert spec.rule is not None

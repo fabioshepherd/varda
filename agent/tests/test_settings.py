@@ -1,0 +1,42 @@
+from pathlib import Path
+
+from pokedex_azioni.config import Config, LockedRule, load_config
+from pokedex_azioni.models import CategoryOption, Settings
+from pokedex_azioni.settings import build_settings
+
+
+def test_settings_from_example_config(example_config_path: Path):
+    s = build_settings(load_config(example_config_path))
+    assert s == Settings(
+        disk_warn_pct=85,
+        disk_crit_pct=95,
+        soc_temp_warn_c=65.0,
+        soc_temp_max_c=75.0,
+        fw_rollback_seconds=120,
+        qbit_categories=[
+            CategoryOption(key="film", label="Film"),
+            CategoryOption(key="serie", label="Serie"),
+        ],
+        access_ports=[22, 443],
+    )
+
+
+def test_categories_keep_config_order_and_labels():
+    cfg = Config(
+        allowed_login="fabio@example.com",
+        locked_rules=[LockedRule(port="22")],
+        qbit_categories={"serie": "/tv", "documentari": "/docs", "film": "/movies"},
+        qbit_category_labels={"serie": "Serie TV"},
+    )
+    assert [(c.key, c.label) for c in build_settings(cfg).qbit_categories] == [
+        ("serie", "Serie TV"),
+        ("documentari", "Documentari"),
+        ("film", "Film"),
+    ]
+
+
+def test_access_ports_numeric_from_locked_rules_plus_22():
+    rules = [LockedRule(port="443", proto="tcp"), LockedRule(port="8000:8002"),
+             LockedRule(port="OpenSSH")]  # fmt: skip
+    cfg = Config(allowed_login="fabio@example.com", locked_rules=rules)
+    assert build_settings(cfg).access_ports == [22, 443, 8000, 8001, 8002]

@@ -13,8 +13,9 @@ from pokedex_agent.api import create_app
 from pokedex_agent.cli import make_server
 from pokedex_agent.deps import Deps
 from pokedex_agent.fake import build_fake_deps
+from pokedex_agent.overview import MOUNTS_TTL_S
 from pokedex_azioni.config import load_config
-from pokedex_azioni.downloads import QbitClient
+from pokedex_azioni.downloads import QbitClient, qbit_inspect_argv
 from pokedex_azioni.models import ActionError, Unavailable
 from pokedex_azioni.runner import CommandTimeout, RunResult, ToolMissing
 from pokedex_azioni.updates import APT_UPDATE, AptPackage, AptStatus
@@ -54,8 +55,8 @@ def test_overview_shape(deps: Deps) -> None:
     assert res.status_code == 200
     body = res.json()
     assert set(body) == {
-        "generated_at", "system", "containers", "downloads", "qbit_setup",
-        "apt", "images", "security", "firewall", "todo",
+        "generated_at", "system", "containers", "downloads", "qbit_setup", "qbit_mounts",
+        "apt", "images", "security", "firewall", "todo", "settings",
     }  # fmt: skip
     assert body["generated_at"] == NOW
     assert body["system"]["soc_temp_c"] == pytest.approx(48.312)
@@ -63,6 +64,10 @@ def test_overview_shape(deps: Deps) -> None:
     assert {c["name"] for c in body["containers"]} >= {"emby", "pokedex"}
     assert len(body["downloads"]) == 3
     assert body["qbit_setup"] == []
+    assert body["qbit_mounts"] == []
+    assert body["settings"]["access_ports"] == [22, 443]
+    assert body["settings"]["qbit_categories"][0] == {"key": "film", "label": "Film"}
+    assert body["settings"]["fw_rollback_seconds"] == 120
     assert body["security"]["lan_ip"] == "192.168.1.10"
     assert len(body["firewall"]["rules"]) == 10  # con la 443/tcp su tailscale0 (v4 e v6)
     assert {b["container"] for b in body["firewall"]["docker_bypass"]} >= {"dockge"}
@@ -113,6 +118,47 @@ def test_overview_collector_timeout(deps: Deps) -> None:
     body = call(deps, "GET", "/overview").json()
     assert body["firewall"] == {"error": "nessuna risposta entro 0.2 s"}
     assert isinstance(body["containers"], list)
+
+
+def inspect_calls(deps: Deps) -> int:
+    return sum(1 for c in deps.runner.calls if c[:2] == ["docker", "inspect"])
+
+
+def test_overview_qbit_mounts_cached(deps: Deps) -> None:
+    call(deps, "GET", "/overview")
+    call(deps, "GET", "/overview")
+    assert inspect_calls(deps) == 1
+    deps.clock = lambda: NOW + MOUNTS_TTL_S
+    call(deps, "GET", "/overview")
+    assert inspect_calls(deps) == 2
+
+
+def test_overview_unmounted_category_folder(deps: Deps) -> None:
+    cats = {**deps.cfg.qbit_categories, "documentari": "/docs"}
+    deps.cfg = deps.cfg.model_copy(update={"qbit_categories": cats})
+    body = call(deps, "GET", "/overview").json()
+    assert body["qbit_mounts"] == ["/docs"]
+    todo = {t["id"]: t for t in body["todo"]}
+    assert todo["qbit-mount:/docs"]["text"] == "qBittorrent: cartella /docs non montata"
+    assert body["settings"]["qbit_categories"][-1] == {"key": "documentari", "label": "Documentari"}
+
+
+def test_overview_qbit_container_absent_no_false_alarm(deps: Deps) -> None:
+    absent = RunResult(1, "", "Error response from daemon: No such container: qbittorrent\n")
+    deps.runner.responses[tuple(qbit_inspect_argv("qbittorrent"))] = absent
+    body = call(deps, "GET", "/overview").json()
+    assert body["qbit_mounts"] == {"error": "container qbittorrent non trovato"}
+    assert not [t for t in body["todo"] if t["id"].startswith(("qbit-mount", "unavailable"))]
+
+
+def test_startup_mounts_check_fills_cache_and_logs(deps: Deps, caplog) -> None:
+    cats = {**deps.cfg.qbit_categories, "documentari": "/docs"}
+    deps.cfg = deps.cfg.model_copy(update={"qbit_categories": cats})
+    loops.check_qbit_mounts(deps)
+    assert deps.mounts.value == ["/docs"]
+    assert "cartella /docs non montata" in caplog.text
+    call(deps, "GET", "/overview")
+    assert inspect_calls(deps) == 1
 
 
 def test_overview_missing_credentials(deps: Deps) -> None:
@@ -278,6 +324,16 @@ def test_magnet_action(deps: Deps) -> None:
     assert res.status_code == 503
     audit = call(deps, "GET", "/audit?limit=5").json()
     assert audit[0]["action"] == "add_magnet" and audit[0]["params"]["hash"] == HEX40
+
+
+def test_magnet_kind_follows_config(deps: Deps) -> None:
+    uri = f"magnet:?xt=urn:btih:{HEX40}"
+    res = call(deps, "POST", "/actions/magnet", json={"uri": uri, "kind": "documentari"})
+    assert res.status_code == 400 and res.json() == {"detail": "categoria non configurata"}
+    cats = {**deps.cfg.qbit_categories, "documentari": "/docs"}
+    deps.cfg = deps.cfg.model_copy(update={"qbit_categories": cats})
+    res = call(deps, "POST", "/actions/magnet", json={"uri": uri, "kind": "documentari"})
+    assert res.status_code == 200 and res.json()["ok"] is True
 
 
 FW_SPEC = {"op": "add", "action": "allow", "port": "8096", "proto": "tcp", "source": "lan"}

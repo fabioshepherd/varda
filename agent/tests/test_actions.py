@@ -164,17 +164,42 @@ def qbit(status: int = 200, raise_conn: bool = False) -> QbitClient:
 
 def test_add_magnet_ok_audits_hash_not_uri(tmp_path: Path) -> None:
     db = db_of(tmp_path)
-    r = actions.add_magnet(qbit(), db, MagnetRequest(uri=URI, kind="film"))
+    r = actions.add_magnet(qbit(), db, MagnetRequest(uri=URI, kind="film"), CFG)
     assert r.ok
     e = db.audit_list()[0]
     assert e.params == {"kind": "film", "hash": HASH}
     assert "Segreto" not in json.dumps(e.model_dump()) and "magnet" not in json.dumps(e.params)
 
 
+def test_add_magnet_any_configured_category(tmp_path: Path) -> None:
+    db = db_of(tmp_path)
+    cfg = CFG.model_copy(
+        update={"qbit_categories": {**CFG.qbit_categories, "documentari": "/docs"}}
+    )
+    sent: list[str] = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        if req.url.path.endswith("/torrents/add"):
+            sent.append(req.content.decode())
+        return httpx.Response(200, text="Ok.")
+
+    client = QbitClient("http://q", "u", "p", transport=httpx.MockTransport(handler))
+    actions.add_magnet(client, db, MagnetRequest(uri=URI, kind="documentari"), cfg)
+    assert 'name="category"\r\n\r\ndocumentari' in sent[0]
+
+
+def test_add_magnet_unknown_category_400_without_calling_qbit(tmp_path: Path) -> None:
+    db = db_of(tmp_path)
+    with pytest.raises(ActionError) as e:
+        actions.add_magnet(qbit(raise_conn=True), db, MagnetRequest(uri=URI, kind="musica"), CFG)
+    assert e.value.status == 400 and str(e.value) == "categoria non configurata"
+    assert db.audit_list() == []
+
+
 def test_add_magnet_btmh_hash(tmp_path: Path) -> None:
     db = db_of(tmp_path)
     h = "1220" + "b" * 64
-    actions.add_magnet(qbit(), db, MagnetRequest(uri=f"magnet:?xt=urn:btmh:{h}", kind="serie"))
+    actions.add_magnet(qbit(), db, MagnetRequest(uri=f"magnet:?xt=urn:btmh:{h}", kind="serie"), CFG)
     assert db.audit_list()[0].params == {"kind": "serie", "hash": h}
 
 
@@ -185,7 +210,7 @@ def test_add_magnet_auth_error_502(tmp_path: Path) -> None:
     client = QbitClient("http://q", "u", "p", transport=httpx.MockTransport(handler))
     db = db_of(tmp_path)
     with pytest.raises(ActionError) as e:
-        actions.add_magnet(client, db, MagnetRequest(uri=URI, kind="film"))
+        actions.add_magnet(client, db, MagnetRequest(uri=URI, kind="film"), CFG)
     assert e.value.status == 502 and "autenticazione" in str(e.value)
     assert "autenticazione" in db.audit_list()[0].log
 
@@ -194,7 +219,7 @@ def test_add_magnet_auth_error_502(tmp_path: Path) -> None:
 def test_add_magnet_qbit_error_502(tmp_path: Path, kw) -> None:
     db = db_of(tmp_path)
     with pytest.raises(ActionError) as e:
-        actions.add_magnet(qbit(**kw), db, MagnetRequest(uri=URI, kind="film"))
+        actions.add_magnet(qbit(**kw), db, MagnetRequest(uri=URI, kind="film"), CFG)
     assert e.value.status == 502 and "qBittorrent non raggiungibile" in str(e.value)
     entries = db.audit_list()
     assert len(entries) == 1 and entries[0].outcome == "errore"
@@ -207,7 +232,7 @@ def test_every_action_writes_audit(tmp_path: Path) -> None:
     actions.images_update(jobs, CFG, {"a": "/a"}, None)
     actions.restart_container(runner, db, [ctr("web")], "web")
     actions.reboot(runner, db, JobRunner(runner, db, tmp_path / "state"))
-    actions.add_magnet(qbit(), db, MagnetRequest(uri=URI, kind="film"))
+    actions.add_magnet(qbit(), db, MagnetRequest(uri=URI, kind="film"), CFG)
     assert [e.action for e in db.audit_list()][::-1] == [
         "apt_upgrade", "images_update", "restart_container", "reboot", "add_magnet",
     ]  # fmt: skip

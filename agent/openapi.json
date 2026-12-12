@@ -578,6 +578,25 @@
         ],
         "title": "AuditEntry"
       },
+      "CategoryOption": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "label"
+        ],
+        "title": "CategoryOption",
+        "description": "Categoria di qBittorrent offerta nel form del magnet."
+      },
       "Container": {
         "properties": {
           "name": {
@@ -981,10 +1000,7 @@
           },
           "kind": {
             "type": "string",
-            "enum": [
-              "film",
-              "serie"
-            ],
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
             "title": "Kind"
           }
         },
@@ -1062,6 +1078,23 @@
             ],
             "title": "Qbit Setup"
           },
+          "qbit_mounts": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "$ref": "#/components/schemas/Unavailable"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Qbit Mounts"
+          },
           "apt": {
             "anyOf": [
               {
@@ -1131,12 +1164,16 @@
             },
             "type": "array",
             "title": "Todo"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/Settings"
           }
         },
         "type": "object",
         "required": [
           "generated_at",
-          "todo"
+          "todo",
+          "settings"
         ],
         "title": "Overview"
       },
@@ -1363,6 +1400,56 @@
           "since"
         ],
         "title": "Session"
+      },
+      "Settings": {
+        "properties": {
+          "disk_warn_pct": {
+            "type": "integer",
+            "title": "Disk Warn Pct"
+          },
+          "disk_crit_pct": {
+            "type": "integer",
+            "title": "Disk Crit Pct"
+          },
+          "soc_temp_warn_c": {
+            "type": "number",
+            "title": "Soc Temp Warn C"
+          },
+          "soc_temp_max_c": {
+            "type": "number",
+            "title": "Soc Temp Max C"
+          },
+          "fw_rollback_seconds": {
+            "type": "integer",
+            "title": "Fw Rollback Seconds"
+          },
+          "qbit_categories": {
+            "items": {
+              "$ref": "#/components/schemas/CategoryOption"
+            },
+            "type": "array",
+            "title": "Qbit Categories"
+          },
+          "access_ports": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Access Ports"
+          }
+        },
+        "type": "object",
+        "required": [
+          "disk_warn_pct",
+          "disk_crit_pct",
+          "soc_temp_warn_c",
+          "soc_temp_max_c",
+          "fw_rollback_seconds",
+          "qbit_categories",
+          "access_ports"
+        ],
+        "title": "Settings",
+        "description": "Valori di `/etc/pokedex-agent/config.toml` che l'interfaccia usa (soglie per i colori,\ncategorie, porte d'accesso, finestra del firewall): l'interfaccia non li duplica."
       },
       "SshEvent": {
         "properties": {

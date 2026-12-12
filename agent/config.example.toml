@@ -5,19 +5,29 @@ media_mount = "/mnt/badhd"
 disk_warn_pct = 85
 disk_crit_pct = 95
 soc_temp_max_c = 75.0
+# sopra questa la SoC è "calda" (solo colore nella dashboard); deve essere < soc_temp_max_c
+soc_temp_warn_c = 65.0
 fw_rollback_seconds = 120
 retention_days = 90
 qbit_url = "http://127.0.0.1:8080"
 qbit_temp_path = "/downloads/incomplete"
 qbit_stalled_hours = 6
+# container di qBittorrent: ogni cartella di categoria e la cartella temporanea devono
+# stare su un suo mount (controllato con `docker inspect`)
+qbit_container = "qbittorrent"
 excluded_projects = ["pokedex"]
 excluded_containers = ["pokedex"]
 state_dir = "/var/lib/pokedex-agent"
 docker_packages = ["docker-ce", "docker-ce-cli", "containerd.io", "docker-compose-plugin", "docker-buildx-plugin", "docker.io", "containerd", "runc"]
 
+# categorie offerte nel form del magnet, in quest'ordine (la prima è preselezionata);
+# chiave: lettere, cifre, "_" o "-"; valore: cartella dentro il container di qBittorrent
 [qbit_categories]
 film = "/movies"
 serie = "/tv"
+
+# etichette facoltative; senza, la chiave con l'iniziale maiuscola ("film" → "Film")
+[qbit_category_labels]
 
 [[locked_rules]]
 port = "22"

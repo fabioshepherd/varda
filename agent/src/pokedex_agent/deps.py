@@ -45,6 +45,15 @@ class UpdatesCache:
 
 
 @dataclass
+class MountsCache:
+    """Cartelle di qBittorrent non montate nel container (`docker inspect`): calcolate
+    all'avvio e poi al più ogni `MOUNTS_TTL_S` dalla panoramica."""
+
+    value: list[str] | Unavailable | None = None
+    checked_at: int = 0
+
+
+@dataclass
 class Deps:
     runner: Runner
     db: Db
@@ -63,6 +72,7 @@ class Deps:
     lock_wait_s: float = LOCK_WAIT_S
     lock: threading.Lock = field(default_factory=threading.Lock)
     cache: UpdatesCache = field(default_factory=UpdatesCache)
+    mounts: MountsCache = field(default_factory=MountsCache)
     jobs: JobRunner = field(init=False)
 
     def __post_init__(self) -> None:

@@ -1,5 +1,6 @@
 import json
 import logging
+from pathlib import Path
 from urllib.parse import parse_qs
 
 import httpx
@@ -11,8 +12,11 @@ from pokedex_azioni.downloads import (
     MagnetRequest,
     QbitAuthError,
     QbitClient,
+    missing_mounts,
+    qbit_inspect_argv,
     setup_problems,
 )
+from pokedex_azioni.runner import FakeRunner, RunResult, ToolMissing
 
 BASE = "http://qbit.test:8080"
 HEX40 = "a" * 40
@@ -284,9 +288,11 @@ def test_magnet_length_limit_boundary():
         MagnetRequest(uri=ok + "x", kind="serie")
 
 
-def test_magnet_kind_restricted():
+@pytest.mark.parametrize("kind", ["", "a b", "film\n", "x" * 65, "../film"])
+def test_magnet_kind_shape_restricted(kind: str):
+    """La forma qui; l'appartenenza all'elenco configurato la controlla `add_magnet`."""
     with pytest.raises(ValidationError):
-        MagnetRequest(uri=f"magnet:?xt=urn:btih:{HEX40}", kind="musica")
+        MagnetRequest(uri=f"magnet:?xt=urn:btih:{HEX40}", kind=kind)
 
 
 def test_categories_maps_name_to_save_path():
@@ -358,3 +364,76 @@ def test_ensure_setup_creates_missing_and_never_edits_existing(cfg):
     assert not any(
         p.endswith(("createCategory", "editCategory", "setPreferences")) for p in fake.paths()
     )
+
+
+# --- mount del container di qBittorrent ----------------------------------------------
+
+FIXTURES = Path(__file__).parent / "fixtures"
+
+
+def inspect_runner(result) -> FakeRunner:
+    return FakeRunner({tuple(qbit_inspect_argv("qbittorrent")): result})
+
+
+def mounts(name: str) -> RunResult:
+    return RunResult(0, (FIXTURES / name).read_text(), "")
+
+
+def test_qbit_inspect_argv_is_fixed():
+    assert qbit_inspect_argv("qbittorrent") == [
+        "docker", "inspect", "--type", "container", "--format", "{{json .Mounts}}", "qbittorrent",
+    ]  # fmt: skip
+
+
+def test_all_category_folders_mounted(cfg: Config):
+    assert missing_mounts(inspect_runner(mounts("qbit_mounts_all.json")), cfg) == []
+
+
+def test_movies_folder_not_mounted(cfg: Config):
+    assert missing_mounts(inspect_runner(mounts("qbit_mounts_no_movies.json")), cfg) == ["/movies"]
+
+
+def test_pi_today_only_downloads_mounted(cfg: Config):
+    """Oggi sulla Pi: solo /downloads (con la cartella temporanea sotto) e /config."""
+    assert missing_mounts(inspect_runner(mounts("qbit_mounts_pi.json")), cfg) == ["/movies", "/tv"]
+
+
+def test_temp_path_outside_mounts_is_reported(cfg: Config):
+    cfg = cfg.model_copy(update={"qbit_temp_path": "/incomplete/qbit"})
+    runner = inspect_runner(mounts("qbit_mounts_all.json"))
+    assert missing_mounts(runner, cfg) == ["/incomplete/qbit"]
+
+
+def test_prefix_is_not_a_parent(cfg: Config):
+    """/tvshows non sta sotto /tv; /movies/ e /movies/a sì."""
+    cfg = cfg.model_copy(
+        update={"qbit_categories": {"a": "/tvshows", "b": "/movies/", "c": "/movies/a"}}
+    )
+    runner = inspect_runner(mounts("qbit_mounts_all.json"))
+    assert missing_mounts(runner, cfg) == ["/tvshows"]
+
+
+def test_container_absent_raises(cfg: Config):
+    runner = inspect_runner(RunResult(1, "", (FIXTURES / "qbit_inspect_absent.txt").read_text()))
+    with pytest.raises(RuntimeError, match="container qbittorrent non trovato"):
+        missing_mounts(runner, cfg)
+
+
+def test_docker_down_raises(cfg: Config):
+    err = "failed to connect to the docker API at unix:///var/run/docker.sock"
+    with pytest.raises(RuntimeError, match="docker inspect fallito"):
+        missing_mounts(inspect_runner(RunResult(1, "", err)), cfg)
+    with pytest.raises(ToolMissing):
+        missing_mounts(inspect_runner(ToolMissing("docker")), cfg)
+
+
+@pytest.mark.parametrize("out", ["", "null", "{}", "[1]", "nonjson"])
+def test_unexpected_inspect_output_raises(cfg: Config, out: str):
+    with pytest.raises(RuntimeError):
+        missing_mounts(inspect_runner(RunResult(0, out, "")), cfg)
+
+
+def test_configured_container_name_used(cfg: Config):
+    cfg = cfg.model_copy(update={"qbit_container": "qbit"})
+    runner = FakeRunner({tuple(qbit_inspect_argv("qbit")): mounts("qbit_mounts_all.json")})
+    assert missing_mounts(runner, cfg) == []

@@ -9,19 +9,23 @@ import httpx
 
 from pokedex_agent.deps import Deps, QbitCredentialsMissing
 from pokedex_azioni.containers import Container, list_containers
-from pokedex_azioni.downloads import QbitAuthError, Torrent, setup_problems
+from pokedex_azioni.downloads import QbitAuthError, Torrent, missing_mounts, setup_problems
 from pokedex_azioni.firewall import read_firewall
-from pokedex_azioni.models import Unavailable
+from pokedex_azioni.models import Settings, Unavailable
 from pokedex_azioni.runner import CommandTimeout, ToolMissing
 from pokedex_azioni.security import read_security
+from pokedex_azioni.settings import build_settings
 from pokedex_azioni.todo import OverviewParts, TodoItem, build_todo
 
 logger = logging.getLogger(__name__)
+
+MOUNTS_TTL_S = 300  # `docker inspect` costa: non a ogni panoramica
 
 
 class Overview(OverviewParts):
     generated_at: int
     todo: list[TodoItem]
+    settings: Settings  # sempre presente: viene dalla configurazione, mai Unavailable
 
 
 def unavailable(e: BaseException, timeout_s: float = 5.0) -> Unavailable:
@@ -69,6 +73,17 @@ def _read_qbit(deps: Deps, now: int) -> tuple[list[Torrent], list[str]]:
         client.close()
 
 
+async def _qbit_mounts(deps: Deps, now: int, timeout_s: float) -> Any:
+    cache = deps.mounts
+    if cache.value is not None and now - cache.checked_at < MOUNTS_TTL_S:
+        return cache.value
+    value = await _part(
+        lambda: missing_mounts(deps.runner, deps.cfg), "mount di qBittorrent", timeout_s
+    )
+    cache.value, cache.checked_at = value, now
+    return value
+
+
 async def build_overview(deps: Deps) -> Overview:
     cfg, runner, t = deps.cfg, deps.runner, deps.collector_timeout_s
     now = deps.clock()
@@ -82,11 +97,12 @@ async def build_overview(deps: Deps) -> Overview:
         known: list[Container] = containers if isinstance(containers, list) else []
         return await _part(lambda: read_firewall(runner, cfg, known, now), "firewall", t)
 
-    system, qbit, security, fw = await asyncio.gather(
+    system, qbit, security, fw, mounts = await asyncio.gather(
         _part(deps.read_system, "sistema", t),
         _part(lambda: _read_qbit(deps, now), "qBittorrent", t),
         _part(lambda: read_security(runner, deps.db, cfg, now, deps.etc_root), "sicurezza", t),
         firewall(),
+        _qbit_mounts(deps, now, t),
     )
     downloads, qbit_setup = (qbit, qbit) if isinstance(qbit, Unavailable) else qbit
 
@@ -95,9 +111,15 @@ async def build_overview(deps: Deps) -> Overview:
         containers=await containers_task,
         downloads=downloads,
         qbit_setup=qbit_setup,
+        qbit_mounts=mounts,
         apt=deps.cache.apt,
         images=deps.cache.images,
         security=security,
         firewall=fw,
     )
-    return Overview(**dict(parts), generated_at=now, todo=build_todo(parts, cfg))
+    return Overview(
+        **dict(parts),
+        generated_at=now,
+        todo=build_todo(parts, cfg),
+        settings=build_settings(cfg),
+    )

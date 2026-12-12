@@ -33,6 +33,7 @@ class OverviewParts(BaseModel):
     containers: list[Container] | Unavailable | None = None
     downloads: list[Torrent] | Unavailable | None = None
     qbit_setup: list[str] | Unavailable | None = None
+    qbit_mounts: list[str] | Unavailable | None = None  # cartelle non montate nel container
     apt: AptStatus | Unavailable | None = None
     images: list[ImageStatus] | Unavailable | None = None
     security: SecurityStatus | Unavailable | None = None
@@ -129,6 +130,12 @@ def build_todo(ov: OverviewParts, cfg: Config) -> list[TodoItem]:
     if isinstance(ov.qbit_setup, list):
         for i, msg in enumerate(ov.qbit_setup):
             add(f"qbit-setup:{i}", "avviso", msg, "download")
+
+    # Unavailable (container assente, Docker giù): nessun falso allarme
+    if isinstance(ov.qbit_mounts, list):
+        for path in ov.qbit_mounts:
+            add(f"qbit-mount:{path}", "avviso", f"qBittorrent: cartella {path} non montata",
+                "download")  # fmt: skip
 
     sec = ov.security
     if isinstance(sec, SecurityStatus):

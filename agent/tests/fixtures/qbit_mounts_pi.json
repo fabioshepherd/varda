@@ -1,0 +1,1 @@
+[{"Type":"bind","Source":"/opt/qbittorrent/config","Destination":"/config","Mode":"","RW":true,"Propagation":"rprivate"},{"Type":"bind","Source":"/mnt/badhd/download","Destination":"/downloads","Mode":"","RW":true,"Propagation":"rprivate"}]

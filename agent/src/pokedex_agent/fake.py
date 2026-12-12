@@ -85,6 +85,9 @@ class FakeHostRunner:
         return self._dynamic(argv)
 
     def _dynamic(self, argv: list[str]) -> RunResult:
+        if argv[:4] == ["docker", "inspect", "--type", "container"]:
+            # come se la Pi montasse /downloads, /movies, /tv e /config
+            return RunResult(0, _fx("qbit_mounts_all.json"), "")
         if argv[:3] == ["docker", "image", "inspect"]:
             repo = _strip_tag(argv[-1])
             return RunResult(0, json.dumps([f"{repo}@{_digest(repo)}"]), "")

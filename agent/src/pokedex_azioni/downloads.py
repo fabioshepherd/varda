@@ -1,14 +1,16 @@
 import json
 import logging
+import posixpath
 import re
 import time
 from typing import Literal
 from urllib.parse import unquote
 
 import httpx
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, Field, field_validator
 
-from pokedex_azioni.config import Config
+from pokedex_azioni.config import CATEGORY_KEY_PATTERN, Config
+from pokedex_azioni.runner import Runner
 
 logger = logging.getLogger(__name__)
 
@@ -41,7 +43,8 @@ class Torrent(BaseModel):
 
 class MagnetRequest(BaseModel):
     uri: str
-    kind: Literal["film", "serie"]
+    # forma qui; l'appartenenza a `cfg.qbit_categories` la controlla `actions.add_magnet`
+    kind: str = Field(pattern=CATEGORY_KEY_PATTERN)
 
     @field_validator("uri")
     @classmethod
@@ -212,3 +215,40 @@ def setup_problems(client: QbitClient, cfg: Config) -> list[str]:
     if not prefs.get("auto_tmm_enabled"):
         problems.append("gestione automatica dei torrent non attiva")
     return problems
+
+
+# --- mount del container di qBittorrent ----------------------------------------------
+
+
+def qbit_inspect_argv(container: str) -> list[str]:
+    """argv fisso; il nome è validato da `Config.qbit_container` (regex dei container)."""
+    return ["docker", "inspect", "--type", "container", "--format", "{{json .Mounts}}", container]
+
+
+def _under(path: str, mount: str) -> bool:
+    return mount == "/" or path == mount or path.startswith(mount + "/")
+
+
+def missing_mounts(runner: Runner, cfg: Config) -> list[str]:
+    """Cartelle delle categorie e cartella temporanea che non stanno su un mount del
+    container: qBittorrent ci scriverebbe dentro il container e i file si perderebbero.
+    Container assente o Docker non raggiungibile → eccezione (diventa `Unavailable`)."""
+    res = runner.run(qbit_inspect_argv(cfg.qbit_container))
+    if res.returncode != 0:
+        if "No such container" in res.stderr:
+            raise RuntimeError(f"container {cfg.qbit_container} non trovato")
+        raise RuntimeError(f"docker inspect fallito: {res.stderr.strip()[:200]}")
+    try:
+        data = json.loads(res.stdout)
+        if not isinstance(data, list):
+            raise TypeError("non è una lista")
+        dests = [posixpath.normpath(str(m["Destination"])) for m in data]
+    except (ValueError, KeyError, TypeError) as e:
+        raise RuntimeError(f"risposta di docker inspect inattesa: {e}") from e
+    wanted = [*cfg.qbit_categories.values(), cfg.qbit_temp_path]
+    missing: list[str] = []
+    for raw in wanted:
+        path = posixpath.normpath(raw)
+        if not any(_under(path, d) for d in dests) and path not in missing:
+            missing.append(path)
+    return missing

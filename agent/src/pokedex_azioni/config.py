@@ -1,9 +1,14 @@
+import re
 import tomllib
 from pathlib import Path
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 AGENT_BIN = "/opt/pokedex-agent/bin/pokedex-agent"
+# nomi dei container Docker (regex di Docker), senza "-" iniziale: finisce in argv
+CONTAINER_NAME_PATTERN = r"^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$"
+# chiavi delle categorie di qBittorrent: arrivano dal browser come `kind` del magnet
+CATEGORY_KEY_PATTERN = r"^[A-Za-z0-9_-]{1,64}$"
 
 
 class LockedRule(BaseModel):
@@ -24,13 +29,16 @@ class Config(BaseModel):
     disk_warn_pct: int = 85
     disk_crit_pct: int = 95
     soc_temp_max_c: float = 75.0
+    soc_temp_warn_c: float = 65.0  # solo per colorare: la voce "Da fare" parte da max
     fw_rollback_seconds: int = 120
     retention_days: int = 90
     qbit_url: str = "http://127.0.0.1:8080"
     qbit_categories: dict[str, str] = Field(
         default_factory=lambda: {"film": "/movies", "serie": "/tv"}
     )
+    qbit_category_labels: dict[str, str] = Field(default_factory=dict)
     qbit_temp_path: str = "/downloads/incomplete"
+    qbit_container: str = Field(default="qbittorrent", pattern=CONTAINER_NAME_PATTERN)
     qbit_stalled_hours: int = 6
     excluded_projects: list[str] = Field(default_factory=lambda: ["pokedex"])
     excluded_containers: list[str] = Field(default_factory=lambda: ["pokedex"])
@@ -48,6 +56,18 @@ class Config(BaseModel):
             "runc",
         ]
     )
+
+    @model_validator(mode="after")
+    def _check(self) -> "Config":
+        if self.soc_temp_warn_c >= self.soc_temp_max_c:
+            raise ValueError("soc_temp_warn_c deve essere minore di soc_temp_max_c")
+        bad = [k for k in self.qbit_categories if not re.fullmatch(CATEGORY_KEY_PATTERN, k)]
+        if bad:
+            raise ValueError(f"qbit_categories: chiavi non ammesse {bad}")
+        unknown = sorted(set(self.qbit_category_labels) - set(self.qbit_categories))
+        if unknown:
+            raise ValueError(f"qbit_category_labels: categorie sconosciute {unknown}")
+        return self
 
 
 class Secrets(BaseModel):

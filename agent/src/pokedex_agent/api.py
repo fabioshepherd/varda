@@ -75,6 +75,7 @@ def create_app(deps: Deps) -> FastAPI:
             except Exception:
                 logger.exception("riconciliazione all'avvio non riuscita")
             await asyncio.to_thread(loops.check_qbit_setup, deps)
+            await asyncio.to_thread(loops.check_qbit_mounts, deps)
             tasks = loops.start(deps)
         try:
             yield
@@ -156,7 +157,7 @@ def create_app(deps: Deps) -> FastAPI:
             except QbitCredentialsMissing as e:
                 raise ActionError(503, QBIT_MISSING) from e
             try:
-                return actions.add_magnet(client, deps.db, req)
+                return actions.add_magnet(client, deps.db, req, deps.cfg)
             finally:
                 client.close()
 

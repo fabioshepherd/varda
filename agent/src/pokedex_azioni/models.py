@@ -51,3 +51,23 @@ class AuditLog(Protocol):
     def audit(self, action: str, params: dict, outcome: Outcome, log: str = "") -> int: ...
 
     def update_audit(self, id: int, outcome: Outcome, log: str) -> None: ...
+
+
+class CategoryOption(BaseModel):
+    """Categoria di qBittorrent offerta nel form del magnet."""
+
+    key: str
+    label: str
+
+
+class Settings(BaseModel):
+    """Valori di `/etc/pokedex-agent/config.toml` che l'interfaccia usa (soglie per i colori,
+    categorie, porte d'accesso, finestra del firewall): l'interfaccia non li duplica."""
+
+    disk_warn_pct: int
+    disk_crit_pct: int
+    soc_temp_warn_c: float
+    soc_temp_max_c: float
+    fw_rollback_seconds: int
+    qbit_categories: list[CategoryOption]
+    access_ports: list[int]

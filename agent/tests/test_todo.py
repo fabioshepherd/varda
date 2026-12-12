@@ -202,6 +202,23 @@ def test_qbit_setup_one_item_per_message():
     assert got["qbit-setup:0"].level == "avviso"
 
 
+def test_qbit_mounts_one_item_per_missing_folder():
+    got = build(qbit_mounts=["/movies", "/tv"])
+    t = got["qbit-mount:/movies"]
+    assert (t.level, t.text, t.block) == (
+        "avviso",
+        "qBittorrent: cartella /movies non montata",
+        "download",
+    )
+    assert got["qbit-mount:/tv"].text == "qBittorrent: cartella /tv non montata"
+    assert build(qbit_mounts=[]) == {}
+
+
+def test_qbit_mounts_unavailable_is_no_false_alarm():
+    """Container assente o Docker giù: nessuna voce (Docker giù lo dice già "docker")."""
+    assert build(qbit_mounts=Unavailable(error="container qbittorrent non trovato")) == {}
+
+
 def test_ssh():
     got = build(security=security(failed=3, new=["203.0.113.9"]))
     assert got["ssh-failed"].text == "3 accessi SSH falliti (24 h)"

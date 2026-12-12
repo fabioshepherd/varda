@@ -1,0 +1,23 @@
+"""Impostazioni esposte nella panoramica, ricavate dalla configurazione."""
+
+from pokedex_azioni.config import Config
+from pokedex_azioni.firewall import protected_ports
+from pokedex_azioni.models import CategoryOption, Settings
+
+
+def category_label(cfg: Config, key: str) -> str:
+    return cfg.qbit_category_labels.get(key) or key[:1].upper() + key[1:]
+
+
+def build_settings(cfg: Config) -> Settings:
+    return Settings(
+        disk_warn_pct=cfg.disk_warn_pct,
+        disk_crit_pct=cfg.disk_crit_pct,
+        soc_temp_warn_c=cfg.soc_temp_warn_c,
+        soc_temp_max_c=cfg.soc_temp_max_c,
+        fw_rollback_seconds=cfg.fw_rollback_seconds,
+        qbit_categories=[
+            CategoryOption(key=k, label=category_label(cfg, k)) for k in cfg.qbit_categories
+        ],
+        access_ports=sorted(protected_ports(cfg)),
+    )
