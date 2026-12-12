@@ -1,5 +1,8 @@
 from pathlib import Path
 
+import pytest
+from pydantic import ValidationError
+
 from pokedex_azioni.config import AGENT_BIN, load_config, load_secrets
 
 
@@ -26,3 +29,33 @@ def test_load_secrets_ignores_comments_and_quotes(tmp_path: Path):
     s = load_secrets(env)
     assert s.qbit_user == "admin"
     assert s.qbit_pass == "a=b"
+
+
+def test_missing_locked_rules_fails(tmp_path: Path):
+    cfg = tmp_path / "c.toml"
+    cfg.write_text('allowed_login = "fabio@example.com"\n')
+    with pytest.raises(ValidationError):
+        load_config(cfg)
+    cfg.write_text('allowed_login = "fabio@example.com"\nlocked_rules = []\n')
+    with pytest.raises(ValidationError):
+        load_config(cfg)
+
+
+def test_unknown_key_fails(example_config_path: Path, tmp_path: Path):
+    cfg = tmp_path / "c.toml"
+    cfg.write_text(example_config_path.read_text() + "disk_warn_pc = 80\n")
+    with pytest.raises(ValidationError):
+        load_config(cfg)
+
+
+def test_docker_packages_default_is_non_empty(tmp_path: Path):
+    cfg = tmp_path / "c.toml"
+    cfg.write_text('allowed_login = "x"\n[[locked_rules]]\nport = "22"\n')
+    assert "docker-ce" in load_config(cfg).docker_packages
+
+
+def test_load_secrets_missing_key_raises(tmp_path: Path):
+    env = tmp_path / "env"
+    env.write_text("QBIT_USER=admin\n")
+    with pytest.raises(ValueError, match="QBIT_PASS"):
+        load_secrets(env)

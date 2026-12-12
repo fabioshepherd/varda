@@ -8,7 +8,7 @@ Servizio systemd root sull'host; ascolta solo sul socket Unix. Contiene tutta la
 
 ## Convenzioni
 - Ogni comando di sistema passa da `Runner` (`runner.py`) con argv a lista fissa nel codice; mai `shell=True`, mai stringhe di comando.
-- Se manca l'eseguibile, `SubprocessRunner` solleva `ToolMissing`: il collector la trasforma in `Unavailable`.
+- `SubprocessRunner` solleva `ToolMissing` (eseguibile assente) o `CommandTimeout` (tempo scaduto): il collector le trasforma in `Unavailable`.
 - Una fonte che fallisce diventa `Unavailable(error=...)` (`models.py`), mai un 500: la panoramica arriva comunque.
 - Ogni azione che cambia qualcosa scrive il registro e, in caso di rifiuto, solleva `ActionError(status)`.
 - Configurazione non segreta in `/etc/pokedex-agent/config.toml` (esempio: `config.example.toml`); segreti solo in `/etc/mcp-homeserver.env`, letti con `load_secrets`.

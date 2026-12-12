@@ -1,12 +1,14 @@
 import tomllib
 from pathlib import Path
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 AGENT_BIN = "/opt/pokedex-agent/bin/pokedex-agent"
 
 
 class LockedRule(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     port: str
     proto: str | None = None
     source: str | None = None
@@ -14,6 +16,8 @@ class LockedRule(BaseModel):
 
 
 class Config(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     allowed_login: str
     lan_cidr: str = "192.168.1.0/24"
     media_mount: str = "/mnt/badhd"
@@ -30,9 +34,20 @@ class Config(BaseModel):
     qbit_stalled_hours: int = 6
     excluded_projects: list[str] = Field(default_factory=lambda: ["pokedex"])
     excluded_containers: list[str] = Field(default_factory=lambda: ["pokedex"])
-    locked_rules: list[LockedRule] = Field(default_factory=list)
+    locked_rules: list[LockedRule] = Field(min_length=1)
     state_dir: Path = Path("/var/lib/pokedex-agent")
-    docker_packages: list[str] = Field(default_factory=list)
+    docker_packages: list[str] = Field(
+        default_factory=lambda: [
+            "docker-ce",
+            "docker-ce-cli",
+            "containerd.io",
+            "docker-compose-plugin",
+            "docker-buildx-plugin",
+            "docker.io",
+            "containerd",
+            "runc",
+        ]
+    )
 
 
 class Secrets(BaseModel):
@@ -61,4 +76,7 @@ def _parse_env(text: str) -> dict[str, str]:
 
 def load_secrets(path: Path) -> Secrets:
     env = _parse_env(path.read_text())
+    for key in ("QBIT_USER", "QBIT_PASS"):
+        if key not in env:
+            raise ValueError(f"Chiave mancante nel file dei segreti: {key}")
     return Secrets(qbit_user=env["QBIT_USER"], qbit_pass=env["QBIT_PASS"])

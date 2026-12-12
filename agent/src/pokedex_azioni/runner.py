@@ -14,6 +14,10 @@ class ToolMissing(Exception):
     """L'eseguibile richiesto non esiste sull'host."""
 
 
+class CommandTimeout(Exception):
+    """Il comando ha superato il tempo massimo."""
+
+
 class Runner(Protocol):
     def run(self, argv: list[str], timeout: float = 30) -> RunResult: ...
 
@@ -26,6 +30,8 @@ class SubprocessRunner:
             p = subprocess.run(argv, capture_output=True, text=True, timeout=timeout, check=False)
         except FileNotFoundError as e:
             raise ToolMissing(argv[0]) from e
+        except subprocess.TimeoutExpired as e:
+            raise CommandTimeout(argv[0]) from e
         return RunResult(p.returncode, p.stdout, p.stderr)
 
 

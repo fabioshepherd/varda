@@ -1,6 +1,12 @@
 import pytest
 
-from pokedex_azioni.runner import FakeRunner, RunResult, SubprocessRunner, ToolMissing
+from pokedex_azioni.runner import (
+    CommandTimeout,
+    FakeRunner,
+    RunResult,
+    SubprocessRunner,
+    ToolMissing,
+)
 
 
 def test_subprocess_runner_never_uses_shell():
@@ -27,3 +33,8 @@ def test_fake_runner_raises_configured_exception():
     fake = FakeRunner({("vcgencmd", "x"): ToolMissing("vcgencmd")})
     with pytest.raises(ToolMissing):
         fake.run(["vcgencmd", "x"])
+
+
+def test_timeout_raises_CommandTimeout():
+    with pytest.raises(CommandTimeout):
+        SubprocessRunner().run(["sleep", "5"], timeout=0.1)
