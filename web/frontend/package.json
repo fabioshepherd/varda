@@ -1,0 +1,50 @@
+{
+  "name": "pokedex-frontend",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "gen:openapi": "cd ../../agent && uv run pokedex-agent openapi > openapi.json",
+    "gen:api": "npm run gen:openapi && openapi-typescript ../../agent/openapi.json -o src/api/schema.d.ts"
+  },
+  "dependencies": {
+    "@heroui/react": "^3.2.9",
+    "@heroui/styles": "^3.2.9",
+    "@internationalized/date": "^3.12.4",
+    "@tanstack/react-query": "^5.108.7",
+    "react": "^19.3.1",
+    "react-aria": "^3.54.0",
+    "react-aria-components": "^1.23.0",
+    "react-dom": "^19.3.1"
+  },
+  "overrides": {
+    "openapi-typescript": {
+      "typescript": "$typescript"
+    }
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/jest-dom": "^8.0.0",
+    "@testing-library/react": "^16.3.3",
+    "@testing-library/user-event": "^14.6.15",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "jsdom": "^31.2.0",
+    "msw": "^3.0.10",
+    "openapi-typescript": "^7.13.0",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^6.0.3",
+    "vite": "^8.4.2",
+    "vitest": "^5.1.2"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

@@ -1,0 +1,735 @@
+{
+    "system": {
+        "soc_temp_c": 48.312,
+        "throttled": {
+            "raw": "0x0",
+            "undervoltage_now": false,
+            "freq_capped_now": false,
+            "throttled_now": false,
+            "soft_temp_limit_now": false,
+            "undervoltage_since_boot": false,
+            "freq_capped_since_boot": false,
+            "throttled_since_boot": false,
+            "soft_temp_limit_since_boot": false
+        },
+        "uptime_s": 356400,
+        "load": [
+            0.42,
+            0.55,
+            0.61
+        ],
+        "disk": {
+            "path": "/mnt/badhd",
+            "total_bytes": 4000000000000,
+            "used_bytes": 3100000002048,
+            "free_bytes": 899999997952,
+            "used_pct": 77.5
+        },
+        "hostname": "vm"
+    },
+    "containers": [
+        {
+            "name": "dockge",
+            "image": "louislam/dockge:latest",
+            "state": "running",
+            "raw_state": "running",
+            "health": "healthy",
+            "status_text": "Up 3 days (healthy)",
+            "project": "dockge",
+            "project_dir": "/home/pi/docker/dockge",
+            "published": [
+                {
+                    "host_ip": "0.0.0.0",
+                    "host_port": 5001,
+                    "container_port": 5001,
+                    "proto": "tcp",
+                    "all_interfaces": true
+                },
+                {
+                    "host_ip": "::",
+                    "host_port": 5001,
+                    "container_port": 5001,
+                    "proto": "tcp",
+                    "all_interfaces": true
+                }
+            ],
+            "restartable": true
+        },
+        {
+            "name": "emby",
+            "image": "lscr.io/linuxserver/emby:latest",
+            "state": "running",
+            "raw_state": "running",
+            "health": null,
+            "status_text": "Up 3 days",
+            "project": "emby",
+            "project_dir": "/home/pi/docker/emby",
+            "published": [],
+            "restartable": true
+        },
+        {
+            "name": "qbittorrent",
+            "image": "lscr.io/linuxserver/qbittorrent:latest",
+            "state": "running",
+            "raw_state": "running",
+            "health": "unhealthy",
+            "status_text": "Up 2 days (unhealthy)",
+            "project": "qbittorrent",
+            "project_dir": "/home/pi/docker/qbittorrent",
+            "published": [
+                {
+                    "host_ip": "0.0.0.0",
+                    "host_port": 6881,
+                    "container_port": 6881,
+                    "proto": "tcp",
+                    "all_interfaces": true
+                },
+                {
+                    "host_ip": "0.0.0.0",
+                    "host_port": 6882,
+                    "container_port": 6882,
+                    "proto": "tcp",
+                    "all_interfaces": true
+                },
+                {
+                    "host_ip": "0.0.0.0",
+                    "host_port": 6881,
+                    "container_port": 6881,
+                    "proto": "udp",
+                    "all_interfaces": true
+                },
+                {
+                    "host_ip": "0.0.0.0",
+                    "host_port": 6882,
+                    "container_port": 6882,
+                    "proto": "udp",
+                    "all_interfaces": true
+                },
+                {
+                    "host_ip": "::",
+                    "host_port": 6881,
+                    "container_port": 6881,
+                    "proto": "tcp",
+                    "all_interfaces": true
+                },
+                {
+                    "host_ip": "::",
+                    "host_port": 6882,
+                    "container_port": 6882,
+                    "proto": "tcp",
+                    "all_interfaces": true
+                },
+                {
+                    "host_ip": "127.0.0.1",
+                    "host_port": 8080,
+                    "container_port": 8080,
+                    "proto": "tcp",
+                    "all_interfaces": false
+                }
+            ],
+            "restartable": true
+        },
+        {
+            "name": "plex",
+            "image": "lscr.io/linuxserver/plex:latest",
+            "state": "running",
+            "raw_state": "running",
+            "health": "starting",
+            "status_text": "Up 5 minutes (health: starting)",
+            "project": "plex",
+            "project_dir": "/home/pi/docker/plex",
+            "published": [],
+            "restartable": true
+        },
+        {
+            "name": "homepage",
+            "image": "ghcr.io/gethomepage/homepage:latest",
+            "state": "running",
+            "raw_state": "running",
+            "health": "healthy",
+            "status_text": "Up 3 days (healthy)",
+            "project": "homepage",
+            "project_dir": "/home/pi/docker/homepage",
+            "published": [
+                {
+                    "host_ip": "0.0.0.0",
+                    "host_port": 3000,
+                    "container_port": 3000,
+                    "proto": "tcp",
+                    "all_interfaces": true
+                },
+                {
+                    "host_ip": "::",
+                    "host_port": 3000,
+                    "container_port": 3000,
+                    "proto": "tcp",
+                    "all_interfaces": true
+                }
+            ],
+            "restartable": true
+        },
+        {
+            "name": "filebrowser",
+            "image": "filebrowser/filebrowser:latest",
+            "state": "exited",
+            "raw_state": "exited",
+            "health": null,
+            "status_text": "Exited (0) 2 weeks ago",
+            "project": "filebrowser",
+            "project_dir": "/home/pi/docker/filebrowser",
+            "published": [],
+            "restartable": true
+        },
+        {
+            "name": "pokedex",
+            "image": "ghcr.io/example/pokedex:latest",
+            "state": "running",
+            "raw_state": "running",
+            "health": "healthy",
+            "status_text": "Up 1 hour (healthy)",
+            "project": "pokedex",
+            "project_dir": "/home/pi/docker/pokedex",
+            "published": [
+                {
+                    "host_ip": "127.0.0.1",
+                    "host_port": 8088,
+                    "container_port": 8080,
+                    "proto": "tcp",
+                    "all_interfaces": false
+                }
+            ],
+            "restartable": false
+        },
+        {
+            "name": "adhoc",
+            "image": "alpine:3.20",
+            "state": "created",
+            "raw_state": "created",
+            "health": null,
+            "status_text": "Created",
+            "project": null,
+            "project_dir": null,
+            "published": [],
+            "restartable": true
+        }
+    ],
+    "downloads": [
+        {
+            "hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "name": "Film in arrivo",
+            "category": "film",
+            "progress": 0.42,
+            "dlspeed": 2500000,
+            "upspeed": 40000,
+            "state": "downloading",
+            "eta_s": 1800,
+            "problem": null
+        },
+        {
+            "hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "name": "Serie completa",
+            "category": "serie",
+            "progress": 1.0,
+            "dlspeed": 0,
+            "upspeed": 120000,
+            "state": "uploading",
+            "eta_s": null,
+            "problem": null
+        },
+        {
+            "hash": "cccccccccccccccccccccccccccccccccccccccc",
+            "name": "Torrent fermo",
+            "category": "film",
+            "progress": 0.1,
+            "dlspeed": 0,
+            "upspeed": 0,
+            "state": "stalledDL",
+            "eta_s": null,
+            "problem": "bloccato"
+        }
+    ],
+    "qbit_setup": [],
+    "apt": {
+        "checked_at": 1797082379,
+        "packages": [
+            {
+                "name": "libc6",
+                "current": "2.36-9",
+                "candidate": "2.36-9+deb12u1"
+            },
+            {
+                "name": "docker-ce",
+                "current": "5:27.0.3-1~debian.12~bookworm",
+                "candidate": "5:27.1.0-1~debian.12~bookworm"
+            },
+            {
+                "name": "newpkg",
+                "current": null,
+                "candidate": "1.0"
+            },
+            {
+                "name": "raspi-firmware",
+                "current": "1:1.20230405-1",
+                "candidate": "1:1.20230405-2"
+            }
+        ],
+        "touches_docker": [
+            "docker-ce"
+        ]
+    },
+    "images": [
+        {
+            "image": "louislam/dockge:latest",
+            "local_digest": "sha256:99b5c664937425c190178e979633e42146ec016a0b9ea2b1c51e10cdab4548da",
+            "remote_digest": "sha256:99b5c664937425c190178e979633e42146ec016a0b9ea2b1c51e10cdab4548da",
+            "update_available": false,
+            "error": null,
+            "checked_at": 1797082379
+        },
+        {
+            "image": "lscr.io/linuxserver/emby:latest",
+            "local_digest": "sha256:72d823503433e017cdc09386466afb2679b63d0e50e775c8dda57d7e35d12c55",
+            "remote_digest": "sha256:12e929a0a795c8148e222f5888550990828a0fc5bec7ad7a8b4b95287aa48e24",
+            "update_available": true,
+            "error": null,
+            "checked_at": 1797082379
+        },
+        {
+            "image": "lscr.io/linuxserver/qbittorrent:latest",
+            "local_digest": "sha256:95d9c9b541ce4f93d2c5dde094396944d71a0d6df482a5c5545c629806925dda",
+            "remote_digest": "sha256:95d9c9b541ce4f93d2c5dde094396944d71a0d6df482a5c5545c629806925dda",
+            "update_available": false,
+            "error": null,
+            "checked_at": 1797082379
+        },
+        {
+            "image": "lscr.io/linuxserver/plex:latest",
+            "local_digest": "sha256:0a5ca9cf1534af8df05e1db86d9b3158a8b10c01904bf9ed438d485582a28428",
+            "remote_digest": "sha256:0a5ca9cf1534af8df05e1db86d9b3158a8b10c01904bf9ed438d485582a28428",
+            "update_available": false,
+            "error": null,
+            "checked_at": 1797082379
+        },
+        {
+            "image": "ghcr.io/gethomepage/homepage:latest",
+            "local_digest": "sha256:c0bce2192a904a952b56df40ad9f5df7c4f2dc938a986e305fbea2ab706b5208",
+            "remote_digest": "sha256:c0bce2192a904a952b56df40ad9f5df7c4f2dc938a986e305fbea2ab706b5208",
+            "update_available": false,
+            "error": null,
+            "checked_at": 1797082379
+        },
+        {
+            "image": "filebrowser/filebrowser:latest",
+            "local_digest": "sha256:b3db135b17da089517611d2346f068fb798efa8623773454dd88c3f8f0cad071",
+            "remote_digest": "sha256:b3db135b17da089517611d2346f068fb798efa8623773454dd88c3f8f0cad071",
+            "update_available": false,
+            "error": null,
+            "checked_at": 1797082379
+        },
+        {
+            "image": "ghcr.io/example/pokedex:latest",
+            "local_digest": "sha256:5cfa1544e54ed398ab5fa3e93bc0e484d77faed40a6fb5ff5fabf87241bf7d39",
+            "remote_digest": "sha256:5cfa1544e54ed398ab5fa3e93bc0e484d77faed40a6fb5ff5fabf87241bf7d39",
+            "update_available": false,
+            "error": null,
+            "checked_at": 1797082379
+        },
+        {
+            "image": "alpine:3.20",
+            "local_digest": "sha256:54c5b3dd459d5ef778bb2fa1e23a5fb0e1b62ae66970bcb436e8f81a1a1a8e41",
+            "remote_digest": "sha256:54c5b3dd459d5ef778bb2fa1e23a5fb0e1b62ae66970bcb436e8f81a1a1a8e41",
+            "update_available": false,
+            "error": null,
+            "checked_at": 1797082379
+        }
+    ],
+    "security": {
+        "lan_ip": "192.168.1.10",
+        "tailscale_ip": "100.64.0.5",
+        "listening": [
+            {
+                "proto": "tcp",
+                "address": "0.0.0.0",
+                "port": 22,
+                "process": "sshd"
+            },
+            {
+                "proto": "tcp",
+                "address": "::",
+                "port": 22,
+                "process": "sshd"
+            },
+            {
+                "proto": "tcp",
+                "address": "127.0.0.1",
+                "port": 8088,
+                "process": "docker-proxy"
+            },
+            {
+                "proto": "tcp",
+                "address": "0.0.0.0",
+                "port": 32400,
+                "process": "docker-proxy"
+            },
+            {
+                "proto": "tcp",
+                "address": "*",
+                "port": 445,
+                "process": null
+            },
+            {
+                "proto": "udp",
+                "address": "127.0.0.53",
+                "port": 53,
+                "process": "systemd-resolve"
+            },
+            {
+                "proto": "udp",
+                "address": "0.0.0.0",
+                "port": 41641,
+                "process": "tailscaled"
+            }
+        ],
+        "tailnet": [
+            {
+                "name": "badpi",
+                "os": "linux",
+                "online": true,
+                "last_seen": null,
+                "ip": "100.64.0.5"
+            },
+            {
+                "name": "macbook-air",
+                "os": "macOS",
+                "online": true,
+                "last_seen": "2026-12-12T09:58:00Z",
+                "ip": "100.64.0.7"
+            },
+            {
+                "name": "phone",
+                "os": "iOS",
+                "online": false,
+                "last_seen": "2026-12-10T18:30:00Z",
+                "ip": "100.64.0.9"
+            }
+        ],
+        "sessions": [
+            {
+                "user": "pi",
+                "tty": "pts/0",
+                "source": "192.168.1.20",
+                "since": "2026-12-12 10:00"
+            },
+            {
+                "user": "pi",
+                "tty": "tty1",
+                "source": null,
+                "since": "2026-12-11 08:15"
+            }
+        ],
+        "ssh_recent": [
+            {
+                "ts": 1797069100,
+                "user": "pi",
+                "source_ip": "192.168.1.20",
+                "ok": true,
+                "method": "publickey"
+            },
+            {
+                "ts": 1797068600,
+                "user": "test",
+                "source_ip": "203.0.113.8",
+                "ok": false,
+                "method": null
+            },
+            {
+                "ts": 1797067600,
+                "user": "pi",
+                "source_ip": "198.51.100.7",
+                "ok": true,
+                "method": "password"
+            },
+            {
+                "ts": 1797066600,
+                "user": "pi",
+                "source_ip": "203.0.113.6",
+                "ok": false,
+                "method": "password"
+            },
+            {
+                "ts": 1797065601,
+                "user": "admin",
+                "source_ip": "203.0.113.5",
+                "ok": false,
+                "method": "password"
+            },
+            {
+                "ts": 1797064600,
+                "user": "pi",
+                "source_ip": "192.168.1.20",
+                "ok": true,
+                "method": "publickey"
+            }
+        ],
+        "ssh_failed_24h": 3,
+        "ssh_new_ips": [],
+        "privileged_users": [
+            "backup",
+            "deploy",
+            "pi",
+            "root"
+        ],
+        "errors": []
+    },
+    "firewall": {
+        "active": true,
+        "rules": [
+            {
+                "number": 1,
+                "to": "22",
+                "action": "ALLOW",
+                "direction": "IN",
+                "source": "192.168.1.0/24",
+                "comment": null,
+                "interface": null,
+                "v6": false,
+                "port": "22",
+                "proto": null,
+                "locked": true
+            },
+            {
+                "number": 2,
+                "to": "22",
+                "action": "ALLOW",
+                "direction": "IN",
+                "source": "100.64.0.0/10",
+                "comment": null,
+                "interface": null,
+                "v6": false,
+                "port": "22",
+                "proto": null,
+                "locked": true
+            },
+            {
+                "number": 3,
+                "to": "32400/tcp",
+                "action": "ALLOW",
+                "direction": "IN",
+                "source": "Anywhere",
+                "comment": null,
+                "interface": null,
+                "v6": false,
+                "port": "32400",
+                "proto": "tcp",
+                "locked": false
+            },
+            {
+                "number": 4,
+                "to": "8082 on tailscale0",
+                "action": "ALLOW",
+                "direction": "IN",
+                "source": "Anywhere",
+                "comment": null,
+                "interface": "tailscale0",
+                "v6": false,
+                "port": "8082",
+                "proto": null,
+                "locked": false
+            },
+            {
+                "number": 5,
+                "to": "8082",
+                "action": "ALLOW",
+                "direction": "IN",
+                "source": "192.168.1.0/24",
+                "comment": null,
+                "interface": null,
+                "v6": false,
+                "port": "8082",
+                "proto": null,
+                "locked": false
+            },
+            {
+                "number": 6,
+                "to": "445/tcp",
+                "action": "ALLOW",
+                "direction": "IN",
+                "source": "192.168.1.0/24",
+                "comment": null,
+                "interface": null,
+                "v6": false,
+                "port": "445",
+                "proto": "tcp",
+                "locked": false
+            },
+            {
+                "number": 7,
+                "to": "32400/tcp (v6)",
+                "action": "ALLOW",
+                "direction": "IN",
+                "source": "Anywhere (v6)",
+                "comment": null,
+                "interface": null,
+                "v6": true,
+                "port": "32400",
+                "proto": "tcp",
+                "locked": false
+            },
+            {
+                "number": 8,
+                "to": "8082 (v6) on tailscale0",
+                "action": "ALLOW",
+                "direction": "IN",
+                "source": "Anywhere (v6)",
+                "comment": null,
+                "interface": "tailscale0",
+                "v6": true,
+                "port": "8082",
+                "proto": null,
+                "locked": false
+            }
+        ],
+        "docker_bypass": [
+            {
+                "container": "dockge",
+                "port": {
+                    "host_ip": "0.0.0.0",
+                    "host_port": 5001,
+                    "container_port": 5001,
+                    "proto": "tcp",
+                    "all_interfaces": true
+                }
+            },
+            {
+                "container": "dockge",
+                "port": {
+                    "host_ip": "::",
+                    "host_port": 5001,
+                    "container_port": 5001,
+                    "proto": "tcp",
+                    "all_interfaces": true
+                }
+            },
+            {
+                "container": "qbittorrent",
+                "port": {
+                    "host_ip": "0.0.0.0",
+                    "host_port": 6881,
+                    "container_port": 6881,
+                    "proto": "tcp",
+                    "all_interfaces": true
+                }
+            },
+            {
+                "container": "qbittorrent",
+                "port": {
+                    "host_ip": "0.0.0.0",
+                    "host_port": 6882,
+                    "container_port": 6882,
+                    "proto": "tcp",
+                    "all_interfaces": true
+                }
+            },
+            {
+                "container": "qbittorrent",
+                "port": {
+                    "host_ip": "0.0.0.0",
+                    "host_port": 6881,
+                    "container_port": 6881,
+                    "proto": "udp",
+                    "all_interfaces": true
+                }
+            },
+            {
+                "container": "qbittorrent",
+                "port": {
+                    "host_ip": "0.0.0.0",
+                    "host_port": 6882,
+                    "container_port": 6882,
+                    "proto": "udp",
+                    "all_interfaces": true
+                }
+            },
+            {
+                "container": "qbittorrent",
+                "port": {
+                    "host_ip": "::",
+                    "host_port": 6881,
+                    "container_port": 6881,
+                    "proto": "tcp",
+                    "all_interfaces": true
+                }
+            },
+            {
+                "container": "qbittorrent",
+                "port": {
+                    "host_ip": "::",
+                    "host_port": 6882,
+                    "container_port": 6882,
+                    "proto": "tcp",
+                    "all_interfaces": true
+                }
+            },
+            {
+                "container": "homepage",
+                "port": {
+                    "host_ip": "0.0.0.0",
+                    "host_port": 3000,
+                    "container_port": 3000,
+                    "proto": "tcp",
+                    "all_interfaces": true
+                }
+            },
+            {
+                "container": "homepage",
+                "port": {
+                    "host_ip": "::",
+                    "host_port": 3000,
+                    "container_port": 3000,
+                    "proto": "tcp",
+                    "all_interfaces": true
+                }
+            }
+        ],
+        "pending": null
+    },
+    "generated_at": 1797082381,
+    "todo": [
+        {
+            "id": "apt",
+            "level": "avviso",
+            "text": "4 aggiornamenti apt (toccano Docker: farli tra un lotto di ricodifica e l'altro)",
+            "block": "aggiornamenti"
+        },
+        {
+            "id": "container:qbittorrent",
+            "level": "avviso",
+            "text": "qbittorrent: non sano",
+            "block": "container"
+        },
+        {
+            "id": "container:filebrowser",
+            "level": "avviso",
+            "text": "filebrowser: fermo",
+            "block": "container"
+        },
+        {
+            "id": "torrent:bloccato",
+            "level": "avviso",
+            "text": "1 torrent bloccati",
+            "block": "download"
+        },
+        {
+            "id": "ssh-failed",
+            "level": "avviso",
+            "text": "3 accessi SSH falliti (24 h)",
+            "block": "sicurezza"
+        },
+        {
+            "id": "images",
+            "level": "info",
+            "text": "1 immagini aggiornabili",
+            "block": "aggiornamenti"
+        }
+    ]
+}

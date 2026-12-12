@@ -1,0 +1,20 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { render } from "@testing-library/react";
+import type { ReactElement } from "react";
+import { Providers } from "../Providers";
+
+export function makeClient() {
+  return new QueryClient({ defaultOptions: { queries: { retry: false } } });
+}
+
+/** Rende con un QueryClient nuovo (niente cache condivisa fra i test) e i provider dell'app. */
+export function renderWithClient(ui: ReactElement, client = makeClient()) {
+  return {
+    client,
+    ...render(
+      <QueryClientProvider client={client}>
+        <Providers>{ui}</Providers>
+      </QueryClientProvider>,
+    ),
+  };
+}

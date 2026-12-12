@@ -1,0 +1,27 @@
+// Alias dei tipi generati: l'unica fonte è `schema.d.ts` (`npm run gen:api`).
+import type { components } from "./schema";
+
+type S = components["schemas"];
+
+export type Overview = S["Overview"];
+export type Unavailable = S["Unavailable"];
+export type SystemStatus = S["SystemStatus"];
+export type Throttled = S["Throttled"];
+export type DiskUsage = S["DiskUsage"];
+export type Container = S["Container"];
+export type PublishedPort = S["PublishedPort"];
+export type Torrent = S["Torrent"];
+export type AptStatus = S["AptStatus"];
+export type ImageStatus = S["ImageStatus"];
+export type SecurityStatus = S["SecurityStatus"];
+export type FirewallStatus = S["FirewallStatus"];
+export type UfwRule = S["UfwRule"];
+export type DockerBypass = S["DockerBypass"];
+export type TodoItem = S["TodoItem"];
+export type TodoLevel = TodoItem["level"];
+
+/** Risposta di `/api/me`: la fornisce il backend web, non l'agente, quindi non è nello schema. */
+export interface Me {
+  login: string;
+  name: string | null;
+}

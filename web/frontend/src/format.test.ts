@@ -1,0 +1,42 @@
+import { describe, expect, it } from "vitest";
+import {
+  formatBytes,
+  formatDuration,
+  formatLoad,
+  formatPercent,
+  formatRate,
+  formatRelative,
+  formatTemp,
+} from "./format";
+
+describe("format (it-IT)", () => {
+  it("formats rates and sizes", () => {
+    expect(formatRate(2_100_000)).toBe("2,1 MB/s");
+    expect(formatRate(40_000)).toBe("40 kB/s");
+    expect(formatRate(0)).toBe("0 B/s");
+    expect(formatBytes(899_999_997_952)).toBe("900 GB");
+    expect(formatBytes(4_000_000_000_000)).toBe("4 TB");
+    expect(formatBytes(512)).toBe("512 B");
+  });
+
+  it("formats temperature, load and percent", () => {
+    expect(formatTemp(52.4)).toBe("52 °C");
+    expect(formatLoad([0.42, 0.5, 1])).toBe("0,42 · 0,50 · 1,00");
+    expect(formatPercent(77.5)).toBe("77,5%");
+  });
+
+  it("formats durations compactly", () => {
+    expect(formatDuration(12 * 86400 + 3 * 3600 + 59)).toBe("12 g 3 h");
+    expect(formatDuration(5 * 3600 + 12 * 60)).toBe("5 h 12 min");
+    expect(formatDuration(1800)).toBe("30 min");
+    expect(formatDuration(20)).toBe("meno di 1 min");
+  });
+
+  it("formats relative times", () => {
+    const now = Date.UTC(2026, 11, 12, 12, 0, 0);
+    expect(formatRelative(now - 5 * 60_000, now)).toBe("5 minuti fa");
+    expect(formatRelative(now - 2 * 3_600_000, now)).toBe("2 ore fa");
+    expect(formatRelative(now - 10_000, now)).toBe("adesso");
+    expect(formatRelative(now - 26 * 3_600_000, now)).toBe("ieri");
+  });
+});

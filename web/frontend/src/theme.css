@@ -1,0 +1,60 @@
+/*
+ * Tema di BadServer: palette sobria su base HeroUI (skill `heroui-theming`, livello 1: token).
+ * Verde/ambra/rosso (success/warning/danger) solo per gli stati; l'accento è un blu ardesia
+ * poco saturo. Chiaro/scuro seguono il sistema (`useTheme("system")` in App.tsx).
+ * Contrasti verificati AA (≥ 4,5:1) per testo su superficie e per i chip soft.
+ */
+@layer theme {
+  :root {
+    --accent: oklch(0.5 0.08 255);
+    --accent-foreground: var(--snow);
+    --radius: 0.625rem;
+    --tooltip-delay: 500ms;
+    --tooltip-close-delay: 150ms;
+    --skeleton-animation: pulse;
+  }
+
+  :root,
+  .light,
+  [data-theme="light"] {
+    --background: oklch(0.975 0.003 255);
+    --muted: oklch(0.5 0.014 270);
+    /* testo dei chip soft più scuro e uniforme: AA (≥ 4,5:1) con margine sui fondi tenui */
+    --warning-soft-foreground: oklch(0.48 0.11 65);
+    --success-soft-foreground: oklch(0.46 0.12 150);
+    --danger-soft-foreground: oklch(0.5 0.19 27);
+    --accent-soft-foreground: oklch(0.42 0.08 255);
+  }
+
+  .dark,
+  [data-theme="dark"] {
+    --accent: oklch(0.72 0.08 255);
+    --accent-foreground: var(--eclipse);
+    --background: oklch(0.15 0.006 260);
+    --surface: oklch(0.205 0.007 260);
+    /* i token chiari qui sopra valgono anche su :root: in scuro vanno ridichiarati */
+    --muted: oklch(0.72 0.014 270);
+    --warning-soft-foreground: color-mix(in oklab, var(--warning) 80%, var(--foreground) 30%);
+    --success-soft-foreground: color-mix(in oklab, var(--success) 80%, var(--foreground) 30%);
+    --danger-soft-foreground: color-mix(in oklab, var(--danger) 80%, var(--foreground) 30%);
+    --accent-soft-foreground: color-mix(in oklab, var(--accent) 80%, var(--foreground) 30%);
+  }
+}
+
+/*
+ * Modificatore nuovo (livello 4 della skill): tabelle compatte per le card della panoramica,
+ * strette (min 280 px). Larghezze fisse dalle colonne, testo lungo che va a capo nelle celle.
+ */
+@layer components {
+  .table-root--compact .table__content {
+    @apply table-fixed;
+  }
+
+  .table-root--compact .table__column {
+    @apply px-2 py-1.5;
+  }
+
+  .table-root--compact .table__cell {
+    @apply px-2 py-2 break-words;
+  }
+}

@@ -1,0 +1,170 @@
+import { Alert, Chip, Skeleton, Table, Tooltip } from "@heroui/react";
+import { useOverviewPart } from "../api/queries";
+import type { DockerBypass, UfwRule } from "../api/types";
+import { BlockCard, PartView, SectionTitle } from "../components/Card";
+
+const ACTION: Record<string, { label: string; color: "default" | "danger" | "warning" }> = {
+  ALLOW: { label: "consenti", color: "default" },
+  DENY: { label: "nega", color: "danger" },
+  REJECT: { label: "rifiuta", color: "danger" },
+  LIMIT: { label: "limita", color: "warning" },
+};
+
+function LockMark() {
+  return (
+    <Tooltip delay={300}>
+      <Tooltip.Trigger className="inline-flex rounded-sm outline-none focus-visible:focus-ring">
+        <span role="img" aria-label="regola bloccata">
+          🔒
+        </span>
+      </Tooltip.Trigger>
+      <Tooltip.Content>Regola bloccata: tiene aperto l'accesso SSH o la dashboard, non si può togliere da qui.</Tooltip.Content>
+    </Tooltip>
+  );
+}
+
+function RulesTable({ rules }: { rules: UfwRule[] }) {
+  return (
+    <Table variant="secondary" className="table-root--compact">
+      <Table.ScrollContainer>
+        <Table.Content aria-label="Regole ufw" className="min-w-0">
+          <Table.Header>
+            <Table.Column className="w-8">#</Table.Column>
+            <Table.Column isRowHeader>Verso</Table.Column>
+            <Table.Column>Da</Table.Column>
+            <Table.Column className="w-9">
+              <span className="sr-only">Bloccata</span>
+            </Table.Column>
+          </Table.Header>
+          <Table.Body renderEmptyState={() => <p className="py-2 text-sm text-muted">Nessuna regola.</p>}>
+            {rules.map((r) => {
+              const action = ACTION[r.action] ?? { label: r.action.toLowerCase(), color: "default" as const };
+              return (
+                <Table.Row key={r.number} id={r.number}>
+                  <Table.Cell className="text-muted tabular-nums">{r.number}</Table.Cell>
+                  <Table.Cell>
+                    <span className="font-medium">{r.to}</span>
+                    {r.action !== "ALLOW" && (
+                      <Chip size="sm" variant="soft" color={action.color} className="ms-1">
+                        {action.label}
+                      </Chip>
+                    )}
+                  </Table.Cell>
+                  <Table.Cell>{r.source}</Table.Cell>
+                  <Table.Cell>{r.locked ? <LockMark /> : null}</Table.Cell>
+                </Table.Row>
+              );
+            })}
+          </Table.Body>
+        </Table.Content>
+      </Table.ScrollContainer>
+    </Table>
+  );
+}
+
+interface BypassGroup {
+  key: string;
+  container: string;
+  port: string;
+  addresses: string[];
+}
+
+/** Una riga per container e porta: IPv4 e IPv6 dello stesso binding insieme. */
+function groupBypass(items: DockerBypass[]): BypassGroup[] {
+  const groups = new Map<string, BypassGroup>();
+  for (const { container, port } of items) {
+    const portText = `${port.host_port}/${port.proto}`;
+    const key = `${container} ${portText}`;
+    const group = groups.get(key) ?? { key, container, port: portText, addresses: [] };
+    group.addresses.push(port.host_ip);
+    groups.set(key, group);
+  }
+  return [...groups.values()];
+}
+
+const BYPASS_TITLE = "Porte dei container (non governate da ufw)";
+
+function BypassTable({ items }: { items: DockerBypass[] }) {
+  return (
+    <section className="flex flex-col gap-2" aria-labelledby="firewall-bypass">
+      <SectionTitle id="firewall-bypass">{BYPASS_TITLE}</SectionTitle>
+      <p className="text-xs text-muted">Docker le apre scrivendo direttamente in iptables: le regole sopra non le filtrano.</p>
+      <Table variant="secondary" className="table-root--compact">
+        <Table.ScrollContainer>
+          <Table.Content aria-label={BYPASS_TITLE} className="min-w-0">
+            <Table.Header>
+              <Table.Column isRowHeader>Container</Table.Column>
+              <Table.Column className="w-24">Porta</Table.Column>
+              <Table.Column className="w-24">Indirizzi</Table.Column>
+            </Table.Header>
+            <Table.Body renderEmptyState={() => <p className="py-2 text-sm text-muted">Nessuna porta esposta da Docker.</p>}>
+              {groupBypass(items).map((g) => (
+                <Table.Row key={g.key} id={g.key}>
+                  <Table.Cell className="font-medium">{g.container}</Table.Cell>
+                  <Table.Cell className="tabular-nums">{g.port}</Table.Cell>
+                  <Table.Cell className="text-muted">{g.addresses.join(", ")}</Table.Cell>
+                </Table.Row>
+              ))}
+            </Table.Body>
+          </Table.Content>
+        </Table.ScrollContainer>
+      </Table>
+    </section>
+  );
+}
+
+const skeleton = (
+  <>
+    {[0, 1, 2, 3, 4].map((i) => (
+      <div key={i} className="flex items-center gap-3">
+        <Skeleton className="h-4 w-4 rounded" />
+        <Skeleton className="h-4 flex-1 rounded" />
+        <Skeleton className="h-4 w-20 rounded" />
+      </div>
+    ))}
+  </>
+);
+
+export function FirewallCard() {
+  const part = useOverviewPart("firewall");
+  return (
+    <BlockCard
+      block="firewall"
+      title="Firewall"
+      busy={part.kind === "loading"}
+      description={
+        part.kind === "ready" ? (
+          part.value.active ? (
+            <Chip size="sm" variant="soft" color="success">
+              ufw attivo
+            </Chip>
+          ) : (
+            <Chip size="sm" variant="soft" color="danger">
+              ufw non attivo
+            </Chip>
+          )
+        ) : undefined
+      }
+    >
+      <PartView part={part} skeleton={skeleton}>
+        {(fw) => (
+          <>
+            {fw.pending && (
+              <Alert status="danger">
+                <Alert.Indicator />
+                <Alert.Content>
+                  <Alert.Title>Modifica in attesa di conferma</Alert.Title>
+                  <Alert.Description>
+                    {fw.pending.description}: annullamento automatico tra {fw.pending.seconds_left} s.
+                  </Alert.Description>
+                </Alert.Content>
+              </Alert>
+            )}
+            <RulesTable rules={fw.rules} />
+            <BypassTable items={fw.docker_bypass} />
+          </>
+        )}
+      </PartView>
+    </BlockCard>
+  );
+}

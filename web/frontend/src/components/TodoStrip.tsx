@@ -1,0 +1,69 @@
+import { Alert, Chip } from "@heroui/react";
+import { Button as AriaButton } from "react-aria-components";
+import { useOverview } from "../api/queries";
+import type { TodoLevel } from "../api/types";
+import { blockElementId, blockHeadingId } from "./Card";
+
+const LEVEL: Record<TodoLevel, { color: "danger" | "warning" | "default"; label: string }> = {
+  critico: { color: "danger", label: "critico" },
+  avviso: { color: "warning", label: "avviso" },
+  info: { color: "default", label: "informazione" },
+};
+
+const HIGHLIGHT_MS = 1600;
+
+/** Porta al blocco: scorre fino alla card, sposta il focus sul titolo e la evidenzia un attimo. */
+export function goToBlock(block: string) {
+  const card = document.getElementById(blockElementId(block));
+  const heading = document.getElementById(blockHeadingId(block));
+  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  card?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
+  heading?.focus({ preventScroll: true });
+  if (card) {
+    card.dataset.highlight = "true";
+    window.setTimeout(() => delete card.dataset.highlight, HIGHLIGHT_MS);
+  }
+}
+
+/** Striscia "Da fare": nascosta se vuota; ogni voce porta al blocco che la riguarda. */
+export function TodoStrip() {
+  const { data } = useOverview();
+  const todo = data?.todo ?? [];
+  if (todo.length === 0) return null;
+
+  const status = todo.some((t) => t.level === "critico")
+    ? "danger"
+    : todo.some((t) => t.level === "avviso")
+      ? "warning"
+      : "default";
+
+  return (
+    <Alert status={status} role="region" aria-label="Da fare" className="items-start">
+      <Alert.Content>
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
+          <span className="text-sm font-semibold tracking-wide">⚠ DA FARE:</span>
+          <ul className="flex flex-wrap items-center gap-x-1 gap-y-1.5">
+            {todo.map((item, i) => (
+              <li key={item.id} className="flex items-center gap-1">
+                {i > 0 && (
+                  <span aria-hidden="true" className="text-muted">
+                    ·
+                  </span>
+                )}
+                <AriaButton
+                  aria-label={`${item.text} (${LEVEL[item.level].label}): vai al blocco`}
+                  className="cursor-(--cursor-interactive) rounded-2xl outline-none focus-visible:focus-ring data-[hovered=true]:opacity-80"
+                  onPress={() => goToBlock(item.block)}
+                >
+                  <Chip color={LEVEL[item.level].color} variant="soft">
+                    {item.text}
+                  </Chip>
+                </AriaButton>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </Alert.Content>
+    </Alert>
+  );
+}

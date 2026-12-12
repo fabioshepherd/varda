@@ -1,0 +1,1858 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "pokedex-agent",
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/overview": {
+      "get": {
+        "summary": "Overview",
+        "operationId": "overview_overview_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Overview"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/history": {
+      "get": {
+        "summary": "History Metrics",
+        "operationId": "history_metrics_history_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array",
+                  "title": "Response History Metrics History Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/history/{metric}": {
+      "get": {
+        "summary": "History",
+        "operationId": "history_history__metric__get",
+        "parameters": [
+          {
+            "name": "metric",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9:_-]{1,64}$",
+              "title": "Metric"
+            }
+          },
+          {
+            "name": "range",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "24h",
+                "7d",
+                "30d"
+              ],
+              "type": "string",
+              "default": "24h",
+              "title": "Range"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "array",
+                    "prefixItems": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "number"
+                      }
+                    ],
+                    "minItems": 2,
+                    "maxItems": 2
+                  },
+                  "title": "Response History History  Metric  Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/audit": {
+      "get": {
+        "summary": "Audit",
+        "operationId": "audit_audit_get",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 500,
+              "minimum": 1,
+              "default": 100,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AuditEntry"
+                  },
+                  "title": "Response Audit Audit Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/jobs/{job_id}": {
+      "get": {
+        "summary": "Job",
+        "operationId": "job_jobs__job_id__get",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/actions/magnet": {
+      "post": {
+        "summary": "Magnet",
+        "operationId": "magnet_actions_magnet_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MagnetRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActionResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/actions/apt-upgrade": {
+      "post": {
+        "summary": "Apt Upgrade",
+        "operationId": "apt_upgrade_actions_apt_upgrade_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/actions/images-update": {
+      "post": {
+        "summary": "Images Update",
+        "operationId": "images_update_actions_images_update_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/ImagesUpdateRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Req"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/actions/container-restart": {
+      "post": {
+        "summary": "Container Restart",
+        "operationId": "container_restart_actions_container_restart_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RestartRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActionResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/actions/reboot": {
+      "post": {
+        "summary": "Reboot",
+        "operationId": "reboot_actions_reboot_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActionResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/actions/firewall/preview": {
+      "post": {
+        "summary": "Firewall Preview",
+        "operationId": "firewall_preview_actions_firewall_preview_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RuleSpec"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Preview"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/actions/firewall/apply": {
+      "post": {
+        "summary": "Firewall Apply",
+        "operationId": "firewall_apply_actions_firewall_apply_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RuleSpec"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Pending"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/actions/firewall/confirm": {
+      "post": {
+        "summary": "Firewall Confirm",
+        "operationId": "firewall_confirm_actions_firewall_confirm_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActionResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "ActionResult": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "audit_id": {
+            "type": "integer",
+            "title": "Audit Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok",
+          "message",
+          "audit_id"
+        ],
+        "title": "ActionResult"
+      },
+      "AptPackage": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "current": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current"
+          },
+          "candidate": {
+            "type": "string",
+            "title": "Candidate"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "current",
+          "candidate"
+        ],
+        "title": "AptPackage"
+      },
+      "AptStatus": {
+        "properties": {
+          "checked_at": {
+            "type": "integer",
+            "title": "Checked At"
+          },
+          "packages": {
+            "items": {
+              "$ref": "#/components/schemas/AptPackage"
+            },
+            "type": "array",
+            "title": "Packages"
+          },
+          "touches_docker": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Touches Docker"
+          }
+        },
+        "type": "object",
+        "required": [
+          "checked_at",
+          "packages",
+          "touches_docker"
+        ],
+        "title": "AptStatus"
+      },
+      "AuditEntry": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "ts": {
+            "type": "integer",
+            "title": "Ts"
+          },
+          "action": {
+            "type": "string",
+            "title": "Action"
+          },
+          "params": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Params"
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "errore",
+              "annullato",
+              "in_corso"
+            ],
+            "title": "Outcome"
+          },
+          "log": {
+            "type": "string",
+            "title": "Log"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "ts",
+          "action",
+          "params",
+          "outcome",
+          "log"
+        ],
+        "title": "AuditEntry"
+      },
+      "Container": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "image": {
+            "type": "string",
+            "title": "Image"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "running",
+              "exited",
+              "restarting",
+              "paused",
+              "created",
+              "dead",
+              "removing",
+              "unknown"
+            ],
+            "title": "State"
+          },
+          "raw_state": {
+            "type": "string",
+            "title": "Raw State"
+          },
+          "health": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "healthy",
+                  "unhealthy",
+                  "starting"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Health"
+          },
+          "status_text": {
+            "type": "string",
+            "title": "Status Text"
+          },
+          "project": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project"
+          },
+          "project_dir": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Dir"
+          },
+          "published": {
+            "items": {
+              "$ref": "#/components/schemas/PublishedPort"
+            },
+            "type": "array",
+            "title": "Published"
+          },
+          "restartable": {
+            "type": "boolean",
+            "title": "Restartable"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "image",
+          "state",
+          "raw_state",
+          "health",
+          "status_text",
+          "project",
+          "project_dir",
+          "published",
+          "restartable"
+        ],
+        "title": "Container"
+      },
+      "DiskUsage": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "total_bytes": {
+            "type": "integer",
+            "title": "Total Bytes"
+          },
+          "used_bytes": {
+            "type": "integer",
+            "title": "Used Bytes"
+          },
+          "free_bytes": {
+            "type": "integer",
+            "title": "Free Bytes"
+          },
+          "used_pct": {
+            "type": "number",
+            "title": "Used Pct"
+          }
+        },
+        "type": "object",
+        "required": [
+          "path",
+          "total_bytes",
+          "used_bytes",
+          "free_bytes",
+          "used_pct"
+        ],
+        "title": "DiskUsage"
+      },
+      "DockerBypass": {
+        "properties": {
+          "container": {
+            "type": "string",
+            "title": "Container"
+          },
+          "port": {
+            "$ref": "#/components/schemas/PublishedPort"
+          }
+        },
+        "type": "object",
+        "required": [
+          "container",
+          "port"
+        ],
+        "title": "DockerBypass"
+      },
+      "FirewallStatus": {
+        "properties": {
+          "active": {
+            "type": "boolean",
+            "title": "Active"
+          },
+          "rules": {
+            "items": {
+              "$ref": "#/components/schemas/UfwRule"
+            },
+            "type": "array",
+            "title": "Rules"
+          },
+          "docker_bypass": {
+            "items": {
+              "$ref": "#/components/schemas/DockerBypass"
+            },
+            "type": "array",
+            "title": "Docker Bypass"
+          },
+          "pending": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Pending"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "active",
+          "rules",
+          "docker_bypass",
+          "pending"
+        ],
+        "title": "FirewallStatus"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "ImageStatus": {
+        "properties": {
+          "image": {
+            "type": "string",
+            "title": "Image"
+          },
+          "local_digest": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Local Digest"
+          },
+          "remote_digest": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remote Digest"
+          },
+          "update_available": {
+            "type": "boolean",
+            "title": "Update Available"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "checked_at": {
+            "type": "integer",
+            "title": "Checked At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "image",
+          "local_digest",
+          "remote_digest",
+          "update_available",
+          "error",
+          "checked_at"
+        ],
+        "title": "ImageStatus"
+      },
+      "ImagesUpdateRequest": {
+        "properties": {
+          "project": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "ImagesUpdateRequest"
+      },
+      "Job": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "action": {
+            "type": "string",
+            "title": "Action"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "in_corso",
+              "ok",
+              "errore"
+            ],
+            "title": "State"
+          },
+          "started_at": {
+            "type": "integer",
+            "title": "Started At"
+          },
+          "log": {
+            "type": "string",
+            "title": "Log"
+          },
+          "audit_id": {
+            "type": "integer",
+            "title": "Audit Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "action",
+          "state",
+          "started_at",
+          "log",
+          "audit_id"
+        ],
+        "title": "Job"
+      },
+      "Listener": {
+        "properties": {
+          "proto": {
+            "type": "string",
+            "title": "Proto"
+          },
+          "address": {
+            "type": "string",
+            "title": "Address"
+          },
+          "port": {
+            "type": "integer",
+            "title": "Port"
+          },
+          "process": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Process"
+          }
+        },
+        "type": "object",
+        "required": [
+          "proto",
+          "address",
+          "port",
+          "process"
+        ],
+        "title": "Listener"
+      },
+      "MagnetRequest": {
+        "properties": {
+          "uri": {
+            "type": "string",
+            "title": "Uri"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "film",
+              "serie"
+            ],
+            "title": "Kind"
+          }
+        },
+        "type": "object",
+        "required": [
+          "uri",
+          "kind"
+        ],
+        "title": "MagnetRequest"
+      },
+      "Overview": {
+        "properties": {
+          "system": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SystemStatus"
+              },
+              {
+                "$ref": "#/components/schemas/Unavailable"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "System"
+          },
+          "containers": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/Container"
+                },
+                "type": "array"
+              },
+              {
+                "$ref": "#/components/schemas/Unavailable"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Containers"
+          },
+          "downloads": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/Torrent"
+                },
+                "type": "array"
+              },
+              {
+                "$ref": "#/components/schemas/Unavailable"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Downloads"
+          },
+          "qbit_setup": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "$ref": "#/components/schemas/Unavailable"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Qbit Setup"
+          },
+          "apt": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AptStatus"
+              },
+              {
+                "$ref": "#/components/schemas/Unavailable"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Apt"
+          },
+          "images": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ImageStatus"
+                },
+                "type": "array"
+              },
+              {
+                "$ref": "#/components/schemas/Unavailable"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Images"
+          },
+          "security": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SecurityStatus"
+              },
+              {
+                "$ref": "#/components/schemas/Unavailable"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Security"
+          },
+          "firewall": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FirewallStatus"
+              },
+              {
+                "$ref": "#/components/schemas/Unavailable"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Firewall"
+          },
+          "generated_at": {
+            "type": "integer",
+            "title": "Generated At"
+          },
+          "todo": {
+            "items": {
+              "$ref": "#/components/schemas/TodoItem"
+            },
+            "type": "array",
+            "title": "Todo"
+          }
+        },
+        "type": "object",
+        "required": [
+          "generated_at",
+          "todo"
+        ],
+        "title": "Overview"
+      },
+      "Pending": {
+        "properties": {
+          "deadline": {
+            "type": "integer",
+            "title": "Deadline"
+          },
+          "audit_id": {
+            "type": "integer",
+            "title": "Audit Id"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "seconds_left": {
+            "type": "integer",
+            "title": "Seconds Left"
+          }
+        },
+        "type": "object",
+        "required": [
+          "deadline",
+          "audit_id",
+          "description",
+          "seconds_left"
+        ],
+        "title": "Pending"
+      },
+      "Preview": {
+        "properties": {
+          "argv": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Argv"
+          },
+          "dry_run_output": {
+            "type": "string",
+            "title": "Dry Run Output"
+          }
+        },
+        "type": "object",
+        "required": [
+          "argv",
+          "dry_run_output"
+        ],
+        "title": "Preview"
+      },
+      "PublishedPort": {
+        "properties": {
+          "host_ip": {
+            "type": "string",
+            "title": "Host Ip"
+          },
+          "host_port": {
+            "type": "integer",
+            "title": "Host Port"
+          },
+          "container_port": {
+            "type": "integer",
+            "title": "Container Port"
+          },
+          "proto": {
+            "type": "string",
+            "title": "Proto"
+          },
+          "all_interfaces": {
+            "type": "boolean",
+            "title": "All Interfaces"
+          }
+        },
+        "type": "object",
+        "required": [
+          "host_ip",
+          "host_port",
+          "container_port",
+          "proto",
+          "all_interfaces"
+        ],
+        "title": "PublishedPort"
+      },
+      "RestartRequest": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "RestartRequest"
+      },
+      "SecurityStatus": {
+        "properties": {
+          "lan_ip": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lan Ip"
+          },
+          "tailscale_ip": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tailscale Ip"
+          },
+          "listening": {
+            "items": {
+              "$ref": "#/components/schemas/Listener"
+            },
+            "type": "array",
+            "title": "Listening"
+          },
+          "tailnet": {
+            "items": {
+              "$ref": "#/components/schemas/TailnetPeer"
+            },
+            "type": "array",
+            "title": "Tailnet"
+          },
+          "sessions": {
+            "items": {
+              "$ref": "#/components/schemas/Session"
+            },
+            "type": "array",
+            "title": "Sessions"
+          },
+          "ssh_recent": {
+            "items": {
+              "$ref": "#/components/schemas/SshEvent"
+            },
+            "type": "array",
+            "title": "Ssh Recent"
+          },
+          "ssh_failed_24h": {
+            "type": "integer",
+            "title": "Ssh Failed 24H"
+          },
+          "ssh_new_ips": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Ssh New Ips"
+          },
+          "privileged_users": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Privileged Users"
+          },
+          "errors": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Errors"
+          }
+        },
+        "type": "object",
+        "required": [
+          "lan_ip",
+          "tailscale_ip",
+          "listening",
+          "tailnet",
+          "sessions",
+          "ssh_recent",
+          "ssh_failed_24h",
+          "ssh_new_ips",
+          "privileged_users",
+          "errors"
+        ],
+        "title": "SecurityStatus"
+      },
+      "Session": {
+        "properties": {
+          "user": {
+            "type": "string",
+            "title": "User"
+          },
+          "tty": {
+            "type": "string",
+            "title": "Tty"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          },
+          "since": {
+            "type": "string",
+            "title": "Since"
+          }
+        },
+        "type": "object",
+        "required": [
+          "user",
+          "tty",
+          "source",
+          "since"
+        ],
+        "title": "Session"
+      },
+      "SshEvent": {
+        "properties": {
+          "ts": {
+            "type": "integer",
+            "title": "Ts"
+          },
+          "user": {
+            "type": "string",
+            "title": "User"
+          },
+          "source_ip": {
+            "type": "string",
+            "title": "Source Ip"
+          },
+          "ok": {
+            "type": "boolean",
+            "title": "Ok"
+          },
+          "method": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Method"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ts",
+          "user",
+          "source_ip",
+          "ok",
+          "method"
+        ],
+        "title": "SshEvent"
+      },
+      "SystemStatus": {
+        "properties": {
+          "soc_temp_c": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Soc Temp C"
+          },
+          "throttled": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Throttled"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "uptime_s": {
+            "type": "integer",
+            "title": "Uptime S"
+          },
+          "load": {
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "type": "array",
+            "maxItems": 3,
+            "minItems": 3,
+            "title": "Load"
+          },
+          "disk": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DiskUsage"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "hostname": {
+            "type": "string",
+            "title": "Hostname"
+          }
+        },
+        "type": "object",
+        "required": [
+          "soc_temp_c",
+          "throttled",
+          "uptime_s",
+          "load",
+          "disk",
+          "hostname"
+        ],
+        "title": "SystemStatus"
+      },
+      "TailnetPeer": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "os": {
+            "type": "string",
+            "title": "Os"
+          },
+          "online": {
+            "type": "boolean",
+            "title": "Online"
+          },
+          "last_seen": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Seen"
+          },
+          "ip": {
+            "type": "string",
+            "title": "Ip"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "os",
+          "online",
+          "last_seen",
+          "ip"
+        ],
+        "title": "TailnetPeer"
+      },
+      "Throttled": {
+        "properties": {
+          "raw": {
+            "type": "string",
+            "title": "Raw"
+          },
+          "undervoltage_now": {
+            "type": "boolean",
+            "title": "Undervoltage Now"
+          },
+          "freq_capped_now": {
+            "type": "boolean",
+            "title": "Freq Capped Now"
+          },
+          "throttled_now": {
+            "type": "boolean",
+            "title": "Throttled Now"
+          },
+          "soft_temp_limit_now": {
+            "type": "boolean",
+            "title": "Soft Temp Limit Now"
+          },
+          "undervoltage_since_boot": {
+            "type": "boolean",
+            "title": "Undervoltage Since Boot"
+          },
+          "freq_capped_since_boot": {
+            "type": "boolean",
+            "title": "Freq Capped Since Boot"
+          },
+          "throttled_since_boot": {
+            "type": "boolean",
+            "title": "Throttled Since Boot"
+          },
+          "soft_temp_limit_since_boot": {
+            "type": "boolean",
+            "title": "Soft Temp Limit Since Boot"
+          }
+        },
+        "type": "object",
+        "required": [
+          "raw",
+          "undervoltage_now",
+          "freq_capped_now",
+          "throttled_now",
+          "soft_temp_limit_now",
+          "undervoltage_since_boot",
+          "freq_capped_since_boot",
+          "throttled_since_boot",
+          "soft_temp_limit_since_boot"
+        ],
+        "title": "Throttled"
+      },
+      "TodoItem": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "level": {
+            "type": "string",
+            "enum": [
+              "info",
+              "avviso",
+              "critico"
+            ],
+            "title": "Level"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "block": {
+            "type": "string",
+            "title": "Block"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "level",
+          "text",
+          "block"
+        ],
+        "title": "TodoItem"
+      },
+      "Torrent": {
+        "properties": {
+          "hash": {
+            "type": "string",
+            "title": "Hash"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "category": {
+            "type": "string",
+            "title": "Category"
+          },
+          "progress": {
+            "type": "number",
+            "title": "Progress"
+          },
+          "dlspeed": {
+            "type": "integer",
+            "title": "Dlspeed"
+          },
+          "upspeed": {
+            "type": "integer",
+            "title": "Upspeed"
+          },
+          "state": {
+            "type": "string",
+            "title": "State"
+          },
+          "eta_s": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Eta S"
+          },
+          "problem": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "errore",
+                  "bloccato"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Problem"
+          }
+        },
+        "type": "object",
+        "required": [
+          "hash",
+          "name",
+          "category",
+          "progress",
+          "dlspeed",
+          "upspeed",
+          "state",
+          "eta_s",
+          "problem"
+        ],
+        "title": "Torrent"
+      },
+      "UfwRule": {
+        "properties": {
+          "number": {
+            "type": "integer",
+            "title": "Number"
+          },
+          "to": {
+            "type": "string",
+            "title": "To"
+          },
+          "action": {
+            "type": "string",
+            "title": "Action"
+          },
+          "direction": {
+            "type": "string",
+            "title": "Direction"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source"
+          },
+          "comment": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comment"
+          },
+          "interface": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Interface"
+          },
+          "v6": {
+            "type": "boolean",
+            "title": "V6"
+          },
+          "port": {
+            "type": "string",
+            "title": "Port"
+          },
+          "proto": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proto"
+          },
+          "locked": {
+            "type": "boolean",
+            "title": "Locked"
+          }
+        },
+        "type": "object",
+        "required": [
+          "number",
+          "to",
+          "action",
+          "direction",
+          "source",
+          "interface",
+          "v6",
+          "port",
+          "proto",
+          "locked"
+        ],
+        "title": "UfwRule"
+      },
+      "Unavailable": {
+        "properties": {
+          "error": {
+            "type": "string",
+            "title": "Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "title": "Unavailable",
+        "description": "Usato da ogni blocco che non riesce a leggere la sua fonte."
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      },
+      "RuleSpec": {
+        "additionalProperties": false,
+        "properties": {
+          "op": {
+            "enum": [
+              "add",
+              "delete"
+            ],
+            "title": "Op",
+            "type": "string"
+          },
+          "action": {
+            "anyOf": [
+              {
+                "enum": [
+                  "allow",
+                  "deny"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Action"
+          },
+          "port": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Port"
+          },
+          "proto": {
+            "anyOf": [
+              {
+                "enum": [
+                  "tcp",
+                  "udp"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Proto"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "enum": [
+                  "lan",
+                  "tailscale",
+                  "any",
+                  "cidr"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Source"
+          },
+          "cidr": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Cidr"
+          },
+          "rule": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UfwRule"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          }
+        },
+        "required": [
+          "op"
+        ],
+        "title": "RuleSpec",
+        "type": "object"
+      }
+    }
+  }
+}
