@@ -1,0 +1,15 @@
+Reading package lists...
+Building dependency tree...
+Reading state information...
+Calculating upgrade...
+The following packages will be upgraded:
+  docker-ce libc6 raspi-firmware
+3 upgraded, 1 newly installed, 0 to remove and 0 not upgraded.
+Inst libc6 [2.36-9] (2.36-9+deb12u1 Debian:12.1/stable [arm64])
+Inst docker-ce [5:27.0.3-1~debian.12~bookworm] (5:27.1.0-1~debian.12~bookworm Docker CE:bookworm [arm64])
+Inst newpkg (1.0 Debian:12.1/stable [arm64])
+Inst raspi-firmware [1:1.20230405-1] (1:1.20230405-2 Raspberry Pi Foundation:stable [all]) []
+Conf libc6 (2.36-9+deb12u1 Debian:12.1/stable [arm64])
+Conf docker-ce (5:27.1.0-1~debian.12~bookworm Docker CE:bookworm [arm64])
+Conf newpkg (1.0 Debian:12.1/stable [arm64])
+Conf raspi-firmware (1:1.20230405-2 Raspberry Pi Foundation:stable [all])
