@@ -7,7 +7,7 @@ from pathlib import Path
 import httpx
 from fastapi import FastAPI
 from starlette.requests import Request
-from starlette.responses import FileResponse, JSONResponse, Response
+from starlette.responses import FileResponse, JSONResponse, PlainTextResponse, Response
 from starlette.types import Receive, Scope, Send
 
 from pokedex_web import auth, proxy
@@ -15,6 +15,7 @@ from pokedex_web import auth, proxy
 DENIED = "accesso non consentito"
 NOT_JSON = "il corpo deve essere application/json"
 NOT_FOUND = "non trovato"
+HEALTHZ = "/healthz"
 
 
 def create_app(
@@ -44,6 +45,9 @@ def create_app(
 
     @app.middleware("http")
     async def guard(request: Request, call_next: Callable[[Request], Awaitable[Response]]):
+        # Unica rotta senza login (controllo di salute): risponde solo "ok", nessun dato.
+        if request.scope["path"] == HEALTHZ and request.method in auth.SAFE_METHODS:
+            return PlainTextResponse("ok", headers={"Cache-Control": "no-store"})
         if auth.request_login(request.headers, allowed_login) is None:
             return proxy.error(403, DENIED)
         if request.method not in auth.SAFE_METHODS:

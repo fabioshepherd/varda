@@ -12,6 +12,7 @@ Container non root, senza segreti. Sta fra `tailscale serve` e l'agente: autenti
 - Rotta nuova: aggiungerla all'agente **e** alla tabella in `proxy.py`; niente inoltri generici per prefisso. Il resto di `/api/*` → 404 senza contattare l'agente; `/api/*` non riceve mai `index.html`.
 - Parametri di percorso solo con `PARAM_RE` (`[a-z0-9:_-]{1,64}`, `fullmatch`); il percorso inoltrato è ricostruito dai pezzi validati.
 - All'agente vanno solo `Content-Type` e `Accept` (mai `Tailscale-*`, cookie, `Authorization`, intestazioni hop-by-hop); al browser tornano stato, corpo e `Content-Type` dell'agente, più `Cache-Control: no-store`.
+- `GET`/`HEAD /healthz` (percorso esatto) è l'unica rotta senza login: risponde solo `ok` (testo, `no-store`), non contatta l'agente, nessun dato. Serve al controllo di salute del container.
 - Accesso: `Tailscale-User-Login` presente una sola volta e uguale a `POKEDEX_ALLOWED_LOGIN` (parte locale esatta, dominio senza maiuscole), altrimenti 403. Metodi diversi da GET/HEAD: `Sec-Fetch-Site: same-origin`, oppure (se manca) `Origin` = `https://<Host>` o `https://<X-Forwarded-Host>`, altrimenti 403; `Content-Type` non JSON → 415.
 - Corpo massimo 16 KiB (413). Tempi verso l'agente: 15 s per GET, 100 s per POST (il lucchetto dell'agente attende fino a 90 s). Agente irraggiungibile → 502 `agente non raggiungibile`; tempo scaduto → 504 `l'agente non ha risposto in tempo`.
 - Errori sempre `{"detail": str}` in italiano. Documentazione OpenAPI di FastAPI disattivata.

@@ -157,3 +157,18 @@ def test_agent_never_sees_unauthenticated_post(agent: FakeAgent) -> None:
         r = c.post("/api/actions/reboot", headers={"Content-Type": "application/json"}, json={})
     assert r.status_code == 403
     assert agent.requests == []
+
+
+def test_healthz_needs_no_auth_and_leaks_nothing(client: TestClient, agent: FakeAgent) -> None:
+    for method in ("GET", "HEAD"):
+        r = client.request(method, "/healthz")
+        assert r.status_code == 200, method
+        assert r.headers["content-type"].startswith("text/plain")
+        assert r.headers["cache-control"] == "no-store"
+    r = client.get("/healthz")
+    assert r.text == "ok"
+    assert agent.requests == []
+    # solo GET/HEAD esatti: il resto resta dietro l'autenticazione
+    assert client.post("/healthz", json={}).status_code == 403
+    for path in ("/healthz/", "/healthz/x", "/api/healthz", "/healthzx"):
+        assert client.get(path).status_code == 403, path
