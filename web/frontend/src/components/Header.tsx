@@ -22,7 +22,7 @@ export function Header() {
       <h1 className="text-2xl font-semibold tracking-tight">BadServer</h1>
       <div className="ms-auto flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-muted">
         {me.isPending ? (
-          <Skeleton className="h-4 w-14 rounded" />
+          <Skeleton className="h-4 w-14 rounded-2xl" />
         ) : login ? (
           <span className="flex items-center gap-2">
             <Avatar size="sm" variant="soft" color="accent" aria-hidden="true">
@@ -48,7 +48,7 @@ export function Header() {
         ) : overview.isError ? (
           <span>mai aggiornato</span>
         ) : (
-          <Skeleton className="h-4 w-28 rounded" />
+          <Skeleton className="h-4 w-28 rounded-2xl" />
         )}
         <Button size="sm" variant="secondary" isPending={overview.isFetching} onPress={() => void overview.refetch()}>
           {({ isPending }) => (

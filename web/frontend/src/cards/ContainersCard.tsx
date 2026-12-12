@@ -240,15 +240,16 @@ function ContainerTile({ c, updatable }: { c: Container; updatable: boolean }) {
   );
 }
 
-const TILE_GRID = "grid grid-cols-[repeat(auto-fill,minmax(7.5rem,1fr))] gap-3";
+/* tessere strette: 4 per riga accanto ai Download, così le due card hanno altezze simili */
+const TILE_GRID = "grid grid-cols-[repeat(auto-fill,minmax(6.25rem,1fr))] gap-3";
 
 const skeleton = (
   <div className={TILE_GRID}>
-    {[0, 1, 2, 3, 4, 5].map((i) => (
+    {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => (
       <div key={i} className="flex flex-col items-center gap-2 rounded-2xl border border-separator px-2 py-3">
         <Skeleton className="size-10 rounded-2xl" />
-        <Skeleton className="h-4 w-20 rounded-sm" />
-        <Skeleton className="h-3 w-12 rounded-sm" />
+        <Skeleton className="h-4 w-20 rounded-2xl" />
+        <Skeleton className="h-3 w-12 rounded-2xl" />
       </div>
     ))}
   </div>

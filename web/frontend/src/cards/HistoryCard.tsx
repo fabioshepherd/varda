@@ -37,7 +37,7 @@ function toChart(points: HistoryPoint[], scale = 1): ChartData {
 
 const chartSkeleton = (
   <div aria-hidden="true" className="flex flex-col gap-2">
-    <Skeleton className="ml-auto h-4 w-28 rounded-sm" />
+    <Skeleton className="ml-auto h-4 w-28 rounded-2xl" />
     <Skeleton className="w-full rounded-2xl" style={{ height: CHART_HEIGHT }} />
   </div>
 );

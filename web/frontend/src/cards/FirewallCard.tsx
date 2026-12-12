@@ -172,9 +172,9 @@ const skeleton = (
   <>
     {[0, 1, 2, 3, 4].map((i) => (
       <div key={i} className="flex items-center gap-3">
-        <Skeleton className="h-4 w-4 rounded" />
-        <Skeleton className="h-4 flex-1 rounded" />
-        <Skeleton className="h-4 w-20 rounded" />
+        <Skeleton className="h-4 w-4 rounded-2xl" />
+        <Skeleton className="h-4 flex-1 rounded-2xl" />
+        <Skeleton className="h-4 w-20 rounded-2xl" />
       </div>
     ))}
   </>

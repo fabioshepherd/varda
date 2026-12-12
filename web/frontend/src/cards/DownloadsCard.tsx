@@ -125,9 +125,9 @@ const skeleton = (
   <>
     {[0, 1, 2].map((i) => (
       <div key={i} className="flex items-center gap-4 py-1">
-        <Skeleton className="h-4 flex-1 rounded-sm" />
-        <Skeleton className="h-1 w-32 rounded-sm" />
-        <Skeleton className="h-4 w-16 rounded-sm" />
+        <Skeleton className="h-4 flex-1 rounded-2xl" />
+        <Skeleton className="h-1 w-32 rounded-2xl" />
+        <Skeleton className="h-4 w-16 rounded-2xl" />
       </div>
     ))}
   </>
@@ -207,7 +207,15 @@ export function DownloadsCard({ className }: { className?: string }) {
       <QbitSetupWarnings />
       <QbitMountWarnings />
       <PartView part={part} skeleton={skeleton} isEmpty={(ts) => ts.length === 0} empty="Nessun torrent.">
-        {(torrents) => <TorrentTable torrents={torrents} />}
+        {(torrents) => (
+          <>
+            <TorrentTable torrents={torrents} />
+            {/* in fondo alla card (accanto ai Container, più alti): il riassunto chiude la tabella */}
+            <p className="mt-auto text-xs text-muted tabular-nums">
+              {torrents.length} torrent · ↑ {formatRate(torrents.reduce((sum, t) => sum + t.upspeed, 0))} in condivisione
+            </p>
+          </>
+        )}
       </PartView>
     </BlockCard>
   );

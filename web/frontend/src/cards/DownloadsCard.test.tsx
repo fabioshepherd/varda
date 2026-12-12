@@ -15,6 +15,12 @@ describe("DownloadsCard", () => {
     expect(within(card).queryByRole("progressbar")).not.toBeInTheDocument();
   });
 
+  it("closes the card with a one-line summary: how many torrents and the total upload", async () => {
+    renderWithClient(<DownloadsCard />);
+    const card = await screen.findByRole("region", { name: "Download" });
+    expect(await within(card).findByText("3 torrent · ↑ 160 kB/s in condivisione")).toBeInTheDocument();
+  });
+
   it("says which category folders are not mounted in qBittorrent's container", async () => {
     serveOverview(overviewWith({ qbit_mounts: ["/docs"], todo: [qbitMountTodo] }));
     renderWithClient(<DownloadsCard />);

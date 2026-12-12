@@ -108,7 +108,7 @@ function SshLog({ sec }: { sec: SecurityStatus }) {
           {sec.ssh_recent.map((e, i) => (
             <li key={`${i}-${e.ts}-${e.source_ip}-${e.user}`} className="relative flex items-start gap-3">
               <span className="w-24 shrink-0 pt-px text-end text-xs text-muted">
-                <RelativeTime ms={e.ts * 1000} />
+                <RelativeTime ms={e.ts * 1000} plain />
               </span>
               <StatusDot tone={e.ok ? "success" : "warning"} className="mt-1.5 rounded-full ring-4 ring-surface" />
               <div className="flex min-w-0 flex-col gap-0.5">
@@ -161,11 +161,11 @@ const skeleton = (
   <div className="grid gap-6 md:grid-cols-2">
     {[0, 1].map((col) => (
       <div key={col} className="flex flex-col gap-3">
-        <Skeleton className="h-3 w-24 rounded-sm" />
+        <Skeleton className="h-3 w-24 rounded-2xl" />
         {[0, 1, 2, 3].map((i) => (
           <div key={i} className="flex justify-between gap-4">
-            <Skeleton className="h-4 w-24 rounded-sm" />
-            <Skeleton className="h-4 w-28 rounded-sm" />
+            <Skeleton className="h-4 w-24 rounded-2xl" />
+            <Skeleton className="h-4 w-28 rounded-2xl" />
           </div>
         ))}
       </div>
@@ -189,12 +189,16 @@ export function SecurityCard({ className }: { className?: string }) {
                 </Alert.Content>
               </Alert>
             )}
-            {/* due righe allineate: riepiloghi in alto, tabelle in basso, con le stesse partenze */}
-            <div className="grid gap-x-10 gap-y-8 md:grid-cols-2">
-              <Access sec={sec} />
-              <Network sec={sec} />
-              <SshLog sec={sec} />
-              <Listening sec={sec} />
+            {/* due colonne indipendenti: sotto "Accessi" (spesso corto) segue subito la linea del tempo */}
+            <div className="grid items-start gap-x-10 gap-y-8 md:grid-cols-2">
+              <div className="flex min-w-0 flex-col gap-8">
+                <Access sec={sec} />
+                <SshLog sec={sec} />
+              </div>
+              <div className="flex min-w-0 flex-col gap-8">
+                <Network sec={sec} />
+                <Listening sec={sec} />
+              </div>
             </div>
           </>
         )}

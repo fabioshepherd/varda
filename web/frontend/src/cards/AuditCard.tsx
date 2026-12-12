@@ -5,8 +5,8 @@ import { AUDIT_LIMIT, type Part, useAudit, useSettings } from "../api/queries";
 import type { AuditEntry, CategoryOption } from "../api/types";
 import { BlockCard, PartView } from "../components/Card";
 import { RelativeTime, useNow } from "../components/RelativeTime";
-import { formatRelative } from "../format";
 import { ShowMore } from "../components/ShowMore";
+import { formatRelative } from "../format";
 import { actionText, outcomeOf } from "./audit";
 
 /** Righe sempre visibili; le altre dietro "mostra tutti (N)". */
@@ -14,8 +14,8 @@ const VISIBLE_ROWS = 12;
 
 const skeleton = [0, 1, 2, 3, 4].map((i) => (
   <div key={i} className="grid grid-cols-[7rem_1fr_auto] items-center gap-4 py-1">
-    <Skeleton className="h-4 w-20 rounded-sm" />
-    <Skeleton className="h-4 w-56 rounded-sm" />
+    <Skeleton className="h-4 w-20 rounded-2xl" />
+    <Skeleton className="h-4 w-56 rounded-2xl" />
     <Skeleton className="h-5 w-16 rounded-2xl" />
   </div>
 ));
