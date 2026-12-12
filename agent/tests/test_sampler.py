@@ -23,6 +23,11 @@ def _fx(name: str) -> str:
     return (FIXTURES / name).read_text()
 
 
+@pytest.fixture(autouse=True)
+def _reset_warned() -> None:
+    sampler.reset_warnings()
+
+
 @pytest.fixture
 def db(tmp_path: Path) -> Db:
     return Db(tmp_path / "h.db")
@@ -106,7 +111,55 @@ def test_sampler_disk_in_standby_records_nothing(db: Db, caplog, first_rc: int) 
     assert smart_calls == ([SDA] if first_rc == 2 else [SDA, SDA_SAT])
 
 
-def test_standby_status_alone_counts_as_standby() -> None:
-    assert sampler.is_standby(2, "") and sampler.is_standby(0, _fx("smartctl_sda_standby.json"))
+def test_standby_needs_rc_2_and_a_standby_message() -> None:
+    assert sampler.is_standby(2, _fx("smartctl_sda_standby.json"))
+    assert sampler.is_standby(2, "Device is in STANDBY mode, exit(2)\n")  # senza -j
+    assert not sampler.is_standby(2, "")  # rc 2 da solo: apertura fallita, non standby
+    assert not sampler.is_standby(2, _fx("smartctl_sda_open_failed.json"))
+    assert not sampler.is_standby(0, _fx("smartctl_sda_standby.json"))
     assert not sampler.is_standby(1, _fx("smartctl_sda_unknown.json"))
     assert not sampler.is_standby(0, _fx("smartctl_sda_sat.json"))
+
+
+def test_open_failure_rc_2_retries_and_warns_once(db: Db, caplog) -> None:
+    failed = RunResult(2, _fx("smartctl_sda_open_failed.json"), "")
+    runner = FakeRunner({
+        tuple(sampler.LSBLK): RunResult(0, ONLY_SDA, ""),
+        tuple(SDA): failed,
+        tuple(SDA_SAT): failed,
+    })  # fmt: skip
+    with caplog.at_level("INFO"):
+        assert sampler.sample_disk_temps(db, runner, NOW) == 0
+        assert sampler.sample_disk_temps(db, runner, NOW + 600) == 0
+    assert [c for c in runner.calls if c[0] == "smartctl"] == [SDA, SDA_SAT, SDA, SDA_SAT]
+    warnings = [r for r in caplog.records if r.levelname == "WARNING"]
+    assert len(warnings) == 1 and "sda" in warnings[0].getMessage()
+    assert db.metrics() == []
+
+
+def test_open_failure_then_sat_succeeds(db: Db, caplog) -> None:
+    runner = FakeRunner({
+        tuple(sampler.LSBLK): RunResult(0, ONLY_SDA, ""),
+        tuple(SDA): RunResult(2, "", ""),
+        tuple(SDA_SAT): RunResult(0, _fx("smartctl_sda_sat.json"), ""),
+    })  # fmt: skip
+    with caplog.at_level("INFO"):
+        assert sampler.sample_disk_temps(db, runner, NOW) == 1
+    assert not [r for r in caplog.records if r.levelname == "WARNING"]
+
+
+def test_warning_again_after_recovery(db: Db, caplog) -> None:
+    failed = RunResult(2, "", "")
+    responses = {
+        tuple(sampler.LSBLK): RunResult(0, ONLY_SDA, ""),
+        tuple(SDA): failed,
+        tuple(SDA_SAT): failed,
+    }
+    runner = FakeRunner(responses)
+    with caplog.at_level("INFO"):
+        sampler.sample_disk_temps(db, runner, NOW)
+        responses[tuple(SDA_SAT)] = RunResult(0, _fx("smartctl_sda_sat.json"), "")
+        assert sampler.sample_disk_temps(db, runner, NOW + 600) == 1
+        responses[tuple(SDA_SAT)] = failed
+        sampler.sample_disk_temps(db, runner, NOW + 1200)
+    assert len([r for r in caplog.records if r.levelname == "WARNING"]) == 2

@@ -18,7 +18,8 @@ DISK_TEMP_PREFIX = "disk_temp:"
 LSBLK = ["lsblk", "-J", "-d", "-o", "NAME,TYPE"]
 SMART_TIMEOUT_S = 30
 SMARTCTL = ["smartctl", "-A", "-j", "-n", "standby"]  # non sveglia un disco fermo
-STANDBY_RC = 2  # bit 1: dispositivo in basso consumo (con -n standby)
+STANDBY_RC = 2  # con -n standby e messaggio "STANDBY": disco fermo, non letto
+OPEN_FAILED_BIT = 1 << 1  # stesso bit: apertura fallita / nessun IDENTIFY
 
 
 class Standby:
@@ -26,6 +27,7 @@ class Standby:
 
 
 STANDBY = Standby()
+_warned: set[str] = set()  # dischi già segnalati come illeggibili
 _DEV_RE = re.compile(r"^[a-z][a-z0-9]{0,31}$")  # il nome finisce in argv
 
 
@@ -60,39 +62,56 @@ def list_disks(runner: Runner) -> list[str]:
     ]
 
 
-def is_standby(returncode: int, stdout: str) -> bool:
-    """Con `-n standby` smartctl non legge un disco fermo ed esce con 2."""
-    if returncode == STANDBY_RC:
-        return True
+def _mentions_standby(stdout: str) -> bool:
     try:
         messages = json.loads(stdout)["smartctl"]["messages"]
         return any("standby" in str(m.get("string", "")).lower() for m in messages)
     except (ValueError, KeyError, TypeError, AttributeError):
-        return False
+        return "standby" in stdout.lower()  # uscita testuale: "Device is in STANDBY mode"
 
 
-def _smart_temp(runner: Runner, argv: list[str]) -> float | None | Standby:
+def is_standby(returncode: int, stdout: str) -> bool:
+    """Con `-n standby` smartctl salta un disco fermo ed esce con 2 dicendolo. Il 2 da solo
+    (bit 1) vuol dire anche "apertura del dispositivo fallita": senza messaggio non è standby."""
+    return returncode == STANDBY_RC and _mentions_standby(stdout)
+
+
+def _smart_temp(runner: Runner, argv: list[str]) -> tuple[float | None | Standby, int]:
     # smartctl usa l'exit code come maschera di bit: conta il JSON (o lo stato standby)
     res = runner.run(argv, timeout=SMART_TIMEOUT_S)
     if is_standby(res.returncode, res.stdout):
-        return STANDBY
+        return STANDBY, res.returncode
     try:
         value = json.loads(res.stdout)["temperature"]["current"]
     except (ValueError, KeyError, TypeError):
-        return None
-    return float(value) if isinstance(value, int | float) else None
+        return None, res.returncode
+    temp = float(value) if isinstance(value, int | float) else None
+    return temp, res.returncode
+
+
+def reset_warnings() -> None:
+    _warned.clear()
 
 
 def disk_temp(runner: Runner, name: str) -> float | None:
     """Temperatura del disco, o None (nessun dato, o disco fermo: non lo si sveglia)."""
     dev = f"/dev/{name}"
-    temp = _smart_temp(runner, [*SMARTCTL, dev])
-    if temp is None:  # ponti USB-SATA: serve `-d sat`
-        temp = _smart_temp(runner, [*SMARTCTL, "-d", "sat", dev])
+    temp, rc = _smart_temp(runner, [*SMARTCTL, dev])
+    if temp is None:  # ponti USB-SATA, o apertura fallita: si riprova con `-d sat`
+        temp, rc = _smart_temp(runner, [*SMARTCTL, "-d", "sat", dev])
     if temp is STANDBY:
         logger.debug("disco %s in standby: nessuna lettura", name)
         return None
-    return temp  # type: ignore[return-value]
+    if isinstance(temp, float):
+        _warned.discard(name)
+        return temp
+    if rc & OPEN_FAILED_BIT and name not in _warned:
+        # una volta per disco (fino alla prossima lettura riuscita): niente journal inondato
+        _warned.add(name)
+        logger.warning(
+            "smartctl non riesce ad aprire /dev/%s (rc %d): temperatura assente", name, rc
+        )
+    return None
 
 
 def sample_disk_temps(db: Db, runner: Runner, now: int) -> int:

@@ -17,7 +17,7 @@ Servizio systemd root sull'host; ascolta solo sul socket Unix. Contiene tutta la
 - `Db` (`pokedex_agent/db.py`): una connessione SQLite per operazione (WAL), orologio iniettabile `clock`; log del registro troncato a 64 KiB.
 - Servizio: un solo lucchetto (`Deps.locked()`, attesa max 90 s poi 503) serializza ogni azione che cambia qualcosa (magnet, apt, immagini, riavvii, firewall apply/confirm) e le riconciliazioni (`jobs.reconcile` + `reconcile_firewall`, ogni 60 s); l'anteprima firewall e le letture no. `now` per il firewall si legge dentro il lucchetto.
 - `/overview` legge le fonti in parallelo (thread, 5 s ciascuna): ogni eccezione o timeout diventa `Unavailable` con messaggio italiano (`overview.unavailable`); apt e immagini vengono solo dalla cache (`UpdatesCache`, ricalcolata all'avvio, ogni 6 h e a fine job di aggiornamento). `QbitClient` nuovo per ogni panoramica/azione, poi chiuso.
-- Ogni `apt-get` (update, simulazione, upgrade) ha `-o DPkg::Lock::Timeout=300`; `smartctl` sempre con `-n standby` (un disco fermo non si sveglia: nessun campione, nessun errore). I sottocomandi `run-*` scrivono l'esito del job anche se il corpo solleva (rc 1).
+- Ogni `apt-get` (update, simulazione, upgrade) ha `-o DPkg::Lock::Timeout=300`; `smartctl` sempre con `-n standby` (un disco fermo non si sveglia: nessun campione, nessun errore; è standby solo con rc 2 **e** messaggio "standby", altrimenti rc 2 = apertura fallita: riprova con `-d sat` e WARNING una volta per disco). I sottocomandi `run-*` scrivono l'esito del job anche se il corpo solleva (rc 1).
 - Errori HTTP sempre `{"detail": str}` in italiano; validazione → 400 (mai 422). Il socket è creato dall'agente con 0660 (uvicorn con `uds=` lo farebbe 0666).
 
 ## Test
