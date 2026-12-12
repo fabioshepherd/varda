@@ -149,9 +149,12 @@ export const AUDIT_NOW_S = 1797069600;
 /** Metriche dello storico dell'agente finto (`GET /history`). */
 export const historyMetrics = ["disk_free_bytes", "disk_temp:sda", "soc_temp"];
 
-/** Punti brevi per i test: tre secchi da 5 min con valori diversi per metrica e intervallo. */
+/**
+ * Punti brevi per i test: tre secchi da 5 min, l'ultimo 5 min prima di `generated_at` della
+ * panoramica (dati al passo), con valori diversi per metrica e intervallo.
+ */
 export function historySeries(metric: string, range: string): HistoryPoint[] {
   const base = metric === "disk_free_bytes" ? 900e9 : metric.startsWith("disk_temp:") ? 36 : range === "7d" ? 50 : 48;
-  const t0 = AUDIT_NOW_S - 900;
+  const t0 = overview.generated_at - 900;
   return [0, 1, 2].map((i) => [t0 + i * 300, base + i] as HistoryPoint);
 }

@@ -1,10 +1,11 @@
-import { Chip, Disclosure, Skeleton, Switch } from "@heroui/react";
-import { useState } from "react";
+import { Chip, Skeleton, Switch } from "@heroui/react";
+import { useId, useState } from "react";
 import { describeError } from "../api/client";
 import { AUDIT_LIMIT, type Part, useAudit, useSettings } from "../api/queries";
 import type { AuditEntry, CategoryOption } from "../api/types";
 import { BlockCard, PartView } from "../components/Card";
-import { RelativeTime } from "../components/RelativeTime";
+import { RelativeTime, useNow } from "../components/RelativeTime";
+import { formatRelative } from "../format";
 import { ShowMore } from "../components/ShowMore";
 import { actionText, outcomeOf } from "./audit";
 
@@ -23,31 +24,51 @@ function paramValue(v: unknown): string {
   return typeof v === "string" ? v : JSON.stringify(v);
 }
 
+function Chevron({ open }: { open: boolean }) {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 16 16" className={`size-4 text-muted transition-transform motion-reduce:transition-none ${open ? "rotate-180" : ""}`} fill="none" stroke="currentColor" strokeWidth="1.5">
+      <path d="m4 6 4 4 4-4" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+/**
+ * Una voce: ora (relativa, assoluta nel Tooltip) e un pulsante semplice con `aria-expanded`
+ * (niente intestazione per riga: fino a 100 voci). Il nome del pulsante dice ora, azione ed esito.
+ */
 function AuditRow({ entry, categories }: { entry: AuditEntry; categories: readonly CategoryOption[] | undefined }) {
+  const [open, setOpen] = useState(false);
+  const panelId = useId();
+  const now = useNow();
   const text = actionText(entry, categories);
   const outcome = outcomeOf(entry);
   const params = Object.entries(entry.params).filter(([, v]) => v !== null && v !== "");
   return (
     <li className="border-b border-separator last:border-b-0">
-      <Disclosure>
-        <div className="grid grid-cols-[7.5rem_minmax(0,1fr)] items-center gap-3 py-1">
-          <span className="text-sm text-muted tabular-nums">
-            <RelativeTime ms={entry.ts * 1000} />
+      <div className="grid grid-cols-[7.5rem_minmax(0,1fr)] items-center gap-3 py-1">
+        <span className="text-sm text-muted tabular-nums">
+          <RelativeTime ms={entry.ts * 1000} />
+        </span>
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={panelId}
+          aria-label={`${formatRelative(entry.ts * 1000, now)}, ${text}, ${outcome.label}`}
+          onClick={() => setOpen((o) => !o)}
+          className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-2xl px-2 py-1.5 text-start outline-none hover:bg-default/60 focus-visible:focus-ring"
+        >
+          <span className="min-w-0 truncate text-sm text-foreground">{text}</span>
+          <span className="flex shrink-0 items-center gap-2">
+            <Chip size="sm" variant="soft" color={outcome.color}>
+              {outcome.label}
+            </Chip>
+            <Chevron open={open} />
           </span>
-          <Disclosure.Heading>
-            <Disclosure.Trigger className="flex w-full items-center justify-between gap-3 rounded-2xl px-2 py-1.5 text-start outline-none hover:bg-default/60 focus-visible:focus-ring">
-              <span className="min-w-0 truncate text-sm text-foreground">{text}</span>
-              <span className="flex shrink-0 items-center gap-2">
-                <Chip size="sm" variant="soft" color={outcome.color}>
-                  {outcome.label}
-                </Chip>
-                <Disclosure.Indicator className="text-muted" />
-              </span>
-            </Disclosure.Trigger>
-          </Disclosure.Heading>
-        </div>
-        <Disclosure.Content>
-          <Disclosure.Body className="flex flex-col gap-3 pb-4 pl-[8.25rem] pr-2">
+        </button>
+      </div>
+      <div id={panelId} hidden={!open} className="flex flex-col gap-3 pb-4 pl-[8.25rem] pr-2">
+        {open && (
+          <>
             {params.length > 0 ? (
               <dl aria-label={`Parametri: ${text}`} className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 font-mono text-xs">
                 {params.map(([k, v]) => (
@@ -67,9 +88,9 @@ function AuditRow({ entry, categories }: { entry: AuditEntry; categories: readon
             ) : (
               <p className="text-xs text-muted">Nessun log.</p>
             )}
-          </Disclosure.Body>
-        </Disclosure.Content>
-      </Disclosure>
+          </>
+        )}
+      </div>
     </li>
   );
 }

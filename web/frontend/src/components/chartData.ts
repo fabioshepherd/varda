@@ -1,37 +1,94 @@
-/** Dati di un grafico come li vuole uPlot: tempi in secondi, poi una colonna per serie. */
-export type ChartData = [number[], ...(number | null)[][]];
+/**
+ * Dati di un grafico come li vuole uPlot: tempi in secondi, poi una colonna per serie.
+ * `null` interrompe la linea; `undefined` è un punto che quella serie non ha (uPlot lo salta
+ * e unisce i vicini).
+ */
+export type ChartData = [number[], ...(number | null | undefined)[][]];
 
 /** Un buco più lungo di tante volte il passo abituale interrompe la linea. */
 export const GAP_FACTOR = 3;
 
-/**
- * Inserisce un punto vuoto (`null`) dove mancano campioni per molto più del passo abituale
- * (mediana degli intervalli): niente linee dritte attraverso ore senza dati. Il passo si
- * ricava dai dati, così vale per ogni intervallo dell'agente (5 min, 30 min, 1 h).
- */
-export function withGaps(data: ChartData): ChartData {
-  const [ts, ...series] = data;
-  if (ts.length < 3) return data;
-  const steps = ts.slice(1).map((t, i) => t - ts[i]!).sort((a, b) => a - b);
-  const step = steps[Math.floor((steps.length - 1) / 2)]!;
-  const x: number[] = [];
-  const ys: (number | null)[][] = series.map(() => []);
-  ts.forEach((t, i) => {
-    if (i > 0 && t - ts[i - 1]! > GAP_FACTOR * step) {
-      x.push((t + ts[i - 1]!) / 2);
-      ys.forEach((y) => y.push(null));
+type Present = { ts: number[]; idx: number[] };
+
+function present(ts: readonly number[], ys: readonly (number | null | undefined)[]): Present {
+  const out: Present = { ts: [], idx: [] };
+  ys.forEach((y, i) => {
+    if (y !== null && y !== undefined) {
+      out.ts.push(ts[i]!);
+      out.idx.push(i);
     }
-    x.push(t);
-    ys.forEach((y, k) => y.push(series[k]![i] ?? null));
   });
-  return [x, ...ys];
+  return out;
+}
+
+/** Passo abituale di una serie: mediana degli intervalli fra i suoi campioni (null con meno di 2). */
+function medianStep(ts: readonly number[]): number | null {
+  if (ts.length < 2) return null;
+  const steps = ts.slice(1).map((t, i) => t - ts[i]!).sort((a, b) => a - b);
+  return steps[Math.floor((steps.length - 1) / 2)]!;
+}
+
+/**
+ * Buchi visibili, serie per serie: dove una serie non ha campioni per più di `GAP_FACTOR`
+ * volte il **suo** passo si mette un `null` a metà del buco; con `window` (`[inizio, fine]`
+ * in secondi) anche prima del primo e dopo l'ultimo campione, se mancano da tanto. Un secchio
+ * mancante nel passo di una serie resta `undefined`: la linea continua, nessun punto isolato.
+ */
+export function withGaps(data: ChartData, window?: readonly [number, number]): ChartData {
+  const [ts, ...series] = data;
+  const breaks = series.map((ys) => {
+    const p = present(ts, ys);
+    const step = medianStep(p.ts);
+    const out: number[] = [];
+    if (step === null) return out;
+    const limit = GAP_FACTOR * step;
+    if (window && p.ts[0]! - window[0] > limit) out.push((window[0] + p.ts[0]!) / 2);
+    p.ts.forEach((t, i) => {
+      if (i > 0 && t - p.ts[i - 1]! > limit) out.push((t + p.ts[i - 1]!) / 2);
+    });
+    const last = p.ts[p.ts.length - 1]!;
+    if (window && window[1] - last > limit) out.push((last + window[1]) / 2);
+    return out;
+  });
+  if (breaks.every((b) => b.length === 0) && series.every((ys) => !ys.includes(null))) return data;
+  const x = [...new Set([...ts, ...breaks.flat()])].sort((a, b) => a - b);
+  const at = new Map(ts.map((t, i) => [t, i]));
+  const columns = series.map((ys, k) => {
+    const own = new Set(breaks[k]);
+    return x.map((t) => {
+      if (own.has(t)) return null;
+      const i = at.get(t);
+      const v = i === undefined ? undefined : ys[i];
+      return v === null ? undefined : v;
+    });
+  });
+  return [x, ...columns];
+}
+
+/**
+ * Da quanti secondi manca un campione, se l'ultimo (della serie più fresca) è più vecchio di
+ * `GAP_FACTOR` passi rispetto a `now`; altrimenti null (dati al passo).
+ */
+export function staleFor(data: ChartData, now: number): number | null {
+  const [ts, ...series] = data;
+  let best: { last: number; step: number } | null = null;
+  for (const ys of series) {
+    const p = present(ts, ys);
+    const step = medianStep(p.ts);
+    if (step === null) continue;
+    const last = p.ts[p.ts.length - 1]!;
+    if (!best || last > best.last) best = { last, step };
+  }
+  if (!best) return null;
+  const age = now - best.last;
+  return age > GAP_FACTOR * best.step ? age : null;
 }
 
 /** Minimo, massimo e ultimo valore di una serie (i buchi non contano); null se vuota. */
-export function seriesStats(values: readonly (number | null)[]): { min: number; max: number; last: number } | null {
-  const present = values.filter((v): v is number => v !== null);
-  if (present.length === 0) return null;
-  return { min: Math.min(...present), max: Math.max(...present), last: present[present.length - 1]! };
+export function seriesStats(values: readonly (number | null | undefined)[]): { min: number; max: number; last: number } | null {
+  const nums = values.filter((v): v is number => v !== null && v !== undefined);
+  if (nums.length === 0) return null;
+  return { min: Math.min(...nums), max: Math.max(...nums), last: nums[nums.length - 1]! };
 }
 
 const HOUR_S = 3600;

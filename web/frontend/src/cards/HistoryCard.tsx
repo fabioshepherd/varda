@@ -1,8 +1,7 @@
 import { Skeleton, Tabs } from "@heroui/react";
-import { useQueries } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { describeError } from "../api/client";
-import { type HistoryRange, historyQuery, useHistory, useHistoryMetrics, useOverviewPart, useSettings } from "../api/queries";
+import { type HistoryRange, RANGE_SECONDS, useHistory, useHistoryMetrics, useHistorySeries, useOverview, useOverviewPart, useSettings } from "../api/queries";
 import type { HistoryPoint } from "../api/types";
 import { BlockCard } from "../components/Card";
 import { Chart, MAX_SERIES, type Threshold } from "../components/Chart";
@@ -26,6 +25,12 @@ const CHART_HEIGHT = 200;
 
 const emptyText = (everyS: number) => `Ancora nessun dato: i campioni arrivano ${formatEvery(everyS)}`;
 
+/** Finestra `[ora della Pi − intervallo, ora della Pi]`; undefined finché la panoramica non c'è. */
+function useWindow(range: HistoryRange): [number, number] | undefined {
+  const now = useOverview().data?.generated_at;
+  return now === undefined ? undefined : [now - RANGE_SECONDS[range], now];
+}
+
 function toChart(points: HistoryPoint[], scale = 1): ChartData {
   return [points.map((p) => p[0]), points.map((p) => p[1] / scale)];
 }
@@ -46,6 +51,7 @@ function QueryChart({ q, render }: { q: { data?: ChartData; isError: boolean; er
 
 function SocChart({ range }: { range: HistoryRange }) {
   const settings = useSettings();
+  const xRange = useWindow(range);
   const q = useHistory(SOC_TEMP, range);
   const data = useMemo(() => (q.data ? toChart(q.data) : undefined), [q.data]);
   const thresholds: Threshold[] = settings
@@ -57,7 +63,7 @@ function SocChart({ range }: { range: HistoryRange }) {
   return (
     <QueryChart
       q={{ ...q, data }}
-      render={(d) => <Chart data={d} unit="°C" label={`Temperatura SoC, ${RANGE_TEXT[range]}`} height={CHART_HEIGHT} thresholds={thresholds} emptyText={emptyText(SAMPLE_EVERY_S.soc)} />}
+      render={(d) => <Chart data={d} unit="°C" label={`Temperatura SoC, ${RANGE_TEXT[range]}`} height={CHART_HEIGHT} thresholds={thresholds} xRange={xRange} emptyText={emptyText(SAMPLE_EVERY_S.soc)} />}
     />
   );
 }
@@ -98,6 +104,7 @@ function FreeSpaceCard({ className }: { className?: string }) {
   const disk = system.kind === "ready" ? system.value.disk : null;
 
   const q = useHistory(DISK_FREE, "30d");
+  const xRange = useWindow("30d");
   const data = useMemo(() => (q.data ? toChart(q.data, GB) : undefined), [q.data]);
   const thresholds: Threshold[] =
     settings && disk ? [{ value: (disk.total_bytes * (1 - settings.disk_warn_pct / 100)) / GB, label: `disco all'${settings.disk_warn_pct}%` }] : [];
@@ -105,38 +112,36 @@ function FreeSpaceCard({ className }: { className?: string }) {
     <BlockCard block="storico-spazio" title={disk ? `Spazio libero su ${disk.path}` : "Spazio libero sul disco dei media"} description="ultimi 30 giorni, media oraria" className={className}>
       <QueryChart
         q={{ ...q, data }}
-        render={(d) => <Chart data={d} unit="GB" label={`Spazio libero, ${RANGE_TEXT["30d"]}`} height={CHART_HEIGHT} decimals={1} thresholds={thresholds} emptyText={emptyText(SAMPLE_EVERY_S.diskFree)} />}
+        render={(d) => <Chart data={d} unit="GB" label={`Spazio libero, ${RANGE_TEXT["30d"]}`} height={CHART_HEIGHT} decimals={1} thresholds={thresholds} xRange={xRange} fill emptyText={emptyText(SAMPLE_EVERY_S.diskFree)} />}
       />
     </BlockCard>
   );
 }
 
-/** Serie allineate sui tempi: i secchi dell'agente coincidono, un buco resta `null`. */
+/**
+ * Serie allineate sui tempi. Un secchio che un disco non ha resta `undefined` (non `null`):
+ * i buchi veri li decide `withGaps` col passo di ciascuna serie.
+ */
 function mergeSeries(series: HistoryPoint[][]): ChartData {
   const ts = [...new Set(series.flatMap((s) => s.map((p) => p[0])))].sort((a, b) => a - b);
   const columns = series.map((s) => {
     const byTs = new Map(s);
-    return ts.map((t) => byTs.get(t) ?? null);
+    return ts.map((t) => byTs.get(t));
   });
   return [ts, ...columns];
 }
 
 /** Temperatura dei dischi, 7 giorni, una serie per disco (al più tre, in ordine di nome). */
 function DiskTempCard({ metrics, className }: { metrics: string[]; className?: string }) {
-  const queries = useQueries({
-    queries: metrics.map((m) => historyQuery(m, "7d")),
-  });
-  const failed = queries.find((q) => q.isError);
-  const ready = queries.every((q) => q.data);
-  // `useQueries` dà un array nuovo a ogni render: si ricalcola solo quando arrivano dati nuovi
-  const updated = queries.map((q) => q.dataUpdatedAt).join();
-  const data = useMemo(() => (ready ? mergeSeries(queries.map((q) => q.data!)) : undefined), [updated, ready]);
+  const q = useHistorySeries(metrics, "7d");
+  const xRange = useWindow("7d");
+  const data = useMemo(() => (q.data ? mergeSeries(q.data) : undefined), [q.data]);
   const names = metrics.map((m) => m.slice(DISK_TEMP_PREFIX.length));
   return (
     <BlockCard block="storico-dischi" title="Temperatura dei dischi" description="ultimi 7 giorni, media ogni 30 minuti" className={className}>
       <QueryChart
-        q={{ data, isError: !!failed, error: failed?.error }}
-        render={(d) => <Chart data={d} unit="°C" label={`Temperatura dei dischi, ${RANGE_TEXT["7d"]}`} height={CHART_HEIGHT} seriesLabels={names} emptyText={emptyText(SAMPLE_EVERY_S.diskTemp)} />}
+        q={{ ...q, data }}
+        render={(d) => <Chart data={d} unit="°C" label={`Temperatura dei dischi, ${RANGE_TEXT["7d"]}`} height={CHART_HEIGHT} seriesLabels={names} xRange={xRange} emptyText={emptyText(SAMPLE_EVERY_S.diskTemp)} />}
       />
     </BlockCard>
   );

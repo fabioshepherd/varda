@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type UseQueryResult, useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ActionFailedError, ApiError, apiGet, apiPost } from "./client";
 import type { AuditEntry, HistoryPoint, Job, Me, Overview, Settings, Unavailable } from "./types";
 
@@ -165,6 +165,29 @@ export function historyQuery(metric: string, range: HistoryRange) {
 export function useHistory(metric: string, range: HistoryRange) {
   return useQuery(historyQuery(metric, range));
 }
+
+/** Più metriche nello stesso intervallo (una serie per disco): dati solo quando ci sono tutte. */
+export interface HistorySeries {
+  data: HistoryPoint[][] | undefined;
+  isError: boolean;
+  error: unknown;
+}
+
+function combineHistory(results: UseQueryResult<HistoryPoint[]>[]): HistorySeries {
+  const failed = results.find((r) => r.isError);
+  const ready = results.every((r) => r.data !== undefined);
+  return { data: ready ? results.map((r) => r.data!) : undefined, isError: failed !== undefined, error: failed?.error ?? null };
+}
+
+export function useHistorySeries(metrics: readonly string[], range: HistoryRange): HistorySeries {
+  return useQueries({ queries: metrics.map((m) => historyQuery(m, range)), combine: combineHistory });
+}
+
+/**
+ * Durata delle finestre dell'agente (`RANGES` in `pokedex_agent/api.py`): il grafico mostra
+ * `[generated_at − finestra, generated_at]`, così le ore senza campioni ai bordi si vedono.
+ */
+export const RANGE_SECONDS: Record<HistoryRange, number> = { "24h": 86_400, "7d": 7 * 86_400, "30d": 30 * 86_400 };
 
 /** Registro dei comandi (ultime `limit` voci, la più recente prima). */
 export const AUDIT_LIMIT = 100;

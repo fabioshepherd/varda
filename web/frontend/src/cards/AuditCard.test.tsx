@@ -1,8 +1,8 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
-import { describe, expect, it } from "vitest";
-import { audit } from "../test/fixtures";
+import { describe, expect, it, vi } from "vitest";
+import { AUDIT_NOW_S, audit } from "../test/fixtures";
 import { server } from "../test/handlers";
 import { renderWithClient } from "../test/render";
 import { AuditCard } from "./AuditCard";
@@ -37,6 +37,24 @@ describe("AuditCard", () => {
     expect(log.tagName).toBe("PRE");
     expect(screen.getByLabelText("Parametri: Aggiornamento immagini: emby")).toHaveTextContent("project");
     expect(screen.getByLabelText("Parametri: Aggiornamento immagini: emby")).toHaveTextContent("emby");
+  });
+
+  it("rows are plain buttons named with their time: no heading per row", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(AUDIT_NOW_S * 1000);
+    try {
+      renderWithClient(<AuditCard />);
+      const region = screen.getByRole("region", { name: "Registro dei comandi" });
+      const row = await within(region).findByRole("button", { name: "20 ore fa, Aggiornamento immagini: emby, errore" });
+      expect(row.tagName).toBe("BUTTON");
+      expect(row).toHaveAttribute("aria-expanded", "false");
+      expect(within(region).getAllByRole("heading")).toHaveLength(1); // solo il titolo della card
+      await userEvent.click(row);
+      expect(row).toHaveAttribute("aria-expanded", "true");
+      expect(document.getElementById(row.getAttribute("aria-controls")!)).toHaveTextContent("TLS handshake timeout");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("filters to errors only", async () => {

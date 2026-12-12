@@ -1,4 +1,6 @@
 import { act, render, screen } from "@testing-library/react";
+import { StrictMode } from "react";
+import type uPlot from "uplot";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FakePlot } from "../test/uplotMock";
 import { Chart } from "./Chart";
@@ -16,6 +18,7 @@ beforeEach(() => {
   document.documentElement.style.setProperty("--chart-1", "rgb(1, 2, 3)");
 });
 afterEach(() => {
+  vi.unstubAllGlobals();
   document.documentElement.removeAttribute("data-theme");
   document.documentElement.style.removeProperty("--chart-1");
 });
@@ -27,6 +30,72 @@ describe("Chart", () => {
     unmount();
     expect(FakePlot.instances).toHaveLength(1);
     expect(FakePlot.instances[0]!.destroyed).toBe(true);
+  });
+
+  it("follows the size of its box (ResizeObserver) and stops observing on unmount", () => {
+    const observers: { cb: ResizeObserverCallback; disconnected: boolean }[] = [];
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        state: { cb: ResizeObserverCallback; disconnected: boolean };
+        constructor(cb: ResizeObserverCallback) {
+          this.state = { cb, disconnected: false };
+          observers.push(this.state);
+        }
+        observe() {}
+        unobserve() {}
+        disconnect() {
+          this.state.disconnected = true;
+        }
+      },
+    );
+    const { unmount } = render(<Chart data={data} unit="°C" label="Temperatura SoC" height={200} />);
+    expect(observers).toHaveLength(1);
+    act(() => observers[0]!.cb([{ contentRect: { width: 512.6, height: 300 } } as ResizeObserverEntry], {} as ResizeObserver));
+    expect(FakePlot.last().size).toEqual({ width: 512, height: 200 });
+    unmount();
+    expect(observers[0]!.disconnected).toBe(true);
+  });
+
+  it("keeps a single live plot under StrictMode", () => {
+    render(
+      <StrictMode>
+        <Chart data={data} unit="°C" label="Temperatura SoC" />
+      </StrictMode>,
+    );
+    expect(FakePlot.live()).toHaveLength(1);
+  });
+
+  it("does not redraw for style changes on <html> (modal scroll lock)", async () => {
+    render(<Chart data={data} unit="°C" label="Temperatura SoC" />);
+    await act(async () => {
+      document.documentElement.style.setProperty("overflow", "hidden");
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    document.documentElement.style.removeProperty("overflow");
+    expect(FakePlot.instances).toHaveLength(1);
+  });
+
+  it("spans the whole window ending at the Pi's now, not just the data", () => {
+    const window: [number, number] = [T0 - 3600, T0 + 1200];
+    render(<Chart data={data} unit="°C" label="Temperatura SoC" xRange={window} />);
+    const range = FakePlot.last().opts.scales!.x!.range as uPlot.Range.Function;
+    expect(range(FakePlot.last() as unknown as uPlot, T0, T0 + 600, "x")).toEqual(window);
+  });
+
+  it("marks a stale last value and leaves the missing hours empty", () => {
+    const now = T0 + 600 + 5 * 3600;
+    render(<Chart data={data} unit="°C" label="Temperatura SoC" xRange={[now - 86_400, now]} />);
+    expect(screen.getByText("ultimo valore · 5 h fa")).toBeInTheDocument();
+    const [x, y] = FakePlot.last().data as [number[], (number | null | undefined)[]];
+    expect(x[x.length - 1]).toBe((T0 + 600 + now) / 2);
+    expect(y[y.length - 1]).toBeNull();
+    expect(y[0]).toBeNull(); // anche all'inizio della finestra mancano ore
+  });
+
+  it("does not call a current last value stale", () => {
+    render(<Chart data={data} unit="°C" label="Temperatura SoC" xRange={[T0 - 600, T0 + 900]} />);
+    expect(screen.getByText("ultimo valore")).toBeInTheDocument();
   });
 
   it("draws in the theme colours and redraws when the theme switches", async () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { seriesStats, timeSplits, withGaps } from "./chartData";
+import { seriesStats, staleFor, timeSplits, withGaps } from "./chartData";
 
 describe("withGaps", () => {
   it("breaks the line where samples are missing for much longer than the usual step", () => {
@@ -15,15 +15,52 @@ describe("withGaps", () => {
     expect(y).toEqual([1, 2, 3, 4]);
   });
 
-  it("applies the same gaps to every series", () => {
-    const [, a, b] = withGaps([[0, 60, 120, 5000], [1, 2, 3, 4], [5, null, 7, 8]]);
+  it("finds the gaps of each series with its own step", () => {
+    const [x, a, b] = withGaps([[0, 60, 120, 5000], [1, 2, 3, 4], [5, null, 7, 8]]);
+    expect(x).toEqual([0, 60, 120, 2560, 5000]);
     expect(a).toEqual([1, 2, 3, null, 4]);
-    expect(b).toEqual([5, null, 7, null, 8]);
+    // b manca a 60: un secchio perso nel suo passo resta una linea (undefined, non null)
+    expect(b).toEqual([5, undefined, 7, null, 8]);
+  });
+
+  it("a disk missing one bucket keeps its line: no isolated points", () => {
+    const ts = [0, 1800, 3600, 5400, 7200, 9000];
+    const [x, sda, sdb] = withGaps([ts, [30, 31, 32, 33, 34, 35], [40, null, 42, null, 44, 45]]);
+    expect(x).toEqual(ts);
+    expect(sda).toEqual([30, 31, 32, 33, 34, 35]);
+    expect(sdb).toEqual([40, undefined, 42, undefined, 44, 45]);
+    expect(sdb).not.toContain(null);
   });
 
   it("leaves short series alone", () => {
     expect(withGaps([[], []])).toEqual([[], []]);
     expect(withGaps([[5], [1]])).toEqual([[5], [1]]);
+  });
+
+  it("shows hours without samples at the end and at the start of the window", () => {
+    const ts = [36_000, 36_300, 36_600, 36_900];
+    const [x, y] = withGaps([ts, [1, 2, 3, 4]], [0, 86_400]);
+    expect(x).toEqual([18_000, ...ts, (36_900 + 86_400) / 2]);
+    expect(y).toEqual([null, 1, 2, 3, 4, null]);
+  });
+
+  it("adds no edge gap when the samples reach the window's edges", () => {
+    const ts = [0, 300, 600, 900];
+    expect(withGaps([ts, [1, 2, 3, 4]], [-300, 1200])).toEqual([ts, [1, 2, 3, 4]]);
+  });
+});
+
+describe("staleFor", () => {
+  it("says how old the last sample is when it is more than three steps behind now", () => {
+    const ts = [0, 300, 600, 900];
+    expect(staleFor([ts, [1, 2, 3, 4]], 900 + 5 * 3600)).toBe(5 * 3600);
+    expect(staleFor([ts, [1, 2, 3, 4]], 900 + 900)).toBeNull();
+    expect(staleFor([ts, [1, 2, 3, null]], 600 + 5 * 3600)).toBe(5 * 3600);
+    expect(staleFor([[], []], 100)).toBeNull();
+  });
+
+  it("uses the freshest series", () => {
+    expect(staleFor([[0, 300, 600, 900], [1, 2, null, null], [1, 2, 3, 4]], 1200)).toBeNull();
   });
 });
 

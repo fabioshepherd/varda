@@ -1,9 +1,9 @@
-import { EmptyState } from "@heroui/react";
+import { EmptyState, cn } from "@heroui/react";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import uPlot from "uplot";
 import "uplot/dist/uPlot.min.css";
-import { formatAxisTime, formatNumber, formatPointTime } from "../format";
-import { type ChartData, seriesStats, timeSplits, withGaps } from "./chartData";
+import { formatAxisTime, formatDuration, formatNumber, formatPointTime } from "../format";
+import { type ChartData, seriesStats, staleFor, timeSplits, withGaps } from "./chartData";
 
 /** Linea di riferimento tratteggiata (soglie dalle impostazioni della Pi). */
 export interface Threshold {
@@ -25,6 +25,14 @@ interface ChartProps {
   /** Cifre decimali nella lettura sotto il puntatore (gli assi restano interi). */
   decimals?: number;
   emptyText?: string;
+  /**
+   * Finestra mostrata `[inizio, fine]` in secondi, con la fine all'ora della Pi
+   * (`generated_at`): ore senza campioni ai bordi restano vuote, e un ultimo valore vecchio
+   * si dice tale. Senza, la scala segue i dati.
+   */
+  xRange?: readonly [number, number];
+  /** Occupa l'altezza della card (la riga della griglia), almeno `height`. */
+  fill?: boolean;
 }
 
 /** Colori categoriali validati (skill dataviz: blu, arancio, acqua; tutte le coppie). */
@@ -41,13 +49,14 @@ interface ChartTheme {
 /** Il tema cambia classe e `data-theme` su `<html>` (public/color-scheme.js): li si osserva. */
 function subscribeTheme(onChange: () => void): () => void {
   const observer = new MutationObserver(onChange);
-  observer.observe(document.documentElement, { attributes: true, attributeFilter: ["class", "data-theme", "style"] });
+  // solo classe e data-theme: React Aria scrive `style` su <html> (blocco dello scorrimento dei modal)
+  observer.observe(document.documentElement, { attributes: true, attributeFilter: ["class", "data-theme"] });
   return () => observer.disconnect();
 }
 
 function themeKey(): string {
   const html = document.documentElement;
-  return `${html.className}|${html.dataset.theme ?? ""}|${html.getAttribute("style") ?? ""}`;
+  return `${html.className}|${html.dataset.theme ?? ""}`;
 }
 
 /** Colori letti dalle variabili CSS del tema HeroUI, ricalcolati a ogni cambio di tema. */
@@ -112,13 +121,16 @@ function thresholdPlugin(thresholds: Threshold[], theme: ChartTheme, fmt: (v: nu
  * distrutto all'unmount, colori dalle variabili del tema (anche dopo un cambio di tema),
  * assi in italiano, buchi dove mancano campioni, lettura esatta sotto il puntatore.
  */
-export function Chart({ data, unit, label, height = 180, seriesLabels, thresholds = [], decimals = 1, emptyText }: ChartProps) {
+export function Chart({ data, unit, label, height = 180, seriesLabels, thresholds = [], decimals = 1, emptyText, xRange, fill }: ChartProps) {
   const theme = useChartTheme();
   const box = useRef<HTMLDivElement>(null);
   const plot = useRef<uPlot | null>(null);
   const [hover, setHover] = useState<number | null>(null);
-  const gapped = useMemo(() => withGaps(data), [data]);
-  const series = gapped.slice(1, 1 + MAX_SERIES) as (number | null)[][];
+  const rangeKey = xRange ? `${xRange[0]}:${xRange[1]}` : "";
+  // `rangeKey` riassume `xRange`, che spesso è un array nuovo a ogni render
+  const gapped = useMemo(() => withGaps(data, rangeKey ? (rangeKey.split(":").map(Number) as [number, number]) : undefined), [data, rangeKey]);
+  const series = gapped.slice(1, 1 + MAX_SERIES) as (number | null | undefined)[][];
+  const stale = xRange ? staleFor(data, xRange[1]) : null;
   const shown = useMemo(() => gapped.slice(0, 1 + MAX_SERIES) as uPlot.AlignedData, [gapped]);
   const empty = gapped[0].length === 0;
   const thresholdKey = JSON.stringify(thresholds);
@@ -147,7 +159,7 @@ export function Chart({ data, unit, label, height = 180, seriesLabels, threshold
       legend: { show: false },
       cursor: { y: false, drag: { x: false, y: false }, points: { size: 8 } },
       scales: {
-        x: { time: true },
+        x: rangeKey ? { time: true, range: () => rangeKey.split(":").map(Number) as [number, number] } : { time: true },
         y: {
           range: (_u, min, max) => {
             const lo = Math.min(min, ...ths.map((t) => t.value));
@@ -182,10 +194,11 @@ export function Chart({ data, unit, label, height = 180, seriesLabels, threshold
       plugins: ths.length > 0 ? [thresholdPlugin(ths, theme, fmtAxis)] : [],
     };
     const u = new uPlot(opts, shown, el);
+    const size = (w: number, h: number) => ({ width: Math.floor(w), height: fill ? Math.max(height, Math.floor(h)) : height });
     plot.current = u;
     const ro = new ResizeObserver((entries) => {
-      const width = Math.floor(entries[0]?.contentRect.width ?? 0);
-      if (width > 0) u.setSize({ width, height });
+      const rect = entries[0]?.contentRect;
+      if (rect && rect.width > 0) u.setSize(size(rect.width, rect.height));
     });
     ro.observe(el);
     return () => {
@@ -194,7 +207,7 @@ export function Chart({ data, unit, label, height = 180, seriesLabels, threshold
       plot.current = null;
     };
     // `shown` entra con setData qui sotto: ricreare il grafico a ogni aggiornamento non serve
-  }, [theme, thresholdKey, height, nSeries, unit, empty]);
+  }, [theme, thresholdKey, height, nSeries, unit, empty, rangeKey, fill]);
 
   useEffect(() => {
     plot.current?.setData(shown);
@@ -212,7 +225,7 @@ export function Chart({ data, unit, label, height = 180, seriesLabels, threshold
   const at = hover !== null && gapped[0][hover] !== undefined ? hover : null;
 
   return (
-    <div className="flex flex-col gap-2">
+    <div className={cn("flex flex-col gap-2", fill && "flex-1")}>
       <div className="flex min-h-5 flex-wrap items-baseline justify-end gap-x-4 gap-y-1 text-sm tabular-nums">
         {series.map((s, i) => {
           const value = at !== null ? s[at] : stats[i]?.last;
@@ -224,9 +237,18 @@ export function Chart({ data, unit, label, height = 180, seriesLabels, threshold
             </span>
           );
         })}
-        <span className="text-muted">{at !== null ? formatPointTime(gapped[0][at]! * 1000) : "ultimo valore"}</span>
+        <span className="text-muted">
+          {at !== null ? formatPointTime(gapped[0][at]! * 1000) : stale !== null ? `ultimo valore · ${formatDuration(stale)} fa` : "ultimo valore"}
+        </span>
       </div>
-      <div ref={box} role="img" aria-label={`${label}: ${summary}`} className="w-full min-w-0" />
+      {fill ? (
+        // il grafico sta in un livello assoluto: la sua altezza non spinge la card (niente anelli di misure)
+        <div role="img" aria-label={`${label}: ${summary}`} className="relative w-full min-w-0 flex-1" style={{ minHeight: height }}>
+          <div ref={box} className="absolute inset-0" />
+        </div>
+      ) : (
+        <div ref={box} role="img" aria-label={`${label}: ${summary}`} className="w-full min-w-0" />
+      )}
       {/* le linee tratteggiate hanno già nome e valore sul grafico: qui solo per i lettori di schermo */}
       {thresholds.length > 0 && <p className="sr-only">{thresholds.map((t) => `${t.label}: ${fmtAxis(t.value)}`).join(" · ")}</p>}
       {nSeries > 1 && (
