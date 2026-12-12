@@ -1,10 +1,22 @@
+import fcntl
 import ipaddress
+import json
 import logging
+import os
 import re
+import shutil
+import stat
+from collections.abc import Iterator
+from contextlib import contextmanager
+from pathlib import Path
+from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, ValidationError, model_validator
 
-from pokedex_azioni.config import Config
+from pokedex_azioni.config import AGENT_BIN, Config
+from pokedex_azioni.containers import Container, PublishedPort
+from pokedex_azioni.models import ActionError, ActionResult, AuditLog, Outcome
+from pokedex_azioni.runner import CommandTimeout, Runner, RunResult, ToolMissing
 
 logger = logging.getLogger(__name__)
 
@@ -122,3 +134,485 @@ def parse_ufw_status(text: str, cfg: Config) -> tuple[bool, list[UfwRule]]:
         rule.locked = is_locked(rule, cfg)
         rules.append(rule)
     return True, rules
+
+
+# --- scrittura: regole, anteprima, applicazione con annullamento automatico ----------
+
+UFW_DIR = Path("/etc/ufw")
+RULE_FILES = ("user.rules", "user6.rules")
+TIMER_UNIT = "pokedex-fw-rollback"
+TIMER = f"{TIMER_UNIT}.timer"
+STATUS_ARGV = ["ufw", "status", "numbered"]
+_PORT_RE = re.compile(r"^\d{1,5}(:\d{1,5})?$")
+_MAX_LOG = 500
+
+
+class RuleSpec(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    op: Literal["add", "delete"]
+    action: Literal["allow", "deny"] | None = None
+    port: str | None = None
+    proto: Literal["tcp", "udp"] | None = None
+    source: Literal["lan", "tailscale", "any", "cidr"] | None = None
+    cidr: str | None = None
+    rule: UfwRule | None = None
+
+    @model_validator(mode="after")
+    def _check(self) -> "RuleSpec":
+        if self.op == "delete":
+            if self.rule is None:
+                raise ValueError("per eliminare serve la regola")
+            if any(v is not None for v in (self.action, self.port, self.proto, self.source)):
+                raise ValueError("l'eliminazione accetta solo la regola")
+            if self.cidr is not None:
+                raise ValueError("l'eliminazione accetta solo la regola")
+            return self
+        if self.rule is not None:
+            raise ValueError("l'aggiunta non accetta una regola esistente")
+        if self.action is None or self.port is None or self.source is None:
+            raise ValueError("azione, porta e sorgente sono obbligatorie")
+        if not _PORT_RE.fullmatch(self.port):
+            raise ValueError("porta non valida")
+        lo, _, hi = self.port.partition(":")
+        if not 1 <= int(lo) <= 65535 or (hi and not 1 <= int(hi) <= 65535):
+            raise ValueError("porta fuori dall'intervallo 1-65535")
+        if hi:
+            if int(lo) >= int(hi):
+                raise ValueError("intervallo di porte non valido")
+            if self.proto is None:
+                raise ValueError("un intervallo di porte richiede il protocollo")
+        if self.source == "cidr":
+            if not self.cidr:
+                raise ValueError("indicare la rete (CIDR)")
+            try:
+                self.cidr = str(ipaddress.ip_network(self.cidr, strict=False))
+            except ValueError as e:
+                raise ValueError("rete (CIDR) non valida") from e
+        elif self.cidr is not None:
+            raise ValueError("la rete (CIDR) si indica solo con sorgente 'cidr'")
+        return self
+
+
+class Pending(BaseModel):
+    deadline: int
+    audit_id: int
+    description: str
+    seconds_left: int
+
+
+class Preview(BaseModel):
+    argv: list[str]
+    dry_run_output: str
+
+
+class DockerBypass(BaseModel):
+    container: str
+    port: PublishedPort
+
+
+class FirewallStatus(BaseModel):
+    active: bool
+    rules: list[UfwRule]
+    docker_bypass: list[DockerBypass]
+    pending: Pending | None
+
+
+def parse_spec(data: dict) -> RuleSpec:
+    """Valida un corpo di richiesta; input non valido → ActionError(400)."""
+    try:
+        return RuleSpec.model_validate(data)
+    except ValidationError as e:
+        msgs = "; ".join(str(err.get("msg", "")) for err in e.errors())
+        raise ActionError(400, f"regola non valida: {msgs}") from e
+
+
+def to_ufw_argv(spec: RuleSpec, cfg: Config) -> list[str]:
+    if spec.op != "add":
+        raise ValueError("to_ufw_argv vale solo per le aggiunte")
+    assert spec.action and spec.port and spec.source
+    proto = ["proto", spec.proto] if spec.proto else []
+    if spec.source == "tailscale":
+        return ["ufw", spec.action, "in", "on", "tailscale0", "to", "any", "port", spec.port,
+                *proto]  # fmt: skip
+    src = {
+        "lan": str(ipaddress.ip_network(cfg.lan_cidr, strict=False)),
+        "any": "any",
+        "cidr": spec.cidr or "",
+    }[spec.source]
+    return ["ufw", spec.action, *proto, "from", src, "to", "any", "port", spec.port]
+
+
+def _port_numbers(port: str) -> set[int] | None:
+    """Porte coperte da "22", "6000:6010", "80,443"; None se non numerica (profilo, Anywhere)."""
+    out: set[int] = set()
+    for part in port.split(","):
+        lo, _, hi = part.partition(":")
+        if not lo.isascii() or not lo.isdigit() or (hi and not (hi.isascii() and hi.isdigit())):
+            return None
+        a, b = int(lo), int(hi) if hi else int(lo)
+        if a > b:
+            return None
+        out.update(range(a, b + 1))
+    return out
+
+
+def _protected_ports(cfg: Config) -> set[int]:
+    ports = {22}
+    for lk in cfg.locked_rules:
+        ports |= _port_numbers(lk.port) or set()
+    return ports
+
+
+def _check_allowed(spec: RuleSpec, cfg: Config) -> None:
+    if spec.op == "add":
+        assert spec.port is not None
+        covered = _port_numbers(spec.port) or set()
+        if covered & _protected_ports(cfg):
+            raise ActionError(409, "la porta 22 e le porte delle regole bloccate non si toccano")
+        return
+    assert spec.rule is not None
+    if is_locked(spec.rule, cfg):
+        raise ActionError(409, "questa regola è bloccata e non si può eliminare")
+    covered = _port_numbers(spec.rule.port)
+    if covered is None:
+        raise ActionError(409, "questa regola non si può gestire dalla dashboard")
+    if 22 in covered:
+        raise ActionError(409, "le regole sulla porta 22 non si eliminano dalla dashboard")
+
+
+def _same_content(a: UfwRule, b: UfwRule) -> bool:
+    keys = ("port", "proto", "source", "interface", "v6", "action", "direction")
+    return all(getattr(a, k) == getattr(b, k) for k in keys)
+
+
+def _resolve_number(runner: Runner, cfg: Config, target: UfwRule) -> int:
+    """Numero attuale della regola, cercata per contenuto (mai per numero)."""
+    try:
+        res = runner.run(STATUS_ARGV)
+    except (ToolMissing, CommandTimeout) as e:
+        raise ActionError(503, f"ufw non disponibile: {type(e).__name__}") from e
+    if res.returncode != 0:
+        raise ActionError(503, "lettura delle regole ufw non riuscita")
+    _, rules = parse_ufw_status(res.stdout, cfg)
+    matches = [r for r in rules if _same_content(r, target)]
+    if len(matches) != 1:
+        raise ActionError(409, "regola non trovata o ambigua")
+    if matches[0].locked:  # ricalcolato da parse_ufw_status sul contenuto reale
+        raise ActionError(409, "questa regola è bloccata e non si può eliminare")
+    return matches[0].number
+
+
+def _describe(spec: RuleSpec, cfg: Config) -> str:
+    if spec.op == "delete":
+        r = spec.rule
+        assert r is not None
+        proto = f"/{r.proto}" if r.proto else ""
+        where = f" on {r.interface}" if r.interface else ""
+        v6 = " (v6)" if r.v6 and "(v6)" not in r.source else ""
+        return f"eliminazione: {r.port}{proto}{where} {r.action} {r.direction} da {r.source}{v6}"
+    src = {
+        "lan": f"LAN {cfg.lan_cidr}",
+        "tailscale": "tailscale0",
+        "any": "ovunque",
+        "cidr": spec.cidr or "",
+    }[spec.source or "any"]
+    proto = f"/{spec.proto}" if spec.proto else ""
+    return f"aggiunta: {spec.action} {spec.port}{proto} da {src}"
+
+
+def preview(runner: Runner, cfg: Config, spec: RuleSpec) -> Preview:
+    """Anteprima con `ufw --dry-run`: non scrive nulla."""
+    _check_allowed(spec, cfg)
+    if spec.op == "add":
+        argv = to_ufw_argv(spec, cfg)
+        dry = ["ufw", "--dry-run", *argv[1:]]
+    else:
+        assert spec.rule is not None
+        n = _resolve_number(runner, cfg, spec.rule)
+        argv = ["ufw", "--force", "delete", str(n)]
+        dry = ["ufw", "--dry-run", "delete", str(n)]
+    try:
+        res = runner.run(dry)
+    except (ToolMissing, CommandTimeout) as e:
+        raise ActionError(503, f"ufw non disponibile: {type(e).__name__}") from e
+    if res.returncode != 0:
+        msg = (res.stderr or res.stdout).strip()[:_MAX_LOG]
+        raise ActionError(400, f"ufw ha rifiutato la regola: {msg}")
+    return Preview(argv=argv, dry_run_output=res.stdout)
+
+
+# --- file di stato -------------------------------------------------------------------
+
+
+def _pending_path(cfg: Config) -> Path:
+    return cfg.state_dir / "fw-pending.json"
+
+
+def _snapshot_dir(cfg: Config) -> Path:
+    return cfg.state_dir / "fw-snapshot"
+
+
+def _fsync_dir(path: Path) -> None:
+    fd = os.open(path, os.O_RDONLY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def _atomic_write(path: Path, data: bytes, mode: int | None = None) -> None:
+    """tmp + fsync + os.replace: dopo un riavvio improvviso il file è vecchio o nuovo."""
+    tmp = path.with_name(path.name + ".tmp")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600 if mode is None else mode)
+    try:
+        os.write(fd, data)
+        if mode is not None:
+            os.fchmod(fd, mode)
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+    os.replace(tmp, path)
+    _fsync_dir(path.parent)
+
+
+def _copy_atomic(src: Path, dst: Path) -> None:
+    _atomic_write(dst, src.read_bytes(), stat.S_IMODE(src.stat().st_mode))
+
+
+def _read_pending(cfg: Config) -> dict | None:
+    path = _pending_path(cfg)
+    if not path.exists():
+        return None
+    try:
+        data = json.loads(path.read_text())
+        int(data["deadline"]), int(data["audit_id"]), str(data["description"])
+        return data
+    except (OSError, ValueError, KeyError, TypeError):
+        # un file illeggibile conta comunque come modifica in attesa: blocca nuove
+        # modifiche e viene annullato dal timer o al prossimo avvio
+        logger.error("file della modifica firewall in attesa illeggibile: %s", path)
+        return {"deadline": 0, "audit_id": 0, "description": "modifica sconosciuta"}
+
+
+def _clear_state(cfg: Config) -> None:
+    _pending_path(cfg).unlink(missing_ok=True)
+    shutil.rmtree(_snapshot_dir(cfg), ignore_errors=True)
+
+
+@contextmanager
+def _fw_lock(cfg: Config) -> Iterator[None]:
+    """Serializza le modifiche fra thread e processi (agente e `fw-revert` del timer)."""
+    cfg.state_dir.mkdir(parents=True, exist_ok=True)
+    with open(cfg.state_dir / "fw.lock", "w") as f:
+        fcntl.flock(f, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(f, fcntl.LOCK_UN)
+
+
+def pending(cfg: Config, now: int) -> Pending | None:
+    data = _read_pending(cfg)
+    if data is None:
+        return None
+    deadline = int(data["deadline"])
+    return Pending(
+        deadline=deadline,
+        audit_id=int(data["audit_id"]),
+        description=str(data["description"]),
+        seconds_left=max(0, deadline - now),
+    )
+
+
+def _try(runner: Runner, argv: list[str]) -> RunResult | None:
+    try:
+        return runner.run(argv)
+    except (ToolMissing, CommandTimeout) as e:
+        logger.warning("%s: %s", argv[:2], type(e).__name__)
+        return None
+
+
+def _update_audit(db: AuditLog, audit_id: int, outcome: Outcome, log: str) -> None:
+    if audit_id > 0:
+        db.update_audit(audit_id, outcome, log)
+
+
+# --- applicazione --------------------------------------------------------------------
+
+
+def apply(
+    runner: Runner, db: AuditLog, cfg: Config, spec: RuleSpec, now: int, ufw_dir: Path = UFW_DIR
+) -> Pending:
+    """snapshot → pending → timer → regola. La regola non parte mai senza i primi tre."""
+    _check_allowed(spec, cfg)
+    with _fw_lock(cfg):
+        if _read_pending(cfg) is not None:
+            raise ActionError(409, "c'è già una modifica del firewall in attesa di conferma")
+        description = _describe(spec, cfg)
+        audit_id = db.audit("firewall", spec.model_dump(mode="json"), "in_corso", description)
+        deadline = now + cfg.fw_rollback_seconds
+
+        def abort(log: str, message: str) -> ActionError:
+            _clear_state(cfg)
+            db.update_audit(audit_id, "errore", log)
+            return ActionError(500, message)
+
+        # (1) snapshot  (2) pending
+        try:
+            snap = _snapshot_dir(cfg)
+            shutil.rmtree(snap, ignore_errors=True)
+            snap.mkdir(parents=True)
+            for name in RULE_FILES:
+                _copy_atomic(ufw_dir / name, snap / name)
+            data = {
+                "deadline": deadline,
+                "audit_id": audit_id,
+                "description": description,
+                "spec": spec.model_dump(mode="json"),
+            }
+            _atomic_write(_pending_path(cfg), json.dumps(data).encode())
+        except OSError as e:
+            raise abort(
+                f"copia delle regole non riuscita: {e}", "copia delle regole non riuscita"
+            ) from e
+
+        # (3) timer di annullamento
+        _try(runner, ["systemctl", "reset-failed", TIMER, f"{TIMER_UNIT}.service"])
+        timer_argv = [
+            "systemd-run",
+            f"--unit={TIMER_UNIT}",
+            f"--on-active={cfg.fw_rollback_seconds}",
+            AGENT_BIN,
+            "fw-revert",
+        ]
+        try:
+            res = runner.run(timer_argv)
+            timer_error = "" if res.returncode == 0 else (res.stderr.strip() or "rc≠0")
+        except (ToolMissing, CommandTimeout) as e:
+            timer_error = type(e).__name__
+        if timer_error:
+            # nel dubbio (es. timeout) il timer potrebbe esistere: lo fermo; senza pending
+            # comunque `fw-revert` non farebbe nulla
+            _try(runner, ["systemctl", "stop", TIMER])
+            raise abort(
+                f"timer di annullamento non creato: {timer_error[:_MAX_LOG]}",
+                "impossibile creare il timer di annullamento: nessuna modifica applicata",
+            )
+
+        # (4) regola
+        if spec.op == "add":
+            rule_argv = to_ufw_argv(spec, cfg)
+        else:
+            assert spec.rule is not None
+            try:
+                n = _resolve_number(runner, cfg, spec.rule)
+            except ActionError as e:
+                # nulla è cambiato: niente ripristino dei file, solo pulizia
+                _try(runner, ["systemctl", "stop", TIMER])
+                _clear_state(cfg)
+                db.update_audit(audit_id, "annullato", f"{description}: {e}")
+                raise
+            rule_argv = ["ufw", "--force", "delete", str(n)]
+        try:
+            res = runner.run(rule_argv)
+            rule_error = "" if res.returncode == 0 else (res.stderr or res.stdout).strip()
+        except (ToolMissing, CommandTimeout) as e:
+            rule_error = type(e).__name__
+        if rule_error:
+            logger.error("regola ufw non applicata: %.500s", rule_error)
+            _revert_locked(runner, db, cfg, f"regola non applicata: {rule_error[:_MAX_LOG]}",
+                           ufw_dir)  # fmt: skip
+            raise ActionError(500, "regola non applicata: modifica annullata")
+        return Pending(
+            deadline=deadline,
+            audit_id=audit_id,
+            description=description,
+            seconds_left=cfg.fw_rollback_seconds,
+        )
+
+
+def confirm(runner: Runner, db: AuditLog, cfg: Config) -> ActionResult:
+    with _fw_lock(cfg):
+        data = _read_pending(cfg)
+        if data is None:
+            raise ActionError(409, "nessuna modifica del firewall in attesa")
+        res = _try(runner, ["systemctl", "stop", TIMER])
+        if res is None or res.returncode != 0:
+            raise ActionError(
+                500, "impossibile fermare il timer: la modifica verrà annullata automaticamente"
+            )
+        _clear_state(cfg)
+        audit_id = int(data["audit_id"])
+        _update_audit(db, audit_id, "ok", f"confermata: {data['description']}")
+        return ActionResult(ok=True, message="Modifica del firewall confermata", audit_id=audit_id)
+
+
+def revert(runner: Runner, db: AuditLog, cfg: Config, reason: str, ufw_dir: Path = UFW_DIR) -> None:
+    """Ripristina la copia delle regole e ricarica ufw. Idempotente."""
+    with _fw_lock(cfg):
+        _revert_locked(runner, db, cfg, reason, ufw_dir)
+
+
+def _revert_locked(runner: Runner, db: AuditLog, cfg: Config, reason: str, ufw_dir: Path) -> None:
+    data = _read_pending(cfg)
+    if data is None:
+        return
+    audit_id = int(data["audit_id"])
+    snap = _snapshot_dir(cfg)
+    if not all((snap / name).is_file() for name in RULE_FILES):
+        logger.error("copia delle regole firewall mancante: impossibile ripristinare")
+        _try(runner, ["systemctl", "stop", TIMER])
+        _clear_state(cfg)
+        _update_audit(db, audit_id, "errore", f"{reason}; copia delle regole mancante")
+        return
+    try:
+        for name in RULE_FILES:
+            _copy_atomic(snap / name, ufw_dir / name)
+    except OSError as e:
+        logger.error("ripristino firewall: copia delle regole non riuscita: %s", e)
+        _update_audit(db, audit_id, "in_corso", f"{reason}; ripristino dei file non riuscito")
+        raise ActionError(500, "ripristino incompleto: file delle regole non scrivibili") from e
+    res = _try(runner, ["ufw", "reload"])
+    if res is None or res.returncode != 0:
+        # pending resta (e il timer, se c'è): il timer o il prossimo avvio riproveranno
+        err = "" if res is None else (res.stderr or res.stdout).strip()[:_MAX_LOG]
+        logger.error("ripristino firewall: ufw reload non riuscito: %s", err)
+        _update_audit(db, audit_id, "in_corso", f"{reason}; ufw reload non riuscito: {err}")
+        raise ActionError(500, "ripristino incompleto: ufw reload non riuscito")
+    _try(runner, ["systemctl", "stop", TIMER])
+    _clear_state(cfg)
+    _update_audit(db, audit_id, "annullato", f"{data['description']}: annullata ({reason})")
+
+
+def recover_on_startup(
+    runner: Runner, db: AuditLog, cfg: Config, now: int, ufw_dir: Path = UFW_DIR
+) -> None:
+    """All'avvio: modifica in attesa senza timer attivo → ripristino immediato."""
+    if _read_pending(cfg) is None:
+        return
+    res = _try(runner, ["systemctl", "is-active", TIMER])
+    if res is not None and res.stdout.strip() == "active":
+        return  # il timer c'è ancora: ci pensa lui
+    try:
+        revert(runner, db, cfg, reason="riavvio durante la finestra", ufw_dir=ufw_dir)
+    except ActionError as e:
+        logger.error("recupero firewall all'avvio non riuscito: %s", e)
+
+
+def read_firewall(
+    runner: Runner, cfg: Config, containers: list[Container], now: int
+) -> FirewallStatus:
+    res = runner.run(STATUS_ARGV)
+    if res.returncode != 0:
+        raise RuntimeError(f"ufw status fallito: {res.stderr.strip()[:200]}")
+    active, rules = parse_ufw_status(res.stdout, cfg)
+    bypass = [
+        DockerBypass(container=c.name, port=p)
+        for c in containers
+        for p in c.published
+        if p.all_interfaces
+    ]
+    return FirewallStatus(
+        active=active, rules=rules, docker_bypass=bypass, pending=pending(cfg, now)
+    )
