@@ -3,7 +3,7 @@ import logging
 import re
 import time
 from typing import Literal
-from urllib.parse import parse_qsl
+from urllib.parse import unquote
 
 import httpx
 from pydantic import BaseModel, field_validator
@@ -18,6 +18,7 @@ ETA_INFINITE = 8640000  # valore di qBittorrent per "nessuna stima"
 ERROR_STATES = {"error", "missingFiles"}
 STALLED_STATES = {"stalledDL", "metaDL"}
 
+_PRINTABLE_RE = re.compile(r"[\x21-\x7e]+")
 _BTIH_RE = re.compile(r"^urn:btih:(?:[0-9a-fA-F]{40}|[A-Za-z2-7]{32})$")
 _BTMH_RE = re.compile(r"^urn:btmh:1220[0-9a-fA-F]{64}$")
 
@@ -47,15 +48,27 @@ class MagnetRequest(BaseModel):
     def _check_uri(cls, uri: str) -> str:
         if len(uri) > MAX_MAGNET_LEN:
             raise ValueError("magnet troppo lungo")
+        # qBittorrent separa `urls` sulle nuove righe: niente spazi, controlli o non-ASCII
+        if not _PRINTABLE_RE.fullmatch(uri):
+            raise ValueError("magnet con caratteri non ammessi")
         if not uri.startswith("magnet:?"):
             raise ValueError("non è un magnet link")
-        for key, value in parse_qsl(uri[len("magnet:?") :]):
-            if key == "xt" and (_BTIH_RE.match(value) or _BTMH_RE.match(value)):
-                return uri
-        raise ValueError("magnet senza hash valido (xt=urn:btih: o urn:btmh:)")
+        xts: list[str] = []
+        for pair in uri[len("magnet:?") :].split("&"):
+            key, _, value = pair.partition("=")
+            decoded = unquote(value)
+            if any(c.isspace() or not c.isprintable() for c in decoded):
+                raise ValueError("magnet con caratteri di controllo o spazi")
+            if key == "xt":
+                xts.append(decoded)
+        if not xts or not all(_BTIH_RE.fullmatch(x) or _BTMH_RE.fullmatch(x) for x in xts):
+            raise ValueError("magnet senza hash valido (xt=urn:btih: o urn:btmh:)")
+        return uri
 
 
-def _problem(state: str, last_activity: int, now: int, stalled_hours: int):
+def _problem(
+    state: str, last_activity: int, now: int, stalled_hours: int
+) -> Literal["errore", "bloccato"] | None:
     if state in ERROR_STATES:
         return "errore"
     if state in STALLED_STATES and now - last_activity > stalled_hours * 3600:
@@ -142,13 +155,7 @@ class QbitClient:
                     data={"category": name, "savePath": path},
                 )
                 changes.append(f"categoria '{name}' creata")
-            elif existing[name] != path:
-                self._request(
-                    "POST",
-                    "/api/v2/torrents/editCategory",
-                    data={"category": name, "savePath": path},
-                )
-                changes.append(f"categoria '{name}' aggiornata a '{path}'")
+        # una categoria esistente con percorso diverso non si tocca (auto-TMM sposterebbe i file)
         wanted = _wanted_prefs(cfg)
         prefs = self.preferences()
         diff = {k: v for k, v in wanted.items() if prefs.get(k) != v}

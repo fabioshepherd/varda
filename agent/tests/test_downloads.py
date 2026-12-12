@@ -232,6 +232,11 @@ def test_magnet_valid(uri):
     assert MagnetRequest(uri=uri, kind="film").uri == uri
 
 
+def test_magnet_valid_plus_and_utf8_in_name():
+    uri = f"magnet:?xt=urn:btih:{HEX40}&dn=Un+Film%C3%A9&xt=urn:btih:{BASE32}"
+    assert MagnetRequest(uri=uri, kind="film").uri == uri
+
+
 @pytest.mark.parametrize(
     "uri",
     [
@@ -243,6 +248,18 @@ def test_magnet_valid(uri):
         f"magnet:?xt=urn:btmh:1221{HEX64}",
         "magnet:?xt=urn:btih:" + HEX40 + "&dn=" + "x" * 8200,
         "",
+        f"magnet:?dn=a\nhttp://evil.test/x.torrent&xt=urn:btih:{HEX40}",
+        f"magnet:?dn=a\r\nhttp://evil.test/x.torrent&xt=urn:btih:{HEX40}",
+        f"magnet:?xt=urn:btih:{HEX40}\n",
+        f"magnet:?xt=urn:btih:{HEX40} ",
+        f"magnet:?xt=urn:btih:{HEX40}&dn=a b",
+        f"magnet:?xt=urn:btih:{HEX40}%0A",
+        f"magnet:?xt=urn:btih:{HEX40}&dn=a%0Ahttp://evil.test/x",
+        f"magnet:?xt=urn:btih:{HEX40}&dn=a%0Dx",
+        f"magnet:?xt=urn:btih:{HEX40}&dn=a%20b",
+        f"magnet:?xt=urn:btih:{HEX40}&dn=caf\u00e9",
+        f"magnet:?xt=urn:btih:{HEX40}&xt=garbage",
+        f"magnet:?xt=garbage&xt=urn:btih:{HEX40}",
     ],
 )
 def test_magnet_invalid(uri):
@@ -312,22 +329,21 @@ def test_setup_ok_has_no_problems(cfg):
     assert setup_problems(client(fake), cfg) == []
 
 
-def test_ensure_setup_is_idempotent(cfg):
+def test_ensure_setup_creates_missing_and_never_edits_existing(cfg):
     fake = FakeQbit(
         categories={"film": {"name": "film", "savePath": "/old"}},
         prefs={"temp_path_enabled": False, "temp_path": "", "auto_tmm_enabled": False},
     )
     c = client(fake)
-    changes = c.ensure_setup(cfg)
-    assert changes
+    assert c.ensure_setup(cfg)
     assert "/api/v2/torrents/createCategory" in fake.paths()  # serie
-    assert "/api/v2/torrents/editCategory" in fake.paths()  # film
-    assert fake.categories["film"]["savePath"] == "/movies"
+    assert "/api/v2/torrents/editCategory" not in fake.paths()
+    assert fake.categories["film"]["savePath"] == "/old"
     assert fake.categories["serie"]["savePath"] == "/tv"
     assert fake.prefs["temp_path_enabled"] is True
     assert fake.prefs["temp_path"] == "/downloads/incomplete"
     assert fake.prefs["auto_tmm_enabled"] is True
-    assert setup_problems(c, cfg) == []
+    assert setup_problems(c, cfg) == ["categoria 'film' con percorso '/old' invece di '/movies'"]
     fake.requests.clear()
     assert c.ensure_setup(cfg) == []
     assert not any(
