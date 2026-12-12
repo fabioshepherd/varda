@@ -46,6 +46,8 @@ function ruleKey(r: UfwRule): string {
 
 /** Motivo per cui non si può cambiare niente mentre una modifica aspetta conferma. */
 export const PENDING_REASON = "c'è già una modifica in attesa di conferma";
+/** "Ho controllato ufw" con una modifica in attesa: l'agente risponderebbe 409. */
+export const ACK_PENDING_REASON = "prima conferma o annulla la modifica in attesa";
 
 function RulesTable({ rules, busyReason, onDelete }: { rules: UfwRule[]; busyReason: string | null; onDelete: (rule: UfwRule) => void }) {
   return (
@@ -261,7 +263,7 @@ function clearError(old: Overview | undefined): Overview | undefined {
  * Non si chiude con la ×: solo con "Ho controllato ufw" (conferma, poi l'agente registra
  * `verificata_a_mano` senza toccare le regole) o con un esito più recente.
  */
-function RevertErrorNotice({ last }: { last: FirewallLastChange }) {
+function RevertErrorNotice({ last, hasPending }: { last: FirewallLastChange; hasPending: boolean }) {
   const [confirming, setConfirming] = useState(false);
   const client = useQueryClient();
   const ack = useApiMutation<ActionResult>("/actions/firewall/ack-error");
@@ -288,14 +290,16 @@ function RevertErrorNotice({ last }: { last: FirewallLastChange }) {
         </Alert.Description>
       </Alert.Content>
       <div className="flex shrink-0 items-center self-center">
-        <Button size="sm" variant="secondary" isPending={ack.isPending} onPress={() => setConfirming(true)}>
-          {({ isPending }) => (
-            <>
-              {isPending && <Spinner size="sm" color="current" />}
-              Ho controllato ufw
-            </>
-          )}
-        </Button>
+        <DisabledReason reason={hasPending ? ACK_PENDING_REASON : null}>
+          <Button size="sm" variant="secondary" isDisabled={hasPending} isPending={ack.isPending} onPress={() => setConfirming(true)}>
+            {({ isPending }) => (
+              <>
+                {isPending && <Spinner size="sm" color="current" />}
+                Ho controllato ufw
+              </>
+            )}
+          </Button>
+        </DisabledReason>
       </div>
       <ConfirmDialog isOpen={confirming} onOpenChange={setConfirming} title="Chiudere l'avviso del firewall?" confirmLabel="Ho controllato" tone="danger" onConfirm={acknowledge}>
         <p>{ACK_TEXT}</p>
@@ -353,7 +357,7 @@ export function FirewallCard({ className }: { className?: string }) {
       <PartView part={part} skeleton={skeleton}>
         {(fw) => (
           <>
-            {fw.last_change && !isNormal(fw.last_change) && <RevertErrorNotice last={fw.last_change} />}
+            {fw.last_change && !isNormal(fw.last_change) && <RevertErrorNotice last={fw.last_change} hasPending={fw.pending != null} />}
             {fw.pending && <PendingBanner pending={fw.pending} receivedAt={receivedAt} announce={announce} focusOnMount={focusBanner} onFocused={focused} />}
             {!fw.pending && fw.last_change && isNormal(fw.last_change) && (
               <LastChangeNotice key={fw.last_change.at} last={fw.last_change} generatedAt={overview.data?.generated_at ?? 0} />

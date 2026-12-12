@@ -26,7 +26,7 @@ import {
 import { recordPost, server, serveOverview } from "../test/handlers";
 import { renderWithClient } from "../test/render";
 import { ANNOUNCE_GAP_MS } from "../components/useAnnouncer";
-import { FirewallCard } from "./FirewallCard";
+import { ACK_PENDING_REASON, FirewallCard } from "./FirewallCard";
 
 const REVERT_TEXT = "Se non confermi entro 2 minuti, la modifica si annulla da sola.";
 const rules = (overview.firewall as FirewallStatus).rules;
@@ -751,6 +751,16 @@ describe("Ho controllato ufw", () => {
     expect(await screen.findByText("Avviso non chiuso")).toBeInTheDocument();
     expect(screen.getByText(fwNothingToAckDetail)).toBeInTheDocument();
     expect(screen.getByRole("region", ERROR)).toBeInTheDocument();
+  });
+
+  it("with a change pending the ack is disabled and says why (the agent would answer 409)", async () => {
+    serveOverview(overviewWithPending(fwPending, fwErrorLastChange()));
+    const acked = recordPost("/actions/firewall/ack-error", fwAckResult);
+    renderWithClient(<FirewallCard />);
+    const alert = await screen.findByRole("region", ERROR);
+    expect(within(alert).getByRole("button", { name: "Ho controllato ufw" })).toBeDisabled();
+    expect(within(alert).getByRole("group", { name: ACK_PENDING_REASON })).toBeInTheDocument();
+    expect(acked).toEqual([]);
   });
 
   it("if the refetch after the ack is missing, the error does not linger from the cache", async () => {
