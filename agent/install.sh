@@ -31,7 +31,7 @@ STEPS=(
   "crea $SECRETS se assente (600, QBIT_USER/QBIT_PASS)"
   "installa e avvia l'unità systemd $UNIT"
   "aggiunge la regola ufw: 443/tcp in entrata su tailscale0"
-  "tailscale serve --bg --https=443 http://127.0.0.1:$WEB_PORT"
+  "tailscale serve --bg --https=443 http://127.0.0.1:$WEB_PORT (salta se c'è già, si ferma se la 443 è usata per altro)"
   "esegue pokedex-agent setup-qbit (categorie e cartelle di qBittorrent)"
   "stampa POKEDEX_GID e POKEDEX_ALLOWED_LOGIN per il .env del compose"
 )
@@ -67,22 +67,26 @@ step_1() {
 }
 
 cert_domains() {
-  # stampa i domini dei certificati HTTPS di Tailscale, uno per riga (niente se assenti)
-  local json
-  json="$(tailscale status --json)"
+  # dal JSON di `tailscale status --json` ($1) stampa i domini dei certificati HTTPS,
+  # uno per riga (niente se assenti)
   if command -v python3 >/dev/null; then
-    python3 -c 'import json,sys; print("\n".join(json.load(sys.stdin).get("CertDomains") or []))' <<<"$json"
+    python3 -c 'import json,sys; print("\n".join(json.load(sys.stdin).get("CertDomains") or []))' <<<"$1"
   elif command -v jq >/dev/null; then
-    jq -r '.CertDomains // [] | .[]' <<<"$json"
+    jq -r '.CertDomains // [] | .[]' <<<"$1"
   else
     die "serve python3 o jq per leggere lo stato di Tailscale (apt install jq)"
   fi
 }
 
+tailscale_json() {
+  tailscale status --json || die "tailscale status --json non riuscito: Tailscale è collegato?"
+}
+
 step_2() {
   command -v tailscale >/dev/null || die "tailscale non installato"
-  local domains
-  domains="$(cert_domains)" || die "tailscale status non risponde: Tailscale è collegato?"
+  local json domains
+  json="$(tailscale_json)" || exit 1
+  domains="$(cert_domains "$json")" || die "stato di Tailscale illeggibile: Tailscale è collegato?"
   [[ -n $domains ]] || die "Attiva HTTPS Certificates nella console Tailscale (DNS)"
   info "certificati HTTPS attivi per: ${domains//$'\n'/, }"
 }
@@ -110,7 +114,7 @@ step_4() {
   fi
   local tmp
   tmp="$(mktemp)"
-  curl -LsSf https://astral.sh/uv/install.sh -o "$tmp"
+  curl -LsSf https://astral.sh/uv/0.11.32/install.sh -o "$tmp"  # stessa versione del Dockerfile
   env UV_INSTALL_DIR=/usr/local/bin UV_NO_MODIFY_PATH=1 sh "$tmp"
   rm -f "$tmp"
   find_uv
@@ -194,19 +198,31 @@ step_8() {
   install -m 0644 -o root -g root "$REPO/agent/systemd/$UNIT" "/etc/systemd/system/$UNIT"
   systemctl daemon-reload
   systemctl enable "$UNIT" >/dev/null
+  # /run/pokedex-agent resta tra i riavvii: conta solo un socket più recente di questo segno
+  local mark i ok=0
+  mark="$(mktemp)"
   systemctl restart "$UNIT"
-  local i
   for i in $(seq 1 30); do
-    [[ -S $SOCKET ]] && break
+    if systemctl is-active --quiet "$UNIT" && [[ -S $SOCKET && $SOCKET -nt $mark ]]; then
+      ok=1
+      break
+    fi
     sleep 1
   done
-  [[ -S $SOCKET ]] || die "l'agente non è partito: guarda journalctl -u $UNIT -n 50"
+  rm -f "$mark"
+  if [[ $ok -ne 1 ]]; then
+    echo "ERRORE: l'agente non è partito entro 30 s. Ultime righe del journal:" >&2
+    journalctl -u "$UNIT" -n 30 --no-pager >&2 || true
+    exit 1
+  fi
   info "$UNIT attivo, socket $SOCKET"
 }
 
 step_9() {
   command -v ufw >/dev/null || die "ufw non installato"
-  if ufw status | grep -Eq '^443/tcp on tailscale0 +ALLOW'; then
+  local status
+  status="$(ufw status)"
+  if grep -Eq '^443/tcp on tailscale0 +ALLOW' <<<"$status"; then
     info "regola 443/tcp su tailscale0 già presente"
   else
     ufw allow in on tailscale0 to any port 443 proto tcp
@@ -214,9 +230,43 @@ step_9() {
   fi
 }
 
+serve_443() {
+  # dal JSON di `tailscale serve status --json` ($1): "libera", "nostra" o "altro: <dettagli>"
+  "$PREFIX/bin/python" - "$1" "http://127.0.0.1:$WEB_PORT" <<'PY'
+import json, sys
+raw, ours = sys.argv[1].strip(), sys.argv[2]
+cfg = json.loads(raw) if raw else {}
+tcp = (cfg.get("TCP") or {}).get("443")
+web = {k: v for k, v in (cfg.get("Web") or {}).items() if k.endswith(":443")}
+if not tcp and not web:
+    print("libera")
+elif tcp == {"HTTPS": True} and web and all(
+    (v.get("Handlers") or {}) == {"/": {"Proxy": ours}} for v in web.values()
+):
+    print("nostra")
+else:
+    print("altro: " + json.dumps({"TCP": tcp, "Web": web}, ensure_ascii=False))
+PY
+}
+
 step_10() {
-  tailscale serve --bg --https=443 "http://127.0.0.1:$WEB_PORT"
-  info "tailscale serve: https://$(cert_domains | head -n 1) → 127.0.0.1:$WEB_PORT"
+  local serve state domain
+  serve="$(tailscale serve status --json)" || die "tailscale serve status non riuscito"
+  state="$(serve_443 "$serve")" || die "configurazione di tailscale serve illeggibile"
+  domain="$(cert_domains "$(tailscale_json)" | head -n 1)"
+  case "$state" in
+    nostra)
+      info "tailscale serve già attivo: https://$domain → 127.0.0.1:$WEB_PORT"
+      ;;
+    libera)
+      tailscale serve --bg --https=443 "http://127.0.0.1:$WEB_PORT"
+      info "tailscale serve: https://$domain → 127.0.0.1:$WEB_PORT"
+      ;;
+    *)
+      echo "    ${state}" >&2
+      die "la porta 443 di tailscale serve è già usata per altro: non la sostituisco. Controlla con 'tailscale serve status' e, se va tolta, 'tailscale serve --https=443 off', poi rilancia lo script"
+      ;;
+  esac
 }
 
 step_11() {
