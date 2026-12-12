@@ -16,10 +16,10 @@ Spec e piano: `docs/superpowers/` (spec in `specs/`, piano in `plans/`). Leggili
 - Nessun indirizzo email o login reale nel codice o nei test: usare `fabio@example.com`.
 
 ## Comandi
-- Agente: `cd agent && uv run pytest -q && uv run ruff check`
+- Agente: `cd agent && uv run pytest -q && uv run ruff check && uv run ruff format --check`
 - Web (backend): `cd web && uv run pytest -q`
 - Frontend: `cd web/frontend && npm run typecheck && npm test && npm run build`
-- Dopo ogni modifica alle rotte dell'agente: `npm run gen:api` (in `web/frontend`).
+- Dopo ogni modifica alle rotte dell'agente: `npm run gen:api` (in `web/frontend`) e versionare `agent/openapi.json` e `schema.d.ts` (la CI controlla che siano aggiornati).
 - Pacchetto: `shellcheck agent/install.sh`; immagine `docker build -f web/Dockerfile .` (dalla radice). L'immagine arm64 la pubblica la CI (job `image`, solo push su `main`).
 
 ## Modo di lavorare

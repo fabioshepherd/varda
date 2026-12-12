@@ -18,6 +18,7 @@ jobs:
       - uses: astral-sh/setup-uv@v7
       - run: uv sync
       - run: uv run ruff check
+      - run: uv run ruff format --check
       - run: uv run pytest -q
 
   web-backend:
@@ -45,7 +46,16 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: web/frontend/package-lock.json
+      - uses: astral-sh/setup-uv@v7
       - run: npm ci
+      # gen:api esporta lo schema dall'agente (uv, niente Pi) e rigenera i tipi: devono essere già versionati
+      - name: Tipi dell'API aggiornati (npm run gen:api)
+        run: |
+          npm run gen:api
+          git diff --exit-code -- ../../agent/openapi.json src/api/schema.d.ts || {
+            echo "agent/openapi.json o src/api/schema.d.ts non aggiornati: lancia npm run gen:api e versiona il risultato" >&2
+            exit 1
+          }
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
