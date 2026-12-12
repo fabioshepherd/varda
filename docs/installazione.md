@@ -78,11 +78,11 @@ Se ti dimentichi questo passo, la dashboard lo dice nella striscia "Da fare"
 
    ```
    cd ~
-   git clone https://github.com/fabioshepherd/project-pokedex.git
-   cd project-pokedex
+   git clone https://github.com/fabioshepherd/varda.git
+   cd varda
    ```
 
-   Le volte successive basta `cd ~/project-pokedex && git pull`.
+   Le volte successive basta `cd ~/varda && git pull`.
 
 2. Guarda cosa farà lo script, senza che faccia nulla:
 
@@ -142,7 +142,7 @@ Se qBittorrent era spento, lo script avvisa e continua; quando è acceso:
 
    ```
    mkdir -p /home/pi/docker/varda
-   cp ~/project-pokedex/compose.example.yaml /home/pi/docker/varda/compose.yaml
+   cp ~/varda/compose.example.yaml /home/pi/docker/varda/compose.yaml
    cd /home/pi/docker/varda
    ```
 
@@ -266,6 +266,13 @@ sudo mkdir -p /var/lib/varda-agent
 sudo mv /var/lib/pokedex-agent/pokedex.db /var/lib/varda-agent/varda.db
 sudo rm -rf /opt/pokedex-agent /opt/pokedex-python /var/lib/pokedex-agent
 sudo groupdel pokedex
+```
+
+Anche il repo su GitHub ora si chiama `varda`; sposta la copia sulla Pi:
+
+```
+mv ~/project-pokedex ~/varda
+cd ~/varda && git remote set-url origin https://github.com/fabioshepherd/varda.git && git pull
 ```
 
 Poi segui i passi 3 e 4: `install.sh` crea il gruppo `varda` e stampa il nuovo `VARDA_GID`;

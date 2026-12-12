@@ -1,7 +1,7 @@
 # Varda — dashboard di BadServer — design
 
 Data: 12/12/2026 · Fonte dei requisiti: "Dashboard di BadServer — requisiti (12/12/2026)", raccolti in chat con Fabio.
-Nome: **Varda** (veneziano, "guarda!"), prima "project-pokedex" [F]. Lo usano immagine (`varda`), agente (`varda-agent`), gruppo di sistema e pacchetti; il repo GitHub si chiama ancora `project-pokedex` finché non viene rinominato. Nella pagina la dashboard resta intestata "BadServer".
+Nome: **Varda** (veneziano, "guarda!"), prima "project-pokedex" [F]. Lo usano repo (`fabioshepherd/varda`), immagine (`varda`), agente (`varda-agent`), gruppo di sistema e pacchetti. Nella pagina la dashboard resta intestata "BadServer".
 Legenda: **[F]** deciso da Fabio · **[C]** scelta di Claude, correggibile.
 
 ## 1. Perché
@@ -178,7 +178,7 @@ Ogni comando che cambia qualcosa: conferma prima, esito e log dopo, voce nel reg
 
 ## 8. Pacchetto e installazione [C]
 - Repo con: `agent/` (pacchetto Python + unità systemd + script di installazione), `web/` (backend + frontend + Dockerfile), `compose.yaml` d'esempio, documentazione di installazione.
-- Codice in questo repo (`fabioshepherd/project-pokedex`). [F]
+- Codice in questo repo (`fabioshepherd/varda`). [F]
 - Immagine `varda` arm64 compilata da GitHub Actions e pubblicata **pubblica** su GHCR, così la Pi la scarica senza token [F]; si aggiunge come progetto compose in `/home/pi/docker/varda`, come gli altri servizi.
 - Agente installato sull'host (Debian 13 trixie, aarch64, Python 3.13) con uv in un ambiente dedicato; lo script crea gruppo, cartelle, `/etc/mcp-homeserver.env`, unità systemd e configura `tailscale serve` (oggi nessuna configurazione serve attiva). Prerequisito da verificare: certificati HTTPS abilitati nella tailnet (console Tailscale, DNS → HTTPS); lo script lo controlla e si ferma con un messaggio chiaro se mancano.
 - Configurazione (login ammesso, soglie, regole bloccate, percorsi) in un file di configurazione dell'agente; segreti solo in `/etc/mcp-homeserver.env`.
