@@ -8,6 +8,7 @@ import socket
 import stat
 import sys
 import tempfile
+import time
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
@@ -92,11 +93,12 @@ def cmd_serve(args: argparse.Namespace) -> int:
 
     cfg = load_config(args.config)
     if args.fake:
-        from pokedex_agent.fake import build_fake_deps
+        from pokedex_agent.fake import build_fake_deps, seed_demo
 
         root = Path(tempfile.mkdtemp(prefix="pokedex-fake-"))
         logger.info("modalità finta: stato in %s", root)
         deps = build_fake_deps(cfg, root, background=True)
+        seed_demo(deps.cfg.state_dir / "pokedex.db", deps.cfg, int(time.time()))
     else:
         deps = build_real_deps(cfg, args.secrets)
     server, sock = make_server(create_app(deps), args.socket)

@@ -72,6 +72,14 @@ class Db:
                 (metric, ts, value),
             )
 
+    def add_samples(self, metric: str, rows: list[tuple[int, float]]) -> None:
+        """Molti campioni in una sola transazione (dati dimostrativi dell'agente finto)."""
+        with self._conn() as con:
+            con.executemany(
+                "INSERT INTO samples (metric, ts, value) VALUES (?, ?, ?)",
+                [(metric, ts, value) for ts, value in rows],
+            )
+
     def series(self, metric: str, since: int, until: int, bucket_s: int) -> list[tuple[int, float]]:
         with self._conn() as con:
             rows = con.execute(

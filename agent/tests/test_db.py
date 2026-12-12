@@ -18,6 +18,13 @@ def test_series_buckets_average(tmp_path: Path) -> None:
     assert db.series("soc_temp", 0, 300, 60) == [(0, 15.0), (60, 40.0), (180, 5.0)]
 
 
+def test_add_samples_inserts_many_in_one_go(tmp_path: Path) -> None:
+    db = make(tmp_path)
+    db.add_samples("soc_temp", [(0, 10.0), (60, 20.0)])
+    db.add_samples("soc_temp", [])
+    assert db.series("soc_temp", 0, 300, 60) == [(0, 10.0), (60, 20.0)]
+
+
 def test_prune_removes_older_than_90_days(tmp_path: Path) -> None:
     now = 100 * DAY
     db = make(tmp_path, now - 91 * DAY)

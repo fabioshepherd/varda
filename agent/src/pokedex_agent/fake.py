@@ -6,18 +6,25 @@ Usa le fixture di `agent/tests/fixtures`, un qBittorrent e un registro simulati 
 
 import hashlib
 import json
+import math
 import os
+import random
 import shlex
 from pathlib import Path
 
 import httpx
 
+from pokedex_agent.cli import FW_TIMEOUT_REASON
 from pokedex_agent.db import Db
 from pokedex_agent.deps import Deps
+from pokedex_agent.sampler import DISK_FREE, DISK_TEMP_PREFIX, SOC_TEMP
+from pokedex_azioni import firewall
 from pokedex_azioni.config import Config, Secrets
 from pokedex_azioni.containers import DOCKER_PS
 from pokedex_azioni.downloads import QbitClient
+from pokedex_azioni.firewall import RuleSpec
 from pokedex_azioni.jobs import write_job_result
+from pokedex_azioni.models import Outcome
 from pokedex_azioni.runner import RunResult
 from pokedex_azioni.security import IP_ADDR, JOURNAL_SSH, SS, TAILSCALE, WHO
 from pokedex_azioni.updates import APT_SIM, APT_UPDATE
@@ -226,3 +233,109 @@ def build_fake_deps(cfg: Config, root: Path, background: bool = False) -> Deps:
     transport = qbit_transport(cfg, lambda: deps.clock())  # segue un orologio sostituito dopo
     deps.qbit_factory = lambda: QbitClient(QBIT_URL, "fake", "fake", transport=transport)
     return deps
+
+
+# --- dati dimostrativi (solo `serve --fake`) -----------------------------------------
+
+_HOUR = 3600
+_DAY = 24 * _HOUR
+DEMO_MAGNET_HASH = "0123456789abcdef0123456789abcdef01234567"
+
+
+def _seed_samples(db: Db, now: int, rnd: random.Random) -> None:
+    # SoC: ogni 5 min per 7 giorni, ciclo giornaliero 44–54 °C; un buco di 3 h (Pi spenta)
+    gap = range(now - 10 * _HOUR, now - 7 * _HOUR)
+    soc: list[tuple[int, float]] = []
+    for ts in range(now - 7 * _DAY, now, 300):
+        if ts in gap:
+            continue
+        hour = (ts % _DAY) / _HOUR
+        temp = 49 + 5 * math.sin((hour - 9) / 24 * 2 * math.pi) + rnd.uniform(-1.2, 1.2)
+        soc.append((ts, round(temp, 1)))
+    db.add_samples(SOC_TEMP, soc)
+    # spazio libero: ogni ora per 30 giorni, da 1,25 TB a 0,9 TB (come la finta statvfs)
+    free = 1_250_000_000_000.0
+    hours = 30 * 24
+    rows: list[tuple[int, float]] = []
+    for i, ts in enumerate(range(now - 30 * _DAY, now, _HOUR)):
+        if rnd.random() < 0.04:  # un download finito
+            free -= rnd.uniform(4e9, 25e9)
+        free -= rnd.uniform(0, 3e8)
+        target = 1_250_000_000_000 - 350_000_000_000 * (i + 1) / hours
+        free = min(free, target + 2e10)
+        rows.append((ts, max(free, target - 2e10)))
+    db.add_samples(DISK_FREE, rows)
+    # temperatura del disco: ogni 10 min per 7 giorni, 34–41 °C
+    disk: list[tuple[int, float]] = []
+    for ts in range(now - 7 * _DAY, now, 600):
+        hour = (ts % _DAY) / _HOUR
+        temp = 37 + 3 * math.sin((hour - 11) / 24 * 2 * math.pi) + rnd.uniform(-0.5, 0.5)
+        disk.append((ts, round(temp)))
+    db.add_samples(DISK_TEMP_PREFIX + "sda", disk)
+
+
+def _rule(port: str, source: str = "lan") -> RuleSpec:
+    return RuleSpec(op="add", action="allow", port=port, proto="tcp", source=source)
+
+
+def _seed_audit(path: Path, cfg: Config, now: int) -> None:
+    """Voci nei formati scritti da `actions`, `jobs` e `firewall` (stessi testi di log)."""
+    at = {"t": 0}
+    db = Db(path, clock=lambda: at["t"])
+
+    def add(ago: int, action: str, params: dict, outcome: Outcome, log: str = "") -> None:
+        at["t"] = now - ago
+        db.audit(action, params, outcome, log)
+
+    def fw(ago: int, spec: RuleSpec, outcome: Outcome, log: str) -> None:
+        add(ago, "firewall", spec.model_dump(mode="json"), outcome, log)
+
+    apt_log = (
+        "Lettura degli elenchi dei pacchetti...\nCalcolo dell'aggiornamento...\n"
+        "I seguenti pacchetti saranno aggiornati:\n  curl libcurl4t64 openssl\n"
+        "3 aggiornati, 0 installati, 0 da rimuovere e 0 non aggiornati.\nFatto.\n"
+    )
+    add(6 * _DAY + 3 * _HOUR, "apt_upgrade", {}, "ok", apt_log)
+    spec = _rule("8096")
+    fw(5 * _DAY + 2 * _HOUR, spec, "ok", f"confermata: {firewall._describe(spec, cfg)}")
+    add(4 * _DAY + 5 * _HOUR, "restart_container", {"container": "emby"}, "ok", "emby")
+    add(3 * _DAY + 7 * _HOUR, "add_magnet", {"kind": "film", "hash": DEMO_MAGNET_HASH}, "ok")
+    spec = _rule("9000", "any")
+    desc = firewall._describe(spec, cfg)
+    fw(2 * _DAY + 4 * _HOUR, spec, "annullato", f"{desc}: annullata ({firewall.MANUAL_REASON})")
+    spec = _rule("8080", "tailscale")
+    desc = firewall._describe(spec, cfg)
+    fw(30 * _HOUR, spec, "annullato", f"{desc}: annullata ({FW_TIMEOUT_REASON})")
+    add(
+        20 * _HOUR,
+        "images_update",
+        {"project": "emby"},
+        "errore",
+        'emby Pulling\nError response from daemon: Get "https://lscr.io/v2/": '
+        "net/http: TLS handshake timeout\n",
+    )
+    add(
+        5 * _HOUR,
+        "add_magnet",
+        {"kind": "serie", "hash": DEMO_MAGNET_HASH},
+        "errore",
+        "qBittorrent: autenticazione fallita",
+    )
+    spec = _rule("8443")
+    desc = firewall._describe(spec, cfg)
+    reason = f"{FW_TIMEOUT_REASON}; copia delle regole mancante"
+    fw(3 * _HOUR, spec, "errore", reason)
+    add(
+        2 * _HOUR,
+        "firewall_ack_error",
+        {},
+        "ok",
+        f"{firewall.ACK_DESCRIPTION}; era: {firewall.SNAPSHOT_MISSING}, controllare ufw ({desc})",
+    )
+
+
+def seed_demo(path: Path, cfg: Config, now: int) -> None:
+    """Storico e registro dimostrativi, così l'agente finto mostra curve e voci vere.
+    Solo `serve --fake`: tutti i campioni sono prima di `now`, poi continuano quelli veri."""
+    _seed_samples(Db(path), now, random.Random(16))
+    _seed_audit(path, cfg, now)
