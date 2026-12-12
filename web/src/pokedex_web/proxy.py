@@ -27,6 +27,7 @@ ROUTES: frozenset[tuple[str, str]] = frozenset(
         ("POST", "/actions/firewall/apply"),
         ("POST", "/actions/firewall/confirm"),
         ("POST", "/actions/firewall/revert"),
+        ("POST", "/actions/firewall/ack-error"),
     }
 )
 # Rotte con un parametro di percorso, validato con PARAM_RE.

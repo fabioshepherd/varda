@@ -31,6 +31,7 @@ POSTS = [
     "/actions/firewall/apply",
     "/actions/firewall/confirm",
     "/actions/firewall/revert",
+    "/actions/firewall/ack-error",
 ]
 
 
@@ -57,6 +58,21 @@ def test_firewall_revert_is_forwarded_only_as_post(client: TestClient, agent: Fa
     assert r.status_code == 200
     assert agent.requests[-1].url.path == "/actions/firewall/revert"
     r = client.get("/api/actions/firewall/revert", headers=AUTH)
+    assert r.status_code == 404
+    assert len(agent.requests) == 1
+
+
+def test_firewall_ack_error_is_forwarded_only_as_post(client: TestClient, agent: FakeAgent) -> None:
+    assert agent_path("POST", "/actions/firewall/ack-error") == "/actions/firewall/ack-error"
+    assert agent_path("GET", "/actions/firewall/ack-error") is None
+    assert agent_path("POST", "/actions/firewall/ack-error/") is None
+    assert agent_path("POST", "/actions/firewall/ack") is None
+    r = client.post("/api/actions/firewall/ack-error", headers=POST_OK, json={})
+    assert r.status_code == 200
+    assert agent.requests[-1].url.path == "/actions/firewall/ack-error"
+    r = client.post("/api/actions/firewall/ack-error", headers=AUTH, json={})  # senza same-origin
+    assert r.status_code == 403
+    r = client.get("/api/actions/firewall/ack-error", headers=AUTH)
     assert r.status_code == 404
     assert len(agent.requests) == 1
 
