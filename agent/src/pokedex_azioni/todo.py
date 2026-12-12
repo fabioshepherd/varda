@@ -1,0 +1,148 @@
+"""Striscia "Da fare": elenco ordinato di ciò che richiede attenzione."""
+
+from typing import Literal
+
+from pydantic import BaseModel
+
+from pokedex_azioni.config import Config
+from pokedex_azioni.containers import Container
+from pokedex_azioni.downloads import Torrent
+from pokedex_azioni.firewall import FirewallStatus
+from pokedex_azioni.models import Unavailable
+from pokedex_azioni.registry import ImageStatus
+from pokedex_azioni.security import SecurityStatus
+from pokedex_azioni.system import SystemStatus
+from pokedex_azioni.updates import AptStatus
+
+Level = Literal["info", "avviso", "critico"]
+_RANK: dict[str, int] = {"critico": 0, "avviso": 1, "info": 2}
+_STATE_IT = {"exited": "fermo", "dead": "morto", "restarting": "in riavvio"}
+
+
+class TodoItem(BaseModel):
+    id: str
+    level: Level
+    text: str
+    block: str
+
+
+class OverviewParts(BaseModel):
+    """Parti della panoramica; None = non ancora calcolata, Unavailable = fonte non risponde."""
+
+    system: SystemStatus | Unavailable | None = None
+    containers: list[Container] | Unavailable | None = None
+    downloads: list[Torrent] | Unavailable | None = None
+    qbit_setup: list[str] | Unavailable | None = None
+    apt: AptStatus | Unavailable | None = None
+    images: list[ImageStatus] | Unavailable | None = None
+    security: SecurityStatus | Unavailable | None = None
+    firewall: FirewallStatus | Unavailable | None = None
+
+
+def _container_text(c: Container) -> str | None:
+    if c.health == "unhealthy":
+        return f"{c.name}: non sano"
+    if c.state in _STATE_IT:
+        return f"{c.name}: {_STATE_IT[c.state]}"
+    if c.state == "unknown":
+        return f"{c.name}: {c.raw_state}"
+    return None
+
+
+def build_todo(ov: OverviewParts, cfg: Config) -> list[TodoItem]:
+    items: list[TodoItem] = []
+
+    def add(id: str, level: Level, text: str, block: str) -> None:
+        items.append(TodoItem(id=id, level=level, text=text, block=block))
+
+    apt = ov.apt
+    if isinstance(apt, AptStatus) and apt.packages:
+        text = f"{len(apt.packages)} aggiornamenti apt"
+        if apt.touches_docker:
+            text += " (toccano Docker: farli tra un lotto di ricodifica e l'altro)"
+        add("apt", "avviso", text, "aggiornamenti")
+
+    if isinstance(ov.images, list):
+        n = sum(1 for i in ov.images if i.update_available and not i.error)
+        if n:
+            add("images", "info", f"{n} immagini aggiornabili", "aggiornamenti")
+
+    if isinstance(ov.containers, list):
+        for c in ov.containers:
+            text = _container_text(c)
+            if text:
+                add(f"container:{c.name}", "avviso", text, "container")
+
+    sy = ov.system
+    if isinstance(sy, SystemStatus):
+        if sy.disk is not None:
+            pct = sy.disk.used_pct
+            text = f"disco {round(pct)}%"
+            if pct >= cfg.disk_crit_pct:
+                add("disk", "critico", text, "sistema")
+            elif pct >= cfg.disk_warn_pct:
+                add("disk", "avviso", text, "sistema")
+        th = sy.throttled
+        if th is not None:
+            if (
+                th.undervoltage_now
+                or th.freq_capped_now
+                or th.throttled_now
+                or (th.soft_temp_limit_now)
+            ):
+                add("throttled", "critico", "throttling o sottotensione in corso", "sistema")
+            elif (
+                th.undervoltage_since_boot
+                or th.freq_capped_since_boot
+                or th.throttled_since_boot
+                or th.soft_temp_limit_since_boot
+            ):
+                add("throttled", "avviso", "throttling o sottotensione dall'avvio", "sistema")
+        if sy.soc_temp_c is not None and sy.soc_temp_c > cfg.soc_temp_max_c:
+            add("soc", "avviso", f"SoC {sy.soc_temp_c:.0f} °C", "sistema")
+
+    if isinstance(ov.downloads, list):
+        n = sum(1 for t in ov.downloads if t.problem == "errore")
+        if n:
+            add("torrent:errore", "avviso", f"{n} torrent in errore", "download")
+        n = sum(1 for t in ov.downloads if t.problem == "bloccato")
+        if n:
+            add("torrent:bloccato", "avviso", f"{n} torrent bloccati", "download")
+
+    if isinstance(ov.qbit_setup, list):
+        for i, msg in enumerate(ov.qbit_setup):
+            add(f"qbit-setup:{i}", "avviso", msg, "download")
+
+    sec = ov.security
+    if isinstance(sec, SecurityStatus):
+        if sec.ssh_failed_24h > 0:
+            add(
+                "ssh-failed",
+                "avviso",
+                f"{sec.ssh_failed_24h} accessi SSH falliti (24 h)",
+                "sicurezza",
+            )
+        for ip in sec.ssh_new_ips:
+            add(f"ssh-new:{ip}", "critico", f"accesso SSH da IP nuovo: {ip}", "sicurezza")
+
+    fw = ov.firewall
+    if isinstance(fw, FirewallStatus) and fw.pending is not None:
+        add("firewall-pending", "critico", "modifica firewall da confermare", "firewall")
+
+    if isinstance(ov.downloads, Unavailable) or isinstance(ov.qbit_setup, Unavailable):
+        add("qbit", "avviso", "qBittorrent non raggiungibile", "download")
+    if isinstance(ov.containers, Unavailable):
+        add("docker", "avviso", "Docker non raggiungibile", "container")
+
+    names = {
+        "system": ("sistema", "Sistema"),
+        "apt": ("aggiornamenti", "Aggiornamenti apt"),
+        "images": ("aggiornamenti", "Immagini"),
+        "security": ("sicurezza", "Sicurezza"),
+        "firewall": ("firewall", "Firewall"),
+    }
+    for field, (block, label) in names.items():
+        if isinstance(getattr(ov, field), Unavailable):
+            add(f"unavailable:{field}", "info", f"{label} non disponibile", block)
+
+    return sorted(items, key=lambda i: _RANK[i.level])
