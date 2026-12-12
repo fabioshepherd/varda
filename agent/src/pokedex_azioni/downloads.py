@@ -29,6 +29,14 @@ class QbitAuthError(Exception):
     """qBittorrent ha rifiutato le credenziali."""
 
 
+class QbitRejected(Exception):
+    """qBittorrent ha risposto ma non ha aggiunto il torrent (non valido o già presente)."""
+
+
+# 4.x: 200 con "Fails."; versioni più nuove: 409 (nessun torrent aggiunto), 415 (non valido)
+_ADD_REJECTED_STATUS = {409, 415}
+
+
 class Torrent(BaseModel):
     hash: str
     name: str
@@ -137,7 +145,14 @@ class QbitClient:
     def add_magnet(self, uri: str, category: str) -> None:
         # multipart come da WebUI API; l'URI non viene mai scritto nei log
         fields = {"urls": (None, uri), "category": (None, category), "autoTMM": (None, "true")}
-        self._request("POST", "/api/v2/torrents/add", files=fields)
+        try:
+            res = self._request("POST", "/api/v2/torrents/add", files=fields)
+        except httpx.HTTPStatusError as e:
+            if e.response.status_code in _ADD_REJECTED_STATUS:
+                raise QbitRejected(f"risposta {e.response.status_code}") from e
+            raise
+        if res.text.strip() == "Fails.":
+            raise QbitRejected("risposta Fails.")
         logger.info("magnet aggiunto in categoria %s", category)
 
     def categories(self) -> dict[str, str]:

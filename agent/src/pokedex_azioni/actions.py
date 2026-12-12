@@ -6,7 +6,7 @@ import httpx
 
 from pokedex_azioni.config import AGENT_BIN, Config
 from pokedex_azioni.containers import Container
-from pokedex_azioni.downloads import MagnetRequest, QbitAuthError, QbitClient
+from pokedex_azioni.downloads import MagnetRequest, QbitAuthError, QbitClient, QbitRejected
 from pokedex_azioni.jobs import Job, JobRunner
 from pokedex_azioni.models import ActionError, ActionResult, AuditLog
 from pokedex_azioni.runner import CommandTimeout, Runner, ToolMissing
@@ -92,6 +92,13 @@ def add_magnet(client: QbitClient, db: AuditLog, req: MagnetRequest, cfg: Config
     params = {"kind": req.kind, "hash": _magnet_hash(req.uri)}
     try:
         client.add_magnet(req.uri, req.kind)
+    except QbitRejected as e:
+        audit_id = db.audit("add_magnet", params, "errore", f"qBittorrent ha rifiutato: {e}")
+        return ActionResult(
+            ok=False,
+            message="qBittorrent ha rifiutato il magnet (non valido o già presente)",
+            audit_id=audit_id,
+        )
     except QbitAuthError as e:
         db.audit("add_magnet", params, "errore", "qBittorrent: autenticazione fallita")
         raise ActionError(502, "qBittorrent: autenticazione fallita") from e

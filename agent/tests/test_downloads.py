@@ -12,6 +12,7 @@ from pokedex_azioni.downloads import (
     MagnetRequest,
     QbitAuthError,
     QbitClient,
+    QbitRejected,
     missing_mounts,
     qbit_inspect_argv,
     setup_problems,
@@ -138,6 +139,18 @@ def test_add_magnet_sends_category_and_autotmm():
         "true",
     ):
         assert needle in body
+
+
+@pytest.mark.parametrize(("status", "text"), [(200, "Fails."), (409, "Fails."), (415, "x")])
+def test_add_magnet_rejection_raises(status: int, text: str):
+    def handler(req: httpx.Request) -> httpx.Response:
+        if req.url.path == "/api/v2/auth/login":
+            return httpx.Response(200, text="Ok.")
+        return httpx.Response(status, text=text)
+
+    c = QbitClient(BASE, "u", "secret", transport=httpx.MockTransport(handler))
+    with pytest.raises(QbitRejected):
+        c.add_magnet(f"magnet:?xt=urn:btih:{HEX40}", "film")
 
 
 def test_add_magnet_does_not_log_uri(caplog):

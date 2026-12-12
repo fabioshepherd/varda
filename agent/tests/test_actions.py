@@ -215,6 +215,37 @@ def test_add_magnet_auth_error_502(tmp_path: Path) -> None:
     assert "autenticazione" in db.audit_list()[0].log
 
 
+def qbit_add_answers(status: int, text: str) -> QbitClient:
+    def handler(req: httpx.Request) -> httpx.Response:
+        if req.url.path.endswith("/auth/login"):
+            return httpx.Response(200, text="Ok.")
+        return httpx.Response(status, text=text)
+
+    return QbitClient("http://q", "u", "p", transport=httpx.MockTransport(handler))
+
+
+@pytest.mark.parametrize(
+    ("status", "text"),
+    [
+        (200, "Fails."),  # qBittorrent 4.x: magnet non valido o già presente
+        (200, "Fails.\n"),
+        (409, "Fails."),  # versioni più nuove: nessun torrent aggiunto
+        (415, "Torrent file is not valid"),
+    ],
+)
+def test_add_magnet_rejected_by_qbit_is_a_failure(tmp_path: Path, status: int, text: str) -> None:
+    db = db_of(tmp_path)
+    r = actions.add_magnet(
+        qbit_add_answers(status, text), db, MagnetRequest(uri=URI, kind="film"), CFG
+    )
+    assert (
+        not r.ok and r.message == "qBittorrent ha rifiutato il magnet (non valido o già presente)"
+    )
+    entry = db.audit_list()[0]
+    assert entry.outcome == "errore" and r.audit_id == entry.id
+    assert "Segreto" not in entry.log and "magnet:" not in entry.log
+
+
 @pytest.mark.parametrize("kw", [{"status": 500}, {"raise_conn": True}])
 def test_add_magnet_qbit_error_502(tmp_path: Path, kw) -> None:
     db = db_of(tmp_path)
