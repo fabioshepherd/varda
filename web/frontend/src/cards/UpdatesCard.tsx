@@ -1,119 +1,137 @@
-import { Alert, Button, Chip, Disclosure, ScrollShadow, Skeleton, Spinner, Tooltip } from "@heroui/react";
-import { type ReactNode, useState } from "react";
-import { useApiMutation, useOverviewPart } from "../api/queries";
-import type { ActionResult, AptPackage, AptStatus, ImageStatus, ImagesUpdateRequest, Job } from "../api/types";
+import { Alert, Button, Chip, ScrollShadow, Skeleton, Spinner, Tooltip } from "@heroui/react";
+import { useState } from "react";
+import { type Part, useApiMutation, useOverviewPart } from "../api/queries";
+import type { ActionResult, AptPackage, AptStatus, Container, ImageStatus, ImagesUpdateRequest, Job } from "../api/types";
 import { showActionError, showResult } from "../components/ActionResult";
+import { BlockCard, PartView } from "../components/Card";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { JobButton, useJobs } from "../components/JobLog";
-import { BlockCard, PartView } from "../components/Card";
 import { RelativeTime } from "../components/RelativeTime";
+import { StatusDot } from "../components/StatusDot";
 
 function plural(n: number, one: string, many: string) {
   return `${n} ${n === 1 ? one : many}`;
 }
 
-/** Riga di riepilogo: etichetta, valore grande, dettagli; a destra il posto per il pulsante. */
-function SummaryLine({ label, value, children, action }: { label: string; value: ReactNode; children?: ReactNode; action?: ReactNode }) {
+/** "a", "a e b", "a, b e c". */
+function joinIt(items: string[]): string {
+  return items.length <= 1 ? (items[0] ?? "") : `${items.slice(0, -1).join(", ")} e ${items[items.length - 1]}`;
+}
+
+/** Nome breve di un'immagine: "lscr.io/linuxserver/emby:latest" → "emby". */
+function shortImage(image: string): string {
+  return (image.split("/").pop() ?? image).split(/[:@]/)[0] ?? image;
+}
+
+/**
+ * Variante C scelta dal proprietario: un Alert per ciò che va aggiornato, col suo pulsante
+ * dentro; se è tutto a posto, una riga sola e calma.
+ */
+function AptAlert({ apt }: { apt: AptStatus }) {
+  const n = apt.packages.length;
+  const docker = apt.touches_docker;
   return (
-    <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-      <div className="flex min-w-0 flex-col gap-1">
-        <span className="text-xs font-medium tracking-wide text-muted uppercase">{label}</span>
-        <span className="text-xl font-semibold tracking-tight tabular-nums">{value}</span>
-        {children}
-      </div>
-      <div className="ms-auto flex items-center gap-2">{action}</div>
-    </div>
+    <Alert status={docker.length > 0 ? "warning" : "accent"}>
+      <Alert.Indicator />
+      <Alert.Content>
+        <Alert.Title>{plural(n, "pacchetto apt da aggiornare", "pacchetti apt da aggiornare")}</Alert.Title>
+        {docker.length > 0 && (
+          <Alert.Description>
+            {joinIt(docker)} {docker.length === 1 ? "tocca" : "toccano"} Docker: meglio tra un lotto di ricodifica e l'altro.
+          </Alert.Description>
+        )}
+        <div className="text-xs text-muted">
+          <RelativeTime ms={apt.checked_at * 1000} prefix="controllato" />
+        </div>
+      </Alert.Content>
+      <AptUpgradeButton apt={apt} />
+    </Alert>
   );
 }
 
-function AptSummary({ apt }: { apt: AptStatus }) {
-  const n = apt.packages.length;
+/** Progetti compose aggiornabili da qui (container `restartable` con progetto noto), per immagine. */
+function updatableProjects(images: ImageStatus[], containers: Container[]): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  for (const img of images) {
+    if (!img.update_available || img.error) continue;
+    const projects = containers
+      .filter((c) => c.image === img.image && c.restartable && c.project && c.project_dir)
+      .map((c) => c.project as string);
+    out.set(img.image, [...new Set(projects)]);
+  }
+  return out;
+}
+
+function ImagesAlert({ images, containers }: { images: ImageStatus[]; containers: Container[] }) {
+  const byImage = updatableProjects(images, containers);
+  const updatable = [...byImage.keys()];
+  const projects = [...new Set([...byImage.values()].flat())];
+  // container che usano le immagini aggiornabili: più parlanti del nome dell'immagine
+  const names = updatable.map((img) => {
+    const users = containers.filter((c) => c.image === img).map((c) => c.name);
+    return users.length > 0 ? users.join(", ") : shortImage(img);
+  });
   return (
-    <div className="flex flex-col gap-3">
-      <SummaryLine
-        label="Pacchetti apt"
-        value={n > 0 ? plural(n, "pacchetto", "pacchetti") : "aggiornati"}
-        action={n > 0 ? <AptUpgradeButton apt={apt} /> : null}
-      >
-        <span className="flex flex-wrap items-center gap-2 text-xs text-muted">
-          {apt.touches_docker.length > 0 && (
-            <Tooltip delay={300}>
-              <Tooltip.Trigger className="rounded-2xl outline-none focus-visible:focus-ring">
-                <Chip size="sm" variant="soft" color="warning">
-                  toccano Docker
-                </Chip>
-              </Tooltip.Trigger>
-              <Tooltip.Content>
-                <p>{apt.touches_docker.join(", ")}</p>
-                <p>Da fare tra un lotto di ricodifica e l'altro.</p>
-              </Tooltip.Content>
-            </Tooltip>
+    <Alert status="accent">
+      <Alert.Indicator />
+      <Alert.Content>
+        <Alert.Title>{plural(updatable.length, "immagine aggiornabile", "immagini aggiornabili")}</Alert.Title>
+        <Alert.Description>
+          {names.join(" · ")}
+          <span className="text-muted"> · {plural(images.length, "immagine controllata", "immagini controllate")}</span>
+        </Alert.Description>
+      </Alert.Content>
+      {projects.length === 1 ? (
+        <ImagesUpdateButton project={projects[0]} label="Aggiorna" count={updatable.length} />
+      ) : projects.length > 1 ? (
+        <ImagesUpdateButton label="Aggiorna tutte" count={updatable.length} />
+      ) : null}
+    </Alert>
+  );
+}
+
+/** Riga calma per ciò che non chiede niente; i controlli falliti in un chip con i dettagli. */
+function CalmLine({ apt, images }: { apt: Part<AptStatus>; images: Part<ImageStatus[]> }) {
+  const aptOk = apt.kind === "ready" && apt.value.packages.length === 0;
+  const imgReady = images.kind === "ready" && images.value.length > 0;
+  const imgOk = imgReady && !images.value.some((i) => i.update_available && !i.error);
+  const failed = images.kind === "ready" ? images.value.filter((i) => i.error) : [];
+  const checkedAt = apt.kind === "ready" ? apt.value.checked_at : null;
+  let text: string | null = null;
+  if (aptOk && imgOk) text = "Tutto aggiornato";
+  else if (aptOk) text = "Pacchetti apt aggiornati";
+  else if (imgOk) text = `Immagini dei container aggiornate (${plural(images.value.length, "controllata", "controllate")})`;
+  if (text === null && failed.length === 0) return null;
+  return (
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+      {text !== null && (
+        <>
+          <StatusDot tone="success" />
+          <span>{text}</span>
+          {aptOk && checkedAt !== null && (
+            <span className="text-muted">
+              · <RelativeTime ms={checkedAt * 1000} prefix="controllato" />
+            </span>
           )}
-          <RelativeTime ms={apt.checked_at * 1000} prefix="controllato" />
-        </span>
-      </SummaryLine>
-      {n > 0 && (
-        <Disclosure>
-          {({ isExpanded }) => (
-            <>
-              <Disclosure.Heading>
-                <Button slot="trigger" size="sm" variant="ghost" className="-ms-2 text-muted">
-                  {isExpanded ? "nascondi pacchetti" : "mostra pacchetti"}
-                  <Disclosure.Indicator />
-                </Button>
-              </Disclosure.Heading>
-              <Disclosure.Content>
-                <ScrollShadow className="max-h-64">
-                  <ul aria-label="Pacchetti apt aggiornabili" className="flex flex-col divide-y divide-separator text-sm">
-                    {apt.packages.map((p) => (
-                      <li key={p.name} className="flex items-baseline justify-between gap-4 py-2">
-                        <span className="font-medium">{p.name}</span>
-                        <span className="min-w-0 text-end text-xs break-all text-muted">
-                          {p.current ? `${p.current} → ` : "nuovo: "}
-                          <span className="text-foreground">{p.candidate}</span>
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                </ScrollShadow>
-              </Disclosure.Content>
-            </>
-          )}
-        </Disclosure>
+        </>
+      )}
+      {failed.length > 0 && (
+        <Tooltip delay={300}>
+          <Tooltip.Trigger className="rounded-2xl outline-none focus-visible:focus-ring">
+            <Chip size="sm" variant="soft" color="warning">
+              {plural(failed.length, "controllo non riuscito", "controlli non riusciti")}
+            </Chip>
+          </Tooltip.Trigger>
+          <Tooltip.Content>
+            {failed.map((i) => (
+              <p key={i.image}>
+                {i.image}: {i.error}
+              </p>
+            ))}
+          </Tooltip.Content>
+        </Tooltip>
       )}
     </div>
-  );
-}
-
-function ImagesSummary({ images }: { images: ImageStatus[] }) {
-  const updatable = images.filter((i) => i.update_available && !i.error);
-  const failed = images.filter((i) => i.error);
-  return (
-    <SummaryLine
-      label="Immagini dei container"
-      value={updatable.length > 0 ? plural(updatable.length, "aggiornabile", "aggiornabili") : "aggiornate"}
-      action={updatable.length > 0 ? <ImagesUpdateButton count={updatable.length} /> : null}
-    >
-      <span className="flex flex-wrap items-center gap-2 text-xs text-muted">
-        <span>{plural(images.length, "immagine controllata", "immagini controllate")}</span>
-        {failed.length > 0 && (
-          <Tooltip delay={300}>
-            <Tooltip.Trigger className="rounded-2xl outline-none focus-visible:focus-ring">
-              <Chip size="sm" variant="soft" color="warning">
-                {plural(failed.length, "controllo non riuscito", "controlli non riusciti")}
-              </Chip>
-            </Tooltip.Trigger>
-            <Tooltip.Content>
-              {failed.map((i) => (
-                <p key={i.image}>
-                  {i.image}: {i.error}
-                </p>
-              ))}
-            </Tooltip.Content>
-          </Tooltip>
-        )}
-      </span>
-    </SummaryLine>
   );
 }
 
@@ -126,8 +144,11 @@ function PackageList({ packages }: { packages: AptPackage[] }) {
       <ul aria-label="Pacchetti da aggiornare" className="flex flex-col divide-y divide-separator">
         {packages.map((p) => (
           <li key={p.name} className="flex items-baseline justify-between gap-4 py-1.5">
-            <span className="font-medium">{p.name}</span>
-            <span className="min-w-0 text-end text-xs break-all text-muted">{p.candidate}</span>
+            <span className="shrink-0 font-medium">{p.name}</span>
+            <span className="min-w-0 text-end text-xs break-all text-muted">
+              {p.current ? `${p.current} → ` : "nuovo: "}
+              <span className="text-foreground">{p.candidate}</span>
+            </span>
           </li>
         ))}
       </ul>
@@ -179,37 +200,46 @@ function AptUpgradeButton({ apt }: { apt: AptStatus }) {
   );
 }
 
-/** "Aggiorna tutte le immagini": tutti i progetti compose tranne quello della dashboard. */
-function ImagesUpdateButton({ count }: { count: number }) {
+/** Aggiornamento delle immagini: di un progetto compose o di tutti (tranne la dashboard). */
+function ImagesUpdateButton({ project, label, count }: { project?: string; label: string; count: number }) {
   const [confirming, setConfirming] = useState(false);
   const jobs = useJobs();
   const update = useApiMutation<Job, ImagesUpdateRequest>("/actions/images-update");
+  const kind = project ? `images:${project}` : "images";
+  const title = project ? `Aggiornamento di ${project}` : "Aggiornamento delle immagini";
   return (
     <>
       <JobButton
-        kind="images"
-        label="Aggiorna tutte le immagini"
+        kind={kind}
+        label={label}
+        ariaLabel={project ? `Aggiorna l'immagine di ${project}` : "Aggiorna tutte le immagini"}
         isPending={update.isPending}
         onPress={() => setConfirming(true)}
       />
       <ConfirmDialog
         isOpen={confirming}
         onOpenChange={setConfirming}
-        title="Aggiornare tutte le immagini?"
+        title={project ? `Aggiornare l'immagine di ${project}?` : "Aggiornare tutte le immagini?"}
         confirmLabel="Aggiorna"
         onConfirm={() =>
-          update.mutate(
-            {},
-            {
-              onSuccess: (job) => jobs.track(job, "images", "Aggiornamento delle immagini"),
-              onError: (err) => showActionError("Aggiornamento non avviato", err),
-            },
-          )
+          update.mutate(project ? { project } : {}, {
+            onSuccess: (job) => jobs.track(job, kind, title),
+            onError: (err) => showActionError("Aggiornamento non avviato", err),
+          })
         }
       >
         <p className="text-muted">
-          {plural(count, "immagine ha", "immagini hanno")} una versione nuova. Per ogni progetto compose: scarica le immagini e
-          ricrea i container, uno alla volta. La dashboard non aggiorna sé stessa.
+          {project ? (
+            <>
+              Scarica la nuova immagine e ricrea i container del progetto{" "}
+              <span className="font-medium text-foreground">{project}</span>: restano fermi per qualche secondo.
+            </>
+          ) : (
+            <>
+              {plural(count, "immagine ha", "immagini hanno")} una versione nuova. Per ogni progetto compose: scarica le immagini
+              e ricrea i container, uno alla volta. La dashboard non aggiorna sé stessa.
+            </>
+          )}
         </p>
       </ConfirmDialog>
     </>
@@ -256,17 +286,13 @@ function RebootButton() {
   );
 }
 
-const skeleton = (
-  <div className="flex flex-col gap-2">
-    <Skeleton className="h-3 w-28 rounded-sm" />
-    <Skeleton className="h-6 w-36 rounded-2xl" />
-    <Skeleton className="h-3 w-48 rounded-sm" />
-  </div>
-);
+const skeleton = <Skeleton className="h-16 w-full rounded-3xl" />;
 
 export function UpdatesCard({ className }: { className?: string }) {
   const apt = useOverviewPart("apt");
   const images = useOverviewPart("images");
+  const containers = useOverviewPart("containers");
+  const containerList = containers.kind === "ready" ? containers.value : [];
   return (
     <BlockCard
       block="aggiornamenti"
@@ -275,9 +301,9 @@ export function UpdatesCard({ className }: { className?: string }) {
       busy={apt.kind === "loading" || images.kind === "loading"}
       actions={<RebootButton />}
     >
-      <div className="grid items-start gap-8 md:grid-cols-2">
+      <div className="flex flex-col gap-3">
         <PartView part={apt} skeleton={skeleton} pending="Primo controllo dei pacchetti in corso.">
-          {(value) => <AptSummary apt={value} />}
+          {(value) => (value.packages.length > 0 ? <AptAlert apt={value} /> : null)}
         </PartView>
         <PartView
           part={images}
@@ -286,8 +312,11 @@ export function UpdatesCard({ className }: { className?: string }) {
           empty="Nessuna immagine da controllare."
           pending="Primo controllo delle immagini in corso."
         >
-          {(value) => <ImagesSummary images={value} />}
+          {(value) =>
+            value.some((i) => i.update_available && !i.error) ? <ImagesAlert images={value} containers={containerList} /> : null
+          }
         </PartView>
+        <CalmLine apt={apt} images={images} />
       </div>
     </BlockCard>
   );

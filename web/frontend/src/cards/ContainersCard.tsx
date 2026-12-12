@@ -1,13 +1,14 @@
-import { Button, Chip, Skeleton, Spinner, Tooltip } from "@heroui/react";
+import { Avatar, Badge, Button, Popover, Skeleton, Spinner, cn } from "@heroui/react";
 import { useState } from "react";
+import { Button as AriaButton } from "react-aria-components";
 import { useApiMutation, useOverviewPart } from "../api/queries";
 import type { ActionResult, Container, ImagesUpdateRequest, Job, RestartRequest } from "../api/types";
 import { showActionError, showResult } from "../components/ActionResult";
+import { BlockCard, PartView } from "../components/Card";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { JobButton, useJobs } from "../components/JobLog";
-import { BlockCard, PartView } from "../components/Card";
 import { ShowMore } from "../components/ShowMore";
-import { StatusDot, type Tone } from "../components/StatusDot";
+import type { Tone } from "../components/StatusDot";
 
 const STATE_IT: Record<Container["state"], string> = {
   running: "avviato",
@@ -31,16 +32,24 @@ export function containerStatus(c: Container): { label: string; tone: Tone; rank
   return { label: "avviato", tone: "success", rank: 4 };
 }
 
-const CHIP_COLOR: Record<Tone, "success" | "warning" | "danger" | "default"> = {
-  success: "success",
-  warning: "warning",
-  danger: "danger",
-  default: "default",
-};
-
 /** Un container è "ok" se gira e non ha un healthcheck fallito o in corso. */
 function isOk(c: Container) {
   return containerStatus(c).tone === "success";
+}
+
+const STATE_TEXT: Record<Tone, string> = {
+  danger: "text-danger-soft-foreground",
+  warning: "text-warning-soft-foreground",
+  success: "text-muted",
+  default: "text-muted",
+};
+
+/** Iniziali per l'avatar: "qbittorrent" → "QB", "my-app" → "MA". */
+export function initials(name: string): string {
+  const parts = name.split(/[-_.\s]+/).filter(Boolean);
+  const [a, b] = parts;
+  const text = a && b ? a.charAt(0) + b.charAt(0) : name.slice(0, 2);
+  return text.toUpperCase();
 }
 
 function RestartIcon() {
@@ -51,145 +60,150 @@ function RestartIcon() {
   );
 }
 
-/** ↻ del singolo container (solo `restartable`): conferma, poi esito in un toast. */
-function RestartButton({ name }: { name: string }) {
-  const [confirming, setConfirming] = useState(false);
+/**
+ * Tessera di un container (spec §5.5, variante D scelta dal proprietario): avatar con le
+ * iniziali nel colore dello stato, nome, stato a parole; "aggiornabile" è il pallino sul
+ * l'avatar. La tessera è un pulsante che apre un Popover con i dettagli e le azioni
+ * (↻ Riavvia per i `restartable`, "Aggiorna immagine" se c'è una versione nuova e il
+ * progetto compose è noto e non escluso): una sola fermata di tabulazione per tessera, va
+ * anche col tocco, e le azioni non compaiono e spariscono sotto al cursore.
+ */
+function ContainerTile({ c, updatable }: { c: Container; updatable: boolean }) {
+  const status = containerStatus(c);
+  const jobs = useJobs();
+  const [open, setOpen] = useState(false);
+  const [confirm, setConfirm] = useState<"restart" | "update" | null>(null);
   const restart = useApiMutation<ActionResult, RestartRequest>("/actions/container-restart");
+  const update = useApiMutation<Job, ImagesUpdateRequest>("/actions/images-update");
+  // il progetto della dashboard e i container fuori da compose non si aggiornano da qui
+  const project = c.restartable && c.project && c.project_dir ? c.project : null;
+  const jobKind = project ? `images:${project}` : "";
+  const updating = project !== null && jobs.isRunning(jobKind);
+  const busy = restart.isPending || updating;
+  const stateText = restart.isPending ? "riavvio…" : updating ? "aggiornamento…" : updatable && status.tone === "success" ? "aggiornabile" : status.label;
+  const jobTitle = `Aggiornamento di ${c.name}`;
+
+  const ask = (what: "restart" | "update") => {
+    setOpen(false);
+    setConfirm(what);
+  };
+
   return (
-    <>
-      <Tooltip delay={400}>
-        <Button
-          isIconOnly
-          size="sm"
-          variant="ghost"
-          aria-label={`Riavvia ${name}`}
-          className="text-muted data-[hovered=true]:text-foreground"
-          isPending={restart.isPending}
-          onPress={() => setConfirming(true)}
+    <li className="flex">
+      <Popover isOpen={open} onOpenChange={setOpen}>
+        <AriaButton
+          aria-label={`${c.name}, ${status.label}${updatable ? ", aggiornabile" : ""}`}
+          data-tone={status.tone}
+          className={cn(
+            "flex w-full cursor-(--cursor-interactive) flex-col items-center justify-center gap-1.5 rounded-2xl border border-separator px-2 py-3 text-center outline-none",
+            "transition-colors motion-reduce:transition-none data-[hovered=true]:bg-default/60 data-[pressed=true]:bg-default focus-visible:focus-ring",
+          )}
         >
-          {({ isPending }) => (isPending ? <Spinner size="sm" color="current" /> : <RestartIcon />)}
-        </Button>
-        <Tooltip.Content>
-          <p>Riavvia</p>
-        </Tooltip.Content>
-      </Tooltip>
+          <Badge.Anchor>
+            <Avatar size="md" variant="soft" color={status.tone === "default" ? "default" : status.tone} aria-hidden="true">
+              <Avatar.Fallback>{busy ? <Spinner size="sm" color="current" /> : initials(c.name)}</Avatar.Fallback>
+            </Avatar>
+            {updatable && <Badge color="accent" size="sm" placement="top-right" aria-hidden="true" className="rounded-full" />}
+          </Badge.Anchor>
+          <span className="w-full truncate text-sm font-medium">{c.name}</span>
+          <span className={cn("w-full truncate text-xs", updatable && status.tone === "success" ? "text-accent-soft-foreground" : STATE_TEXT[status.tone])}>
+            {stateText}
+          </span>
+        </AriaButton>
+        <Popover.Content placement="bottom" className="w-72">
+          <Popover.Dialog aria-label={c.name} className="flex flex-col gap-3">
+            <div className="flex flex-col gap-1">
+              <Popover.Heading className="font-semibold">{c.name}</Popover.Heading>
+              <p className={cn("text-sm", STATE_TEXT[status.tone] === "text-muted" ? "text-foreground" : STATE_TEXT[status.tone])}>
+                {status.label}
+                {updatable && " · versione nuova disponibile"}
+              </p>
+            </div>
+            <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
+              <dt className="text-muted">Immagine</dt>
+              <dd className="break-all">{c.image}</dd>
+              <dt className="text-muted">Docker</dt>
+              <dd>{c.status_text}</dd>
+              {c.project && (
+                <>
+                  <dt className="text-muted">Progetto</dt>
+                  <dd>{c.project}</dd>
+                </>
+              )}
+            </dl>
+            {(c.restartable || (updatable && project)) && (
+              <div className="flex flex-wrap gap-2 border-t border-separator pt-3">
+                {c.restartable && (
+                  <Button size="sm" variant="secondary" isDisabled={restart.isPending} onPress={() => ask("restart")}>
+                    <RestartIcon />
+                    Riavvia
+                  </Button>
+                )}
+                {updatable && project && (
+                  <JobButton kind={jobKind} label="Aggiorna immagine" isPending={update.isPending} onPress={() => ask("update")} />
+                )}
+              </div>
+            )}
+            {!c.restartable && <p className="text-xs text-muted">La dashboard non riavvia né aggiorna sé stessa.</p>}
+          </Popover.Dialog>
+        </Popover.Content>
+      </Popover>
       <ConfirmDialog
-        isOpen={confirming}
-        onOpenChange={setConfirming}
-        title={`Riavviare ${name}?`}
+        isOpen={confirm === "restart"}
+        onOpenChange={(o) => !o && setConfirm(null)}
+        title={`Riavviare ${c.name}?`}
         confirmLabel="Riavvia"
         tone="danger"
         onConfirm={() =>
           restart.mutate(
-            { name },
-            { onSuccess: (r) => showResult(r), onError: (err) => showActionError(`${name} non riavviato`, err) },
+            { name: c.name },
+            { onSuccess: (r) => showResult(r), onError: (err) => showActionError(`${c.name} non riavviato`, err) },
           )
         }
       >
         <p className="text-muted">Il servizio resta fermo per qualche secondo.</p>
       </ConfirmDialog>
-    </>
-  );
-}
-
-/** "Aggiorna" dell'immagine di un container: aggiorna il suo progetto compose, poi il log. */
-function UpdateImageButton({ c, project }: { c: Container; project: string }) {
-  const [confirming, setConfirming] = useState(false);
-  const jobs = useJobs();
-  const update = useApiMutation<Job, ImagesUpdateRequest>("/actions/images-update");
-  const title = `Aggiornamento di ${c.name}`;
-  return (
-    <>
-      <Tooltip delay={400}>
-        <JobButton
-          kind={`images:${project}`}
-          label="Aggiorna"
-          ariaLabel={`Aggiorna l'immagine di ${c.name}`}
-          variant="ghost"
-          className="text-accent-soft-foreground data-[hovered=true]:bg-accent-soft"
-          isPending={update.isPending}
-          onPress={() => setConfirming(true)}
-        />
-        <Tooltip.Content>
-          <p>Nuova versione di {c.image}</p>
-        </Tooltip.Content>
-      </Tooltip>
-      <ConfirmDialog
-        isOpen={confirming}
-        onOpenChange={setConfirming}
-        title={`Aggiornare l'immagine di ${c.name}?`}
-        confirmLabel="Aggiorna"
-        onConfirm={() =>
-          update.mutate(
-            { project },
-            {
-              onSuccess: (job) => jobs.track(job, `images:${project}`, title),
-              onError: (err) => showActionError("Aggiornamento non avviato", err),
-            },
-          )
-        }
-      >
-        <p className="text-muted">
-          Scarica la nuova immagine e ricrea i container del progetto <span className="font-medium text-foreground">{project}</span>:
-          restano fermi per qualche secondo.
-        </p>
-      </ConfirmDialog>
-    </>
-  );
-}
-
-function ContainerRow({ c, updatable }: { c: Container; updatable: boolean }) {
-  const status = containerStatus(c);
-  const ok = status.tone === "success";
-  // il progetto della dashboard e i container fuori da compose non si aggiornano da qui
-  const project = c.restartable && c.project && c.project_dir ? c.project : null;
-  return (
-    <li className="flex min-h-9 items-center gap-3 py-1">
-      <StatusDot tone={status.tone} />
-      <Tooltip delay={400}>
-        <Tooltip.Trigger className="min-w-0 rounded-sm outline-none focus-visible:focus-ring">
-          <span className={ok ? "block truncate" : "block truncate font-medium"}>{c.name}</span>
-        </Tooltip.Trigger>
-        <Tooltip.Content>
-          <p>{c.image}</p>
-          <p>Docker: {c.status_text}</p>
-          {c.project && <p>Progetto compose: {c.project}</p>}
-        </Tooltip.Content>
-      </Tooltip>
-      <span className="ms-auto flex shrink-0 items-center gap-1.5">
-        {updatable &&
-          (project ? (
-            <UpdateImageButton c={c} project={project} />
-          ) : (
-            <Chip size="sm" variant="soft" color="accent">
-              aggiornabile
-            </Chip>
-          ))}
-        {ok ? (
-          <span className="sr-only">{status.label}</span>
-        ) : (
-          <Chip size="sm" variant="soft" color={CHIP_COLOR[status.tone]}>
-            {status.label}
-          </Chip>
-        )}
-        {c.restartable ? <RestartButton name={c.name} /> : <span aria-hidden="true" className="size-8" />}
-      </span>
+      {project && (
+        <ConfirmDialog
+          isOpen={confirm === "update"}
+          onOpenChange={(o) => !o && setConfirm(null)}
+          title={`Aggiornare l'immagine di ${c.name}?`}
+          confirmLabel="Aggiorna"
+          onConfirm={() =>
+            update.mutate(
+              { project },
+              {
+                onSuccess: (job) => jobs.track(job, jobKind, jobTitle),
+                onError: (err) => showActionError("Aggiornamento non avviato", err),
+              },
+            )
+          }
+        >
+          <p className="text-muted">
+            Scarica la nuova immagine e ricrea i container del progetto{" "}
+            <span className="font-medium text-foreground">{project}</span>: restano fermi per qualche secondo.
+          </p>
+        </ConfirmDialog>
+      )}
     </li>
   );
 }
 
+const TILE_GRID = "grid grid-cols-[repeat(auto-fill,minmax(7.5rem,1fr))] gap-3";
+
 const skeleton = (
-  <>
+  <div className={TILE_GRID}>
     {[0, 1, 2, 3, 4, 5].map((i) => (
-      <div key={i} className="flex items-center gap-3 py-1.5">
-        <Skeleton className="size-2 rounded-full" />
-        <Skeleton className="h-4 w-40 rounded-sm" />
+      <div key={i} className="flex flex-col items-center gap-2 rounded-2xl border border-separator px-2 py-3">
+        <Skeleton className="size-10 rounded-2xl" />
+        <Skeleton className="h-4 w-20 rounded-sm" />
+        <Skeleton className="h-3 w-12 rounded-sm" />
       </div>
     ))}
-  </>
+  </div>
 );
 
-const CONTAINER_LIMIT = 8;
+const CONTAINER_LIMIT = 12;
 
 export function ContainersCard({ className }: { className?: string }) {
   const part = useOverviewPart("containers");
@@ -219,8 +233,8 @@ export function ContainersCard({ className }: { className?: string }) {
               items={sorted}
               limit={CONTAINER_LIMIT}
               fill
-              className="flex flex-col"
-              render={(c) => <ContainerRow key={c.name} c={c} updatable={updatable.has(c.image)} />}
+              className={TILE_GRID}
+              render={(c) => <ContainerTile key={c.name} c={c} updatable={updatable.has(c.image)} />}
             />
           );
         }}
