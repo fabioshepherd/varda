@@ -24,6 +24,8 @@ Controlla che sulla Pi ci sia tutto:
 - qBittorrent nel suo container, compose in `/home/pi/docker/qbittorrent`;
 - `git` e `curl` (`sudo apt install git curl` se mancano).
 
+Nella guida `/home/pi` è un esempio: usa la home del tuo utente sulla Pi.
+
 Nella console di Tailscale (<https://login.tailscale.com/admin/dns>):
 
 1. MagicDNS deve essere attivo;
