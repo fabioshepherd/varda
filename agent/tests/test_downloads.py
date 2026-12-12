@@ -1,0 +1,335 @@
+import json
+import logging
+from urllib.parse import parse_qs
+
+import httpx
+import pytest
+from pydantic import ValidationError
+
+from pokedex_azioni.config import Config, LockedRule
+from pokedex_azioni.downloads import (
+    MagnetRequest,
+    QbitAuthError,
+    QbitClient,
+    setup_problems,
+)
+
+BASE = "http://qbit.test:8080"
+HEX40 = "a" * 40
+BASE32 = "A" * 32
+HEX64 = "b" * 64
+NOW = 1_800_000_000
+
+
+@pytest.fixture
+def cfg() -> Config:
+    return Config(allowed_login="fabio@example.com", locked_rules=[LockedRule(port="22")])
+
+
+class FakeQbit:
+    """Server qBittorrent minimo: registra le richieste e tiene lo stato."""
+
+    def __init__(self, torrents=None, categories=None, prefs=None, login_ok=True):
+        self.torrents = torrents or []
+        self.categories = categories if categories is not None else {}
+        self.prefs = prefs if prefs is not None else {}
+        self.login_ok = login_ok
+        self.requests: list[httpx.Request] = []
+        self.forbidden_next = 0
+        self.logins = 0
+
+    def paths(self) -> list[str]:
+        return [r.url.path for r in self.requests]
+
+    def form(self, req: httpx.Request) -> dict[str, str]:
+        body = req.content.decode(errors="replace")
+        return {k: v[0] for k, v in parse_qs(body).items()}
+
+    def __call__(self, req: httpx.Request) -> httpx.Response:
+        self.requests.append(req)
+        path = req.url.path
+        if path == "/api/v2/auth/login":
+            self.logins += 1
+            return httpx.Response(200, text="Ok." if self.login_ok else "Fails.")
+        if self.forbidden_next:
+            self.forbidden_next -= 1
+            return httpx.Response(403, text="Forbidden")
+        if path == "/api/v2/torrents/info":
+            return httpx.Response(200, json=self.torrents)
+        if path == "/api/v2/torrents/categories":
+            return httpx.Response(200, json=self.categories)
+        if path == "/api/v2/app/preferences":
+            return httpx.Response(200, json=self.prefs)
+        if path in ("/api/v2/torrents/createCategory", "/api/v2/torrents/editCategory"):
+            f = self.form(req)
+            self.categories[f["category"]] = {"name": f["category"], "savePath": f["savePath"]}
+            return httpx.Response(200)
+        if path == "/api/v2/app/setPreferences":
+            self.prefs.update(json.loads(self.form(req)["json"]))
+            return httpx.Response(200)
+        return httpx.Response(200)
+
+
+def client(fake: FakeQbit) -> QbitClient:
+    return QbitClient(BASE, "u", "secret", transport=httpx.MockTransport(fake))
+
+
+def row(**kw):
+    base = {
+        "hash": "h1",
+        "name": "Film",
+        "category": "film",
+        "progress": 0.5,
+        "dlspeed": 100,
+        "upspeed": 5,
+        "state": "downloading",
+        "eta": 60,
+        "last_activity": NOW,
+    }
+    return base | kw
+
+
+def test_login_is_lazy_and_sends_referer():
+    fake = FakeQbit(torrents=[row()])
+    c = client(fake)
+    assert fake.requests == []
+    c.torrents(now=NOW)
+    assert fake.paths() == ["/api/v2/auth/login", "/api/v2/torrents/info"]
+    assert fake.requests[0].headers["Referer"] == BASE
+    assert fake.form(fake.requests[0]) == {"username": "u", "password": "secret"}
+
+
+def test_login_failure_raises_auth_error():
+    c = client(FakeQbit(login_ok=False))
+    with pytest.raises(QbitAuthError) as exc:
+        c.torrents(now=NOW)
+    assert "secret" not in str(exc.value)
+
+
+def test_http_errors_propagate():
+    def handler(req):
+        if req.url.path == "/api/v2/auth/login":
+            return httpx.Response(200, text="Ok.")
+        return httpx.Response(500)
+
+    c = QbitClient(BASE, "u", "p", transport=httpx.MockTransport(handler))
+    with pytest.raises(httpx.HTTPStatusError):
+        c.torrents(now=NOW)
+
+
+def test_add_magnet_sends_category_and_autotmm():
+    fake = FakeQbit()
+    uri = f"magnet:?xt=urn:btih:{HEX40}&dn=x"
+    client(fake).add_magnet(uri, "film")
+    req = fake.requests[-1]
+    assert req.url.path == "/api/v2/torrents/add"
+    assert req.headers["content-type"].startswith("multipart/form-data")
+    body = req.content.decode()
+    for needle in (
+        'name="urls"',
+        uri,
+        'name="category"',
+        "film",
+        'name="autoTMM"',
+        "true",
+    ):
+        assert needle in body
+
+
+def test_add_magnet_does_not_log_uri(caplog):
+    fake = FakeQbit()
+    uri = f"magnet:?xt=urn:btih:{HEX40}&dn=segreto"
+    with caplog.at_level(logging.DEBUG):
+        client(fake).add_magnet(uri, "serie")
+    assert "segreto" not in caplog.text
+    assert uri not in caplog.text
+
+
+def test_relogin_once_on_403():
+    fake = FakeQbit(torrents=[row()])
+    c = client(fake)
+    c.torrents(now=NOW)
+    fake.forbidden_next = 1
+    assert len(c.torrents(now=NOW)) == 1
+    assert fake.logins == 2
+
+
+def test_persistent_403_raises_after_one_retry():
+    fake = FakeQbit()
+    c = client(fake)
+    c.torrents(now=NOW)
+    fake.forbidden_next = 5
+    with pytest.raises(httpx.HTTPStatusError):
+        c.torrents(now=NOW)
+    assert fake.logins == 2
+
+
+def test_torrent_fields_and_eta():
+    fake = FakeQbit(torrents=[row(), row(hash="h2", eta=8640000)])
+    t1, t2 = client(fake).torrents(now=NOW)
+    assert (t1.hash, t1.name, t1.category, t1.progress) == ("h1", "Film", "film", 0.5)
+    assert (t1.dlspeed, t1.upspeed, t1.state, t1.eta_s, t1.problem) == (
+        100,
+        5,
+        "downloading",
+        60,
+        None,
+    )
+    assert t2.eta_s is None
+
+
+def test_stalled_after_6h_is_bloccato(cfg):
+    old = NOW - 6 * 3600 - 1
+    recent = NOW - 6 * 3600 + 60
+    fake = FakeQbit(
+        torrents=[
+            row(hash="a", state="stalledDL", last_activity=old),
+            row(hash="b", state="metaDL", last_activity=old),
+            row(hash="c", state="stalledDL", last_activity=recent),
+            row(hash="d", state="downloading", last_activity=old),
+        ]
+    )
+    got = {t.hash: t.problem for t in client(fake).torrents(now=NOW, stalled_hours=6)}
+    assert got == {"a": "bloccato", "b": "bloccato", "c": None, "d": None}
+
+
+def test_stalled_hours_follows_config(cfg):
+    fake = FakeQbit(torrents=[row(state="stalledDL", last_activity=NOW - 3 * 3600)])
+    c = client(fake)
+    assert c.torrents(now=NOW, stalled_hours=2)[0].problem == "bloccato"
+    assert c.torrents(now=NOW, stalled_hours=cfg.qbit_stalled_hours)[0].problem is None
+
+
+def test_missing_files_is_errore():
+    fake = FakeQbit(torrents=[row(hash="a", state="error"), row(hash="b", state="missingFiles")])
+    assert [t.problem for t in client(fake).torrents(now=NOW)] == ["errore", "errore"]
+
+
+def test_malformed_rows_are_skipped_and_logged(caplog):
+    fake = FakeQbit(torrents=[row(hash="ok"), {"hash": "x"}, "boh", row(progress="abc")])
+    with caplog.at_level(logging.WARNING):
+        got = client(fake).torrents(now=NOW)
+    assert [t.hash for t in got] == ["ok"]
+    assert "ignorat" in caplog.text
+
+
+def test_non_list_torrents_is_error():
+    fake = FakeQbit(torrents={"a": 1})
+    with pytest.raises(RuntimeError):
+        client(fake).torrents(now=NOW)
+
+
+@pytest.mark.parametrize(
+    "uri",
+    [
+        f"magnet:?xt=urn:btih:{HEX40}",
+        f"magnet:?dn=x&xt=urn:btih:{HEX40.upper()}&tr=udp%3A%2F%2Fx",
+        f"magnet:?xt=urn:btih:{BASE32}",
+        f"magnet:?xt=urn:btmh:1220{HEX64}",
+    ],
+)
+def test_magnet_valid(uri):
+    assert MagnetRequest(uri=uri, kind="film").uri == uri
+
+
+@pytest.mark.parametrize(
+    "uri",
+    [
+        f"http://example.com/?xt=urn:btih:{HEX40}",
+        "magnet:?dn=x",
+        "magnet:?xt=urn:btih:abc",
+        f"magnet:?xt=urn:btih:{'g' * 40}",
+        f"magnet:?xt=urn:btmh:1220{'b' * 63}",
+        f"magnet:?xt=urn:btmh:1221{HEX64}",
+        "magnet:?xt=urn:btih:" + HEX40 + "&dn=" + "x" * 8200,
+        "",
+    ],
+)
+def test_magnet_invalid(uri):
+    with pytest.raises(ValidationError):
+        MagnetRequest(uri=uri, kind="film")
+
+
+def test_magnet_length_limit_boundary():
+    prefix = f"magnet:?xt=urn:btih:{HEX40}&dn="
+    ok = prefix + "x" * (8192 - len(prefix))
+    assert MagnetRequest(uri=ok, kind="serie").uri == ok
+    with pytest.raises(ValidationError):
+        MagnetRequest(uri=ok + "x", kind="serie")
+
+
+def test_magnet_kind_restricted():
+    with pytest.raises(ValidationError):
+        MagnetRequest(uri=f"magnet:?xt=urn:btih:{HEX40}", kind="musica")
+
+
+def test_categories_maps_name_to_save_path():
+    fake = FakeQbit(categories={"film": {"name": "film", "savePath": "/movies"}})
+    assert client(fake).categories() == {"film": "/movies"}
+
+
+def test_setup_problems_reports_missing_category_and_temp_path(cfg):
+    fake = FakeQbit(
+        categories={"film": {"name": "film", "savePath": "/movies"}},
+        prefs={"temp_path_enabled": False, "temp_path": "", "auto_tmm_enabled": False},
+    )
+    problems = setup_problems(client(fake), cfg)
+    assert "categoria 'serie' assente" in problems
+    assert "cartella temporanea non attiva" in problems
+    assert "gestione automatica dei torrent non attiva" in problems
+    assert not any("film" in p for p in problems)
+    assert not any(p.startswith("modifica") for p in problems)
+    assert all("Category" not in r.url.path for r in fake.requests)
+    assert "/api/v2/app/setPreferences" not in fake.paths()
+
+
+def test_setup_problems_wrong_save_path_and_temp_path(cfg):
+    fake = FakeQbit(
+        categories={
+            "film": {"name": "film", "savePath": "/altro"},
+            "serie": {"name": "serie", "savePath": "/tv"},
+        },
+        prefs={"temp_path_enabled": True, "temp_path": "/x", "auto_tmm_enabled": True},
+    )
+    problems = setup_problems(client(fake), cfg)
+    assert "categoria 'film' con percorso '/altro' invece di '/movies'" in problems
+    assert "cartella temporanea '/x' invece di '/downloads/incomplete'" in problems
+    assert len(problems) == 2
+
+
+def test_setup_ok_has_no_problems(cfg):
+    fake = FakeQbit(
+        categories={
+            "film": {"name": "film", "savePath": "/movies"},
+            "serie": {"name": "serie", "savePath": "/tv"},
+        },
+        prefs={
+            "temp_path_enabled": True,
+            "temp_path": "/downloads/incomplete",
+            "auto_tmm_enabled": True,
+        },
+    )
+    assert setup_problems(client(fake), cfg) == []
+
+
+def test_ensure_setup_is_idempotent(cfg):
+    fake = FakeQbit(
+        categories={"film": {"name": "film", "savePath": "/old"}},
+        prefs={"temp_path_enabled": False, "temp_path": "", "auto_tmm_enabled": False},
+    )
+    c = client(fake)
+    changes = c.ensure_setup(cfg)
+    assert changes
+    assert "/api/v2/torrents/createCategory" in fake.paths()  # serie
+    assert "/api/v2/torrents/editCategory" in fake.paths()  # film
+    assert fake.categories["film"]["savePath"] == "/movies"
+    assert fake.categories["serie"]["savePath"] == "/tv"
+    assert fake.prefs["temp_path_enabled"] is True
+    assert fake.prefs["temp_path"] == "/downloads/incomplete"
+    assert fake.prefs["auto_tmm_enabled"] is True
+    assert setup_problems(c, cfg) == []
+    fake.requests.clear()
+    assert c.ensure_setup(cfg) == []
+    assert not any(
+        p.endswith(("createCategory", "editCategory", "setPreferences")) for p in fake.paths()
+    )

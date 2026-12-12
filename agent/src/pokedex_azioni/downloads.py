@@ -1,0 +1,207 @@
+import json
+import logging
+import re
+import time
+from typing import Literal
+from urllib.parse import parse_qsl
+
+import httpx
+from pydantic import BaseModel, field_validator
+
+from pokedex_azioni.config import Config
+
+logger = logging.getLogger(__name__)
+
+TIMEOUT_S = 5.0
+MAX_MAGNET_LEN = 8192
+ETA_INFINITE = 8640000  # valore di qBittorrent per "nessuna stima"
+ERROR_STATES = {"error", "missingFiles"}
+STALLED_STATES = {"stalledDL", "metaDL"}
+
+_BTIH_RE = re.compile(r"^urn:btih:(?:[0-9a-fA-F]{40}|[A-Za-z2-7]{32})$")
+_BTMH_RE = re.compile(r"^urn:btmh:1220[0-9a-fA-F]{64}$")
+
+
+class QbitAuthError(Exception):
+    """qBittorrent ha rifiutato le credenziali."""
+
+
+class Torrent(BaseModel):
+    hash: str
+    name: str
+    category: str
+    progress: float
+    dlspeed: int
+    upspeed: int
+    state: str
+    eta_s: int | None
+    problem: Literal["errore", "bloccato"] | None
+
+
+class MagnetRequest(BaseModel):
+    uri: str
+    kind: Literal["film", "serie"]
+
+    @field_validator("uri")
+    @classmethod
+    def _check_uri(cls, uri: str) -> str:
+        if len(uri) > MAX_MAGNET_LEN:
+            raise ValueError("magnet troppo lungo")
+        if not uri.startswith("magnet:?"):
+            raise ValueError("non è un magnet link")
+        for key, value in parse_qsl(uri[len("magnet:?") :]):
+            if key == "xt" and (_BTIH_RE.match(value) or _BTMH_RE.match(value)):
+                return uri
+        raise ValueError("magnet senza hash valido (xt=urn:btih: o urn:btmh:)")
+
+
+def _problem(state: str, last_activity: int, now: int, stalled_hours: int):
+    if state in ERROR_STATES:
+        return "errore"
+    if state in STALLED_STATES and now - last_activity > stalled_hours * 3600:
+        return "bloccato"
+    return None
+
+
+class QbitClient:
+    """Client sincrono per la WebUI API v2; login pigro, un nuovo login su 403."""
+
+    def __init__(
+        self,
+        base_url: str,
+        user: str,
+        password: str,
+        transport: httpx.BaseTransport | None = None,
+    ):
+        self._user = user
+        self._password = password
+        self._logged_in = False
+        self._http = httpx.Client(
+            base_url=base_url.rstrip("/"),
+            headers={"Referer": base_url.rstrip("/")},  # protezione CSRF di qBittorrent
+            timeout=TIMEOUT_S,
+            transport=transport,
+        )
+
+    def close(self) -> None:
+        self._http.close()
+
+    def _login(self) -> None:
+        res = self._http.post(
+            "/api/v2/auth/login", data={"username": self._user, "password": self._password}
+        )
+        res.raise_for_status()
+        if res.text.strip() != "Ok.":
+            raise QbitAuthError("login a qBittorrent rifiutato")
+        self._logged_in = True
+
+    def _request(self, method: str, path: str, **kwargs) -> httpx.Response:
+        if not self._logged_in:
+            self._login()
+        res = self._http.request(method, path, **kwargs)
+        if res.status_code == 403:
+            self._login()
+            res = self._http.request(method, path, **kwargs)
+        res.raise_for_status()
+        return res
+
+    def torrents(self, now: int | None = None, stalled_hours: int = 6) -> list[Torrent]:
+        now = int(time.time()) if now is None else now
+        data = self._request("GET", "/api/v2/torrents/info").json()
+        if not isinstance(data, list):
+            raise RuntimeError("risposta di qBittorrent inattesa: torrents/info non è una lista")
+        out: list[Torrent] = []
+        for item in data:
+            try:
+                out.append(_parse_torrent(item, now, stalled_hours))
+            except (ValueError, KeyError, TypeError) as e:
+                logger.warning("torrent ignorato (%s): %.200s", e, item)
+        return out
+
+    def add_magnet(self, uri: str, category: str) -> None:
+        # multipart come da WebUI API; l'URI non viene mai scritto nei log
+        fields = {"urls": (None, uri), "category": (None, category), "autoTMM": (None, "true")}
+        self._request("POST", "/api/v2/torrents/add", files=fields)
+        logger.info("magnet aggiunto in categoria %s", category)
+
+    def categories(self) -> dict[str, str]:
+        data = self._request("GET", "/api/v2/torrents/categories").json()
+        return {name: str(info.get("savePath", "")) for name, info in data.items()}
+
+    def preferences(self) -> dict:
+        return self._request("GET", "/api/v2/app/preferences").json()
+
+    def ensure_setup(self, cfg: Config) -> list[str]:
+        changes: list[str] = []
+        existing = self.categories()
+        for name, path in cfg.qbit_categories.items():
+            if name not in existing:
+                self._request(
+                    "POST",
+                    "/api/v2/torrents/createCategory",
+                    data={"category": name, "savePath": path},
+                )
+                changes.append(f"categoria '{name}' creata")
+            elif existing[name] != path:
+                self._request(
+                    "POST",
+                    "/api/v2/torrents/editCategory",
+                    data={"category": name, "savePath": path},
+                )
+                changes.append(f"categoria '{name}' aggiornata a '{path}'")
+        wanted = _wanted_prefs(cfg)
+        prefs = self.preferences()
+        diff = {k: v for k, v in wanted.items() if prefs.get(k) != v}
+        if diff:
+            self._request("POST", "/api/v2/app/setPreferences", data={"json": json.dumps(diff)})
+            changes.append("impostazioni aggiornate: " + ", ".join(sorted(diff)))
+        return changes
+
+
+def _wanted_prefs(cfg: Config) -> dict:
+    return {
+        "temp_path_enabled": True,
+        "temp_path": cfg.qbit_temp_path,
+        "auto_tmm_enabled": True,
+    }
+
+
+def _parse_torrent(item, now: int, stalled_hours: int) -> Torrent:
+    if not isinstance(item, dict):
+        raise ValueError("la riga non è un oggetto JSON")
+    state = item["state"]
+    eta = item.get("eta")
+    return Torrent(
+        hash=item["hash"],
+        name=item["name"],
+        category=item.get("category", ""),
+        progress=item["progress"],
+        dlspeed=item["dlspeed"],
+        upspeed=item["upspeed"],
+        state=state,
+        eta_s=None if eta is None or eta >= ETA_INFINITE else eta,
+        problem=_problem(state, int(item.get("last_activity", now)), now, stalled_hours),
+    )
+
+
+def setup_problems(client: QbitClient, cfg: Config) -> list[str]:
+    """Confronta la configurazione di qBittorrent con quella attesa, senza modificarla."""
+    problems: list[str] = []
+    existing = client.categories()
+    for name, path in cfg.qbit_categories.items():
+        if name not in existing:
+            problems.append(f"categoria '{name}' assente")
+        elif existing[name] != path:
+            problems.append(
+                f"categoria '{name}' con percorso '{existing[name]}' invece di '{path}'"
+            )
+    prefs = client.preferences()
+    if not prefs.get("temp_path_enabled"):
+        problems.append("cartella temporanea non attiva")
+    elif prefs.get("temp_path") != cfg.qbit_temp_path:
+        problems.append(
+            f"cartella temporanea '{prefs.get('temp_path')}' invece di '{cfg.qbit_temp_path}'"
+        )
+    if not prefs.get("auto_tmm_enabled"):
+        problems.append("gestione automatica dei torrent non attiva")
+    return problems
