@@ -2,7 +2,7 @@ import type { RuleSpec, UfwRule } from "../../api/types";
 
 /**
  * Regole del modulo firewall. Rispecchiano i controlli dell'agente
- * (`pokedex_azioni/firewall.py`: `RuleSpec`, `_port_numbers`, `_check_allowed`) per dire
+ * (`varda_azioni/firewall.py`: `RuleSpec`, `_port_numbers`, `_check_allowed`) per dire
  * subito cosa non va; l'autorità resta l'agente, che rifiuta comunque con 400/409.
  */
 

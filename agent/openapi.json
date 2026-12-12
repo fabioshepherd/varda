@@ -1,7 +1,7 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "pokedex-agent",
+    "title": "varda-agent",
     "version": "0.1.0"
   },
   "paths": {
@@ -1469,7 +1469,7 @@
           "access_ports"
         ],
         "title": "Settings",
-        "description": "Valori di `/etc/pokedex-agent/config.toml` che l'interfaccia usa (soglie per i colori,\ncategorie, porte d'accesso, finestra del firewall): l'interfaccia non li duplica."
+        "description": "Valori di `/etc/varda-agent/config.toml` che l'interfaccia usa (soglie per i colori,\ncategorie, porte d'accesso, finestra del firewall): l'interfaccia non li duplica."
       },
       "SshEvent": {
         "properties": {

@@ -4,29 +4,29 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from pokedex_agent.db import Db
-from pokedex_azioni import firewall as fw
-from pokedex_azioni.config import AGENT_BIN, Config, LockedRule
-from pokedex_azioni.containers import Container, PublishedPort
-from pokedex_azioni.firewall import RuleSpec, UfwRule
-from pokedex_azioni.models import ActionError
-from pokedex_azioni.runner import CommandTimeout, FakeRunner, RunResult, ToolMissing
+from varda_agent.db import Db
+from varda_azioni import firewall as fw
+from varda_azioni.config import AGENT_BIN, Config, LockedRule
+from varda_azioni.containers import Container, PublishedPort
+from varda_azioni.firewall import RuleSpec, UfwRule
+from varda_azioni.models import ActionError
+from varda_azioni.runner import CommandTimeout, FakeRunner, RunResult, ToolMissing
 
 FIXTURES = Path(__file__).parent / "fixtures"
 NOW = 1_700_000_000
 OK = RunResult(0, "", "")
 STATUS = ("ufw", "status", "numbered")
-RESET = ("systemctl", "reset-failed", "pokedex-fw-rollback.timer", "pokedex-fw-rollback.service")
+RESET = ("systemctl", "reset-failed", "varda-fw-rollback.timer", "varda-fw-rollback.service")
 TIMER = (
     "systemd-run",
-    "--unit=pokedex-fw-rollback",
+    "--unit=varda-fw-rollback",
     "--on-active=120",
     "--timer-property=AccuracySec=1s",
     AGENT_BIN,
     "fw-revert",
 )
-STOP = ("systemctl", "stop", "pokedex-fw-rollback.timer")
-IS_ACTIVE = ("systemctl", "is-active", "pokedex-fw-rollback.timer")
+STOP = ("systemctl", "stop", "varda-fw-rollback.timer")
+IS_ACTIVE = ("systemctl", "is-active", "varda-fw-rollback.timer")
 RELOAD = ("ufw", "reload")
 LAN_8080 = ("ufw", "allow", "proto", "tcp", "from", "192.168.1.0/24", "to", "any", "port", "8080")
 

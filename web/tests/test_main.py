@@ -2,22 +2,22 @@ from pathlib import Path
 
 import pytest
 
-from pokedex_web import __main__ as entry
+from varda_web import __main__ as entry
 from tests.conftest import LOGIN
 
 
 def test_refuses_to_start_without_login(monkeypatch: pytest.MonkeyPatch) -> None:
-    for env in ({}, {"POKEDEX_ALLOWED_LOGIN": ""}, {"POKEDEX_ALLOWED_LOGIN": "  "}):
+    for env in ({}, {"VARDA_ALLOWED_LOGIN": ""}, {"VARDA_ALLOWED_LOGIN": "  "}):
         with pytest.raises(SystemExit) as exc:
             entry.settings_from_env(env)
-        assert "POKEDEX_ALLOWED_LOGIN" in str(exc.value)
+        assert "VARDA_ALLOWED_LOGIN" in str(exc.value)
 
 
 def test_defaults() -> None:
-    s = entry.settings_from_env({"POKEDEX_ALLOWED_LOGIN": LOGIN})
+    s = entry.settings_from_env({"VARDA_ALLOWED_LOGIN": LOGIN})
     assert s == entry.Settings(
         allowed_login=LOGIN,
-        agent_socket="/run/pokedex-agent/agent.sock",
+        agent_socket="/run/varda-agent/agent.sock",
         static_dir=None,
         host="127.0.0.1",
         port=8088,
@@ -27,11 +27,11 @@ def test_defaults() -> None:
 def test_overrides(tmp_path: Path) -> None:
     s = entry.settings_from_env(
         {
-            "POKEDEX_ALLOWED_LOGIN": LOGIN,
-            "POKEDEX_AGENT_SOCKET": str(tmp_path / "a.sock"),
-            "POKEDEX_STATIC_DIR": str(tmp_path),
-            "POKEDEX_HOST": "0.0.0.0",
-            "POKEDEX_PORT": "8080",
+            "VARDA_ALLOWED_LOGIN": LOGIN,
+            "VARDA_AGENT_SOCKET": str(tmp_path / "a.sock"),
+            "VARDA_STATIC_DIR": str(tmp_path),
+            "VARDA_HOST": "0.0.0.0",
+            "VARDA_PORT": "8080",
         }
     )
     assert (s.agent_socket, s.static_dir, s.host, s.port) == (
@@ -44,12 +44,12 @@ def test_overrides(tmp_path: Path) -> None:
 
 def test_bad_port_refused() -> None:
     with pytest.raises(SystemExit):
-        entry.settings_from_env({"POKEDEX_ALLOWED_LOGIN": LOGIN, "POKEDEX_PORT": "ottanta"})
+        entry.settings_from_env({"VARDA_ALLOWED_LOGIN": LOGIN, "VARDA_PORT": "ottanta"})
 
 
 def test_main_runs_uvicorn(monkeypatch: pytest.MonkeyPatch) -> None:
     calls = []
-    monkeypatch.setenv("POKEDEX_ALLOWED_LOGIN", LOGIN)
+    monkeypatch.setenv("VARDA_ALLOWED_LOGIN", LOGIN)
     monkeypatch.setattr(entry.uvicorn, "run", lambda app, **kw: calls.append((app, kw)))
     entry.main()
     [(app, kw)] = calls

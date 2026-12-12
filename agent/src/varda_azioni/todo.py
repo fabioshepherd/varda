@@ -4,15 +4,15 @@ from typing import Literal
 
 from pydantic import BaseModel
 
-from pokedex_azioni.config import Config
-from pokedex_azioni.containers import Container
-from pokedex_azioni.downloads import Torrent
-from pokedex_azioni.firewall import FirewallStatus
-from pokedex_azioni.models import Unavailable
-from pokedex_azioni.registry import ImageStatus
-from pokedex_azioni.security import SecurityStatus
-from pokedex_azioni.system import SystemStatus
-from pokedex_azioni.updates import AptStatus
+from varda_azioni.config import Config
+from varda_azioni.containers import Container
+from varda_azioni.downloads import Torrent
+from varda_azioni.firewall import FirewallStatus
+from varda_azioni.models import Unavailable
+from varda_azioni.registry import ImageStatus
+from varda_azioni.security import SecurityStatus
+from varda_azioni.system import SystemStatus
+from varda_azioni.updates import AptStatus
 
 Level = Literal["info", "avviso", "critico"]
 _RANK: dict[str, int] = {"critico": 0, "avviso": 1, "info": 2}

@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import type { Part } from "../api/queries";
 import { Unavailable } from "./Unavailable";
 
-/** Valori di `TodoItem.block` mandati dall'agente (`pokedex_azioni/todo.py`). */
+/** Valori di `TodoItem.block` mandati dall'agente (`varda_azioni/todo.py`). */
 export type BlockId =
   | "sistema"
   | "container"

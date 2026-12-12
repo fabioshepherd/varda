@@ -1,6 +1,6 @@
 import type { Settings } from "./api/types";
 
-// Soglie dell'agente (`settings` nella panoramica, da `/etc/pokedex-agent/config.toml`).
+// Soglie dell'agente (`settings` nella panoramica, da `/etc/varda-agent/config.toml`).
 // Servono solo per colorare i valori: le voci "Da fare" le decide l'agente.
 export type Thresholds = Pick<Settings, "disk_warn_pct" | "disk_crit_pct" | "soc_temp_warn_c" | "soc_temp_max_c">;
 

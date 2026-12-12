@@ -2,8 +2,8 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from pokedex_web.app import create_app
-from pokedex_web.auth import login_allowed
+from varda_web.app import create_app
+from varda_web.auth import login_allowed
 from tests.conftest import AUTH, LOGIN, POST_OK, SOCKET, FakeAgent
 
 DENIED = {"detail": "accesso non consentito"}

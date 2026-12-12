@@ -7,15 +7,15 @@ from typing import Any
 
 import httpx
 
-from pokedex_agent.deps import Deps, QbitCredentialsMissing
-from pokedex_azioni.containers import Container, list_containers
-from pokedex_azioni.downloads import QbitAuthError, Torrent, missing_mounts, setup_problems
-from pokedex_azioni.firewall import read_firewall
-from pokedex_azioni.models import Settings, Unavailable
-from pokedex_azioni.runner import CommandTimeout, ToolMissing
-from pokedex_azioni.security import read_security
-from pokedex_azioni.settings import build_settings
-from pokedex_azioni.todo import OverviewParts, TodoItem, build_todo
+from varda_agent.deps import Deps, QbitCredentialsMissing
+from varda_azioni.containers import Container, list_containers
+from varda_azioni.downloads import QbitAuthError, Torrent, missing_mounts, setup_problems
+from varda_azioni.firewall import read_firewall
+from varda_azioni.models import Settings, Unavailable
+from varda_azioni.runner import CommandTimeout, ToolMissing
+from varda_azioni.security import read_security
+from varda_azioni.settings import build_settings
+from varda_azioni.todo import OverviewParts, TodoItem, build_todo
 
 logger = logging.getLogger(__name__)
 

@@ -14,7 +14,7 @@ const LEVEL: Record<TodoLevel, { color: "danger" | "warning" | "default"; label:
 const HIGHLIGHT_MS = 1600;
 
 /**
- * Testo breve per la striscia, dal tipo di voce (`id` dell'agente, `pokedex_azioni/todo.py`):
+ * Testo breve per la striscia, dal tipo di voce (`id` dell'agente, `varda_azioni/todo.py`):
  * il testo completo dell'agente resta nel tooltip e nel nome accessibile.
  */
 export function shortTodoText(item: Pick<TodoItem, "id" | "text">): string {

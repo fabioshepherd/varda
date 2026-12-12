@@ -2,7 +2,7 @@ import subprocess
 
 import pytest
 
-from pokedex_azioni.runner import (
+from varda_azioni.runner import (
     CommandTimeout,
     FakeRunner,
     RunResult,
@@ -35,7 +35,7 @@ def test_subprocess_runner_never_waits_on_stdin(monkeypatch):
 
 def test_missing_tool_raises_ToolMissing():
     with pytest.raises(ToolMissing):
-        SubprocessRunner().run(["pokedex-no-such-tool-xyz"])
+        SubprocessRunner().run(["varda-no-such-tool-xyz"])
 
 
 def test_fake_runner_records_calls():

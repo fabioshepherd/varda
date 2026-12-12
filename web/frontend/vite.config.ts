@@ -12,7 +12,7 @@ import { defineConfig } from "vitest/config";
 function mswWorker(): Plugin {
   const file = createRequire(import.meta.url).resolve("msw/mockServiceWorker.js");
   return {
-    name: "pokedex-msw-worker",
+    name: "varda-msw-worker",
     apply: "serve",
     configureServer(server) {
       server.middlewares.use("/mockServiceWorker.js", (_req, res) => {
@@ -23,8 +23,8 @@ function mswWorker(): Plugin {
   };
 }
 
-// Backend web locale (`python -m pokedex_web`, vedi CLAUDE.md). Solo per `npm run dev`.
-const BACKEND = process.env.POKEDEX_DEV_BACKEND ?? "http://127.0.0.1:8088";
+// Backend web locale (`python -m varda_web`, vedi CLAUDE.md). Solo per `npm run dev`.
+const BACKEND = process.env.VARDA_DEV_BACKEND ?? "http://127.0.0.1:8088";
 
 export default defineConfig(({ command }) => ({
   plugins: [react(), tailwindcss(), mswWorker()],

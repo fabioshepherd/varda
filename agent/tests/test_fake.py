@@ -2,18 +2,18 @@
 
 from pathlib import Path
 
-from pokedex_agent.db import Db
-from pokedex_agent.fake import seed_demo
-from pokedex_agent.sampler import DISK_FREE, DISK_TEMP_PREFIX, SOC_TEMP
-from pokedex_azioni.config import load_config
+from varda_agent.db import Db
+from varda_agent.fake import seed_demo
+from varda_agent.sampler import DISK_FREE, DISK_TEMP_PREFIX, SOC_TEMP
+from varda_azioni.config import load_config
 
 NOW = 1797069600  # 2026-12-12T10:00:00Z
 DAY = 86400
 
 
 def _seeded(tmp_path: Path, example_config_path: Path) -> Db:
-    seed_demo(tmp_path / "pokedex.db", load_config(example_config_path), NOW)
-    return Db(tmp_path / "pokedex.db")
+    seed_demo(tmp_path / "varda.db", load_config(example_config_path), NOW)
+    return Db(tmp_path / "varda.db")
 
 
 def test_seed_fills_every_metric_the_ui_charts(tmp_path, example_config_path):

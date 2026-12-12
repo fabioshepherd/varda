@@ -104,7 +104,7 @@ jobs:
           platforms: linux/arm64
           push: true
           tags: |
-            ghcr.io/fabioshepherd/pokedex:latest
-            ghcr.io/fabioshepherd/pokedex:sha-${{ steps.sha.outputs.short }}
+            ghcr.io/fabioshepherd/varda:latest
+            ghcr.io/fabioshepherd/varda:sha-${{ steps.sha.outputs.short }}
           cache-from: type=gha
           cache-to: type=gha,mode=max

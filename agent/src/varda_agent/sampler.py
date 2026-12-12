@@ -5,10 +5,10 @@ import logging
 import re
 from collections.abc import Callable
 
-from pokedex_agent.db import Db
-from pokedex_azioni.config import Config
-from pokedex_azioni.runner import CommandTimeout, Runner, ToolMissing
-from pokedex_azioni.system import SystemStatus
+from varda_agent.db import Db
+from varda_azioni.config import Config
+from varda_azioni.runner import CommandTimeout, Runner, ToolMissing
+from varda_azioni.system import SystemStatus
 
 logger = logging.getLogger(__name__)
 

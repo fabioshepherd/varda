@@ -1,6 +1,6 @@
 ---
 paths:
-  - "agent/src/pokedex_azioni/firewall.py"
+  - "agent/src/varda_azioni/firewall.py"
   - "agent/tests/test_firewall*.py"
   - "web/frontend/src/cards/firewall/**"
 ---

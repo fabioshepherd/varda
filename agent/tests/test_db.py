@@ -1,7 +1,7 @@
 import sqlite3
 from pathlib import Path
 
-from pokedex_agent.db import Db
+from varda_agent.db import Db
 
 DAY = 86400
 

@@ -1,15 +1,15 @@
 import pytest
 
-from pokedex_azioni.config import Config, LockedRule
-from pokedex_azioni.containers import Container
-from pokedex_azioni.downloads import Torrent
-from pokedex_azioni.firewall import FirewallStatus, LastChange, Pending
-from pokedex_azioni.models import Unavailable
-from pokedex_azioni.registry import ImageStatus
-from pokedex_azioni.security import SecurityStatus
-from pokedex_azioni.system import DiskUsage, SystemStatus, Throttled
-from pokedex_azioni.todo import OverviewParts, build_todo
-from pokedex_azioni.updates import AptPackage, AptStatus
+from varda_azioni.config import Config, LockedRule
+from varda_azioni.containers import Container
+from varda_azioni.downloads import Torrent
+from varda_azioni.firewall import FirewallStatus, LastChange, Pending
+from varda_azioni.models import Unavailable
+from varda_azioni.registry import ImageStatus
+from varda_azioni.security import SecurityStatus
+from varda_azioni.system import DiskUsage, SystemStatus, Throttled
+from varda_azioni.todo import OverviewParts, build_todo
+from varda_azioni.updates import AptPackage, AptStatus
 
 CFG = Config(allowed_login="fabio@example.com", locked_rules=[LockedRule(port="22")])
 

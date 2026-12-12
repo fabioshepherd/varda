@@ -104,7 +104,7 @@ describe("ContainersCard", () => {
 
   it("restart icon hidden for non restartable", async () => {
     renderWithClient(<ContainersCard />);
-    const pop = await openTile("pokedex");
+    const pop = await openTile("varda");
     expect(within(pop).queryByRole("button", { name: /Riavvia/ })).not.toBeInTheDocument();
     expect(within(pop).getByText("La dashboard non riavvia né aggiorna sé stessa.")).toBeInTheDocument();
   });

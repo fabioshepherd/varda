@@ -3,7 +3,7 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from pokedex_azioni.config import AGENT_BIN, load_config, load_secrets
+from varda_azioni.config import AGENT_BIN, load_config, load_secrets
 
 
 def test_load_config_defaults_and_locked_rules(example_config_path: Path):
@@ -15,12 +15,12 @@ def test_load_config_defaults_and_locked_rules(example_config_path: Path):
     assert cfg.locked_rules[2].proto == "tcp"
     assert cfg.locked_rules[2].interface == "tailscale0"
     assert cfg.qbit_categories == {"film": "/movies", "serie": "/tv"}
-    assert cfg.state_dir == Path("/var/lib/pokedex-agent")
+    assert cfg.state_dir == Path("/var/lib/varda-agent")
     assert "docker-ce" in cfg.docker_packages
 
 
 def test_agent_bin_constant():
-    assert AGENT_BIN == "/opt/pokedex-agent/bin/pokedex-agent"
+    assert AGENT_BIN == "/opt/varda-agent/bin/varda-agent"
 
 
 def test_load_secrets_ignores_comments_and_quotes(tmp_path: Path):

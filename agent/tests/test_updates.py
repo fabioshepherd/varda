@@ -2,9 +2,9 @@ from pathlib import Path
 
 import pytest
 
-from pokedex_azioni.config import Config, LockedRule
-from pokedex_azioni.runner import FakeRunner, RunResult
-from pokedex_azioni.updates import APT_SIM, APT_UPDATE, refresh_apt
+from varda_azioni.config import Config, LockedRule
+from varda_azioni.runner import FakeRunner, RunResult
+from varda_azioni.updates import APT_SIM, APT_UPDATE, refresh_apt
 
 FIXTURES = Path(__file__).parent / "fixtures"
 NOW = 1_800_000_000

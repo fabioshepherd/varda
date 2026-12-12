@@ -1,5 +1,5 @@
 {
-  "name": "pokedex-frontend",
+  "name": "varda-frontend",
   "private": true,
   "version": "0.0.0",
   "type": "module",
@@ -10,7 +10,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "check:size": "node scripts/check-bundle-size.mjs",
     "test": "vitest run",
-    "gen:openapi": "cd ../../agent && uv run pokedex-agent openapi > openapi.json",
+    "gen:openapi": "cd ../../agent && uv run varda-agent openapi > openapi.json",
     "gen:api": "npm run gen:openapi && openapi-typescript ../../agent/openapi.json -o src/api/schema.d.ts"
   },
   "dependencies": {

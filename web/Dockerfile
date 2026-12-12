@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-# Immagine del container `pokedex` (backend web + frontend compilato), arm64 per la Pi.
+# Immagine del container `varda` (backend web + frontend compilato), arm64 per la Pi.
 # Build dalla radice del repository: docker build -f web/Dockerfile .
 
 # --- frontend -------------------------------------------------------------------------
@@ -27,13 +27,13 @@ COPY --from=frontend /src/dist /app/static
 ENV PATH=/app/.venv/bin:$PATH \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    POKEDEX_HOST=0.0.0.0 \
-    POKEDEX_PORT=8080 \
-    POKEDEX_STATIC_DIR=/app/static
+    VARDA_HOST=0.0.0.0 \
+    VARDA_PORT=8080 \
+    VARDA_STATIC_DIR=/app/static
 USER 10001:10001
 EXPOSE 8080
 # /healthz è l'unica rotta senza login e risponde solo "ok"
 HEALTHCHECK --interval=60s --timeout=5s --start-period=15s --retries=3 \
     CMD ["python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8080/healthz', timeout=4)"]
 # un solo processo uvicorn (un worker), porta 8080 su tutte le interfacce del container
-CMD ["python", "-m", "pokedex_web"]
+CMD ["python", "-m", "varda_web"]

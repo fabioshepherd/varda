@@ -2,15 +2,15 @@ from pathlib import Path
 
 import pytest
 
-from pokedex_azioni.config import Config, LockedRule
-from pokedex_azioni.firewall import UfwRule, is_locked, parse_ufw_status
+from varda_azioni.config import Config, LockedRule
+from varda_azioni.firewall import UfwRule, is_locked, parse_ufw_status
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
 
 @pytest.fixture
 def cfg(example_config_path) -> Config:
-    from pokedex_azioni.config import load_config
+    from varda_azioni.config import load_config
 
     return load_config(example_config_path)
 

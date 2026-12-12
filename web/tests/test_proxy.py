@@ -13,12 +13,12 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse
 from starlette.routing import Route
 
-from pokedex_web.app import create_app
-from pokedex_web.proxy import GET_TIMEOUT, MAX_BODY, POST_TIMEOUT, agent_path
+from varda_web.app import create_app
+from varda_web.proxy import GET_TIMEOUT, MAX_BODY, POST_TIMEOUT, agent_path
 from tests.conftest import AUTH, LOGIN, POST_OK, SOCKET, FakeAgent
 
 NOT_FOUND = {"detail": "non trovato"}
-JOB_ID = "pokedex-job-1765540000-ab12"
+JOB_ID = "varda-job-1765540000-ab12"
 
 GETS = ["/overview", "/history", "/history/disk:/mnt/badhd", "/audit", f"/jobs/{JOB_ID}"]
 POSTS = [

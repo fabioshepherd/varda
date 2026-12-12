@@ -181,14 +181,14 @@
             "restartable": true
         },
         {
-            "name": "pokedex",
-            "image": "ghcr.io/example/pokedex:latest",
+            "name": "varda",
+            "image": "ghcr.io/example/varda:latest",
             "state": "running",
             "raw_state": "running",
             "health": "healthy",
             "status_text": "Up 1 hour (healthy)",
-            "project": "pokedex",
-            "project_dir": "/home/pi/docker/pokedex",
+            "project": "varda",
+            "project_dir": "/home/pi/docker/varda",
             "published": [
                 {
                     "host_ip": "127.0.0.1",
@@ -328,7 +328,7 @@
             "checked_at": 1797082379
         },
         {
-            "image": "ghcr.io/example/pokedex:latest",
+            "image": "ghcr.io/example/varda:latest",
             "local_digest": "sha256:5cfa1544e54ed398ab5fa3e93bc0e484d77faed40a6fb5ff5fabf87241bf7d39",
             "remote_digest": "sha256:5cfa1544e54ed398ab5fa3e93bc0e484d77faed40a6fb5ff5fabf87241bf7d39",
             "update_available": false,

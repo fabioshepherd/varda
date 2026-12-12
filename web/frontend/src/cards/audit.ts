@@ -3,7 +3,7 @@ import { type Proto, type RuleDraft, type Source, draftSummary, ruleSummary } fr
 
 /**
  * Voci del registro dei comandi in italiano semplice. Le azioni e i testi di log sono quelli
- * scritti dall'agente (`pokedex_azioni/actions.py`, `jobs.py`, `firewall.py`).
+ * scritti dall'agente (`varda_azioni/actions.py`, `jobs.py`, `firewall.py`).
  */
 
 export type OutcomeColor = "default" | "accent" | "success" | "warning" | "danger";

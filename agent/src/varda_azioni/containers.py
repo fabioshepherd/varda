@@ -5,11 +5,11 @@ from typing import TYPE_CHECKING, Literal, get_args
 
 from pydantic import BaseModel
 
-from pokedex_azioni.config import Config
-from pokedex_azioni.runner import Runner
+from varda_azioni.config import Config
+from varda_azioni.runner import Runner
 
 if TYPE_CHECKING:  # registry importa containers
-    from pokedex_azioni.registry import ImageStatus
+    from varda_azioni.registry import ImageStatus
 
 DOCKER_PS = ["docker", "ps", "-a", "--no-trunc", "--format", "{{json .}}"]
 logger = logging.getLogger(__name__)

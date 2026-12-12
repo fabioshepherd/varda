@@ -7,8 +7,8 @@ from dataclasses import dataclass
 import httpx
 from pydantic import BaseModel
 
-from pokedex_azioni.containers import Container
-from pokedex_azioni.runner import CommandTimeout, Runner, ToolMissing
+from varda_azioni.containers import Container
+from varda_azioni.runner import CommandTimeout, Runner, ToolMissing
 
 DOCKER_HUB_HOST = "registry-1.docker.io"
 _DOCKER_HUB_ALIASES = {

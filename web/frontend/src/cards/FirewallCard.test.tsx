@@ -646,7 +646,7 @@ describe("PendingBanner", () => {
 
   it("the 'errore' outcome stays while it is the latest (even dismissed before, even old), until a newer one", async () => {
     const at = overview.generated_at - 30 * 3600;
-    localStorage.setItem("pokedex.firewall.lastChangeDismissed", String(at + 10));
+    localStorage.setItem("varda.firewall.lastChangeDismissed", String(at + 10));
     const live = liveOverview(overviewWithPending(null, fwErrorLastChange(at)));
     const { client } = renderWithClient(<FirewallCard />);
     expect(await screen.findByRole("region", { name: "Annullamento non riuscito: controllare ufw" })).toBeInTheDocument();

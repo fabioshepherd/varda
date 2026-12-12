@@ -6,10 +6,10 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from pokedex_web.app import create_app
+from varda_web.app import create_app
 
 LOGIN = "fabio@example.com"
-SOCKET = "/run/pokedex-agent/agent.sock"
+SOCKET = "/run/varda-agent/agent.sock"
 AUTH = {"Tailscale-User-Login": LOGIN, "Tailscale-User-Name": "Fabio"}
 # Intestazioni di una richiesta POST fatta dal frontend servito da questa origine.
 POST_OK = {**AUTH, "Sec-Fetch-Site": "same-origin", "Content-Type": "application/json"}

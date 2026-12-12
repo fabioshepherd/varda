@@ -61,7 +61,7 @@ class CategoryOption(BaseModel):
 
 
 class Settings(BaseModel):
-    """Valori di `/etc/pokedex-agent/config.toml` che l'interfaccia usa (soglie per i colori,
+    """Valori di `/etc/varda-agent/config.toml` che l'interfaccia usa (soglie per i colori,
     categorie, porte d'accesso, finestra del firewall): l'interfaccia non li duplica."""
 
     disk_warn_pct: int

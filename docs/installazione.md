@@ -5,9 +5,9 @@ I comandi si scrivono in un terminale collegato alla Pi via SSH (`ssh pi@badpi`)
 
 La dashboard ha due pezzi:
 
-- **l'agente** (`pokedex-agent`): un servizio di sistema che gira sulla Pi come root e fa
+- **l'agente** (`varda-agent`): un servizio di sistema che gira sulla Pi come root e fa
   davvero le cose (legge lo stato, aggiorna, cambia il firewall). Lo installa `install.sh`.
-- **il container** `pokedex`: la pagina web. Non ha privilegi né password; parla solo con
+- **il container** `varda`: la pagina web. Non ha privilegi né password; parla solo con
   l'agente. Si avvia con Docker Compose, come gli altri servizi.
 
 Nella guida `fabio@example.com` è un esempio: al suo posto metti il **tuo** login Tailscale
@@ -104,9 +104,9 @@ Se ti dimentichi questo passo, la dashboard lo dice nella striscia "Da fare"
    - **utente e password di qBittorrent** (la password non si vede mentre la scrivi).
      Finiscono in `/etc/mcp-homeserver.env`, leggibile solo da root.
 
-   Cosa fa, in ordine: controlla Pi, Debian e certificati; crea il gruppo `pokedex`; installa
-   `uv` e l'agente in `/opt/pokedex-agent`; scrive `/etc/pokedex-agent/config.toml` e lo
-   controlla; scrive `/etc/mcp-homeserver.env`; avvia il servizio `pokedex-agent`; apre la
+   Cosa fa, in ordine: controlla Pi, Debian e certificati; crea il gruppo `varda`; installa
+   `uv` e l'agente in `/opt/varda-agent`; scrive `/etc/varda-agent/config.toml` e lo
+   controlla; scrive `/etc/mcp-homeserver.env`; avvia il servizio `varda-agent`; apre la
    porta 443 solo su Tailscale (`ufw allow in on tailscale0 to any port 443 proto tcp`);
    attiva `tailscale serve` (se la porta 443 di Tailscale è già usata per altro, anche da un
    `tailscale serve` lanciato in primo piano in un altro terminale, si ferma e non tocca nulla); crea in qBittorrent le categorie `film` e `serie`; stampa due
@@ -115,8 +115,8 @@ Se ti dimentichi questo passo, la dashboard lo dice nella striscia "Da fare"
 4. Alla fine lo script stampa qualcosa come:
 
    ```
-   POKEDEX_GID=995
-   POKEDEX_ALLOWED_LOGIN=fabio@example.com
+   VARDA_GID=995
+   VARDA_ALLOWED_LOGIN=fabio@example.com
    ```
 
    Tienile: servono al passo 4.
@@ -127,23 +127,23 @@ rovescia nella dashboard): lo script riavvia l'agente e il riavvio annulla la mo
 Puoi rilanciare lo script quando vuoi (per esempio dopo un `git pull`): aggiorna l'agente,
 non duplica la regola del firewall e **non** sovrascrive configurazione e password già
 scritte. Per cambiare il login ammesso modifica `allowed_login` in
-`/etc/pokedex-agent/config.toml` (e nel `.env` del passo 4).
+`/etc/varda-agent/config.toml` (e nel `.env` del passo 4).
 
 Se lo script dice "configurazione non valida", leggi le righe sotto: dicono quale voce di
-`/etc/pokedex-agent/config.toml` correggere. Poi rilancia lo script. Puoi controllare il file
-anche da solo con `sudo /opt/pokedex-agent/bin/pokedex-agent check-config`.
+`/etc/varda-agent/config.toml` correggere. Poi rilancia lo script. Puoi controllare il file
+anche da solo con `sudo /opt/varda-agent/bin/varda-agent check-config`.
 
 Se qBittorrent era spento, lo script avvisa e continua; quando è acceso:
-`sudo /opt/pokedex-agent/bin/pokedex-agent setup-qbit`.
+`sudo /opt/varda-agent/bin/varda-agent setup-qbit`.
 
 ## 4. Avviare il container
 
 1. Crea la cartella del progetto e copia il compose di esempio:
 
    ```
-   mkdir -p /home/pi/docker/pokedex
-   cp ~/project-pokedex/compose.example.yaml /home/pi/docker/pokedex/compose.yaml
-   cd /home/pi/docker/pokedex
+   mkdir -p /home/pi/docker/varda
+   cp ~/project-pokedex/compose.example.yaml /home/pi/docker/varda/compose.yaml
+   cd /home/pi/docker/varda
    ```
 
 2. Crea il file `.env` con le due righe stampate da `install.sh`:
@@ -153,8 +153,8 @@ Se qBittorrent era spento, lo script avvisa e continua; quando è acceso:
    ```
 
    ```
-   POKEDEX_GID=995
-   POKEDEX_ALLOWED_LOGIN=fabio@example.com
+   VARDA_GID=995
+   VARDA_ALLOWED_LOGIN=fabio@example.com
    ```
 
 3. Scarica l'immagine e avvia:
@@ -165,15 +165,15 @@ Se qBittorrent era spento, lo script avvisa e continua; quando è acceso:
    docker compose ps          # lo stato deve diventare "healthy" entro un paio di minuti
    ```
 
-Il progetto si chiama `pokedex`: la dashboard non aggiorna né riavvia sé stessa. Per
-aggiornarla: `cd /home/pi/docker/pokedex && docker compose pull && docker compose up -d`.
+Il progetto si chiama `varda`: la dashboard non aggiorna né riavvia sé stessa. Per
+aggiornarla: `cd /home/pi/docker/varda && docker compose pull && docker compose up -d`.
 
 ## 5. Primo push: rendere pubblica l'immagine
 
 La prima volta che la CI pubblica l'immagine su GitHub, il pacchetto è **privato** e la Pi
 non riesce a scaricarlo (`docker compose pull` dà "denied" o "unauthorized"). Una volta sola:
 
-1. su GitHub apri il tuo profilo → **Packages** → `pokedex`;
+1. su GitHub apri il tuo profilo → **Packages** → `varda`;
 2. **Package settings** (in basso a destra);
 3. **Danger Zone** → **Change visibility** → **Public** → conferma scrivendo il nome.
 
@@ -187,8 +187,8 @@ L'immagine non contiene segreti: il login ammesso e le password stanno solo sull
 2. Deve comparire la pagina **BadServer** con lo stato della Pi.
 3. Se vedi "accesso non consentito": il login con cui sei entrato in Tailscale non è quello
    del `.env`, oppure il Mac è un dispositivo con tag (vedi i limiti sotto).
-4. Se vedi "agente non disponibile": `sudo systemctl status pokedex-agent` e
-   `sudo journalctl -u pokedex-agent -n 50`.
+4. Se vedi "agente non disponibile": `sudo systemctl status varda-agent` e
+   `sudo journalctl -u varda-agent -n 50`.
 
 Controlli dalla Pi:
 
@@ -203,12 +203,12 @@ firewall): l'agente e i comandi che lancia (docker, ufw, tailscale, journalctl, 
 nello stesso cgroup, frenato sopra `MemoryHigh=80M` e fermato a `MemoryMax=192M`.
 
 ```
-systemctl show pokedex-agent -p MemoryPeak -p MemoryHigh -p MemoryMax
+systemctl show varda-agent -p MemoryPeak -p MemoryHigh -p MemoryMax
 ```
 
 Se `MemoryPeak` si avvicina a 192M (o nel journal compare `oom-kill`), alza i due valori con
-`sudo systemctl edit pokedex-agent` (sezione `[Service]`: il file dell'unità lo riscrive
-`install.sh`, la modifica fatta così resta), poi `sudo systemctl restart pokedex-agent` (meglio
+`sudo systemctl edit varda-agent` (sezione `[Service]`: il file dell'unità lo riscrive
+`install.sh`, la modifica fatta così resta), poi `sudo systemctl restart varda-agent` (meglio
 senza una modifica del firewall in attesa).
 
 ## 7. Disinstallare
@@ -217,21 +217,21 @@ Nell'ordine:
 
 ```
 # container
-cd /home/pi/docker/pokedex && docker compose down
+cd /home/pi/docker/varda && docker compose down
 # accesso da Tailscale
 sudo tailscale serve --https=443 off
 sudo ufw delete allow in on tailscale0 to any port 443 proto tcp
 # agente
-sudo systemctl disable --now pokedex-agent
-sudo rm /etc/systemd/system/pokedex-agent.service
+sudo systemctl disable --now varda-agent
+sudo rm /etc/systemd/system/varda-agent.service
 sudo systemctl daemon-reload
-sudo rm -rf /opt/pokedex-agent /opt/pokedex-python /etc/pokedex-agent
-sudo groupdel pokedex
+sudo rm -rf /opt/varda-agent /opt/varda-python /etc/varda-agent
+sudo groupdel varda
 ```
 
 Facoltativo:
 
-- `sudo rm -rf /var/lib/pokedex-agent` cancella storico e registro dei comandi;
+- `sudo rm -rf /var/lib/varda-agent` cancella storico e registro dei comandi;
 - `/etc/mcp-homeserver.env` lascialo se lo usa anche il server MCP;
 - le categorie `film`/`serie` in qBittorrent e le cartelle `/movies` e `/tv` nel suo compose
   possono restare: non danno fastidio.
@@ -248,3 +248,26 @@ Facoltativo:
   è un rischio accettato, la Pi ha un solo utente.
 - La dashboard non si aggiorna da sola: si aggiorna con `docker compose pull` (passo 4) e
   l'agente rilanciando `install.sh` dopo un `git pull`.
+
+## 9. Da "pokedex" a "varda"
+
+Il progetto prima si chiamava `pokedex`. Se sulla Pi c'è ancora la versione con il vecchio
+nome, prima di installare questa (con nessuna modifica del firewall in attesa):
+
+```
+cd /home/pi/docker/pokedex && docker compose down
+sudo systemctl disable --now pokedex-agent
+sudo rm /etc/systemd/system/pokedex-agent.service
+sudo systemctl daemon-reload
+# configurazione e storico passano sotto il nuovo nome
+sudo mv /etc/pokedex-agent /etc/varda-agent
+sudo sed -i 's/pokedex/varda/g' /etc/varda-agent/config.toml   # state_dir ed esclusioni
+sudo mkdir -p /var/lib/varda-agent
+sudo mv /var/lib/pokedex-agent/pokedex.db /var/lib/varda-agent/varda.db
+sudo rm -rf /opt/pokedex-agent /opt/pokedex-python /var/lib/pokedex-agent
+sudo groupdel pokedex
+```
+
+Poi segui i passi 3 e 4: `install.sh` crea il gruppo `varda` e stampa il nuovo `VARDA_GID`;
+il `.env` del compose va riscritto con le variabili `VARDA_…` in `/home/pi/docker/varda`.
+La regola ufw e `tailscale serve` restano come sono.

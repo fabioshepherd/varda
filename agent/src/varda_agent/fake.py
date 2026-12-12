@@ -14,20 +14,20 @@ from pathlib import Path
 
 import httpx
 
-from pokedex_agent.cli import FW_TIMEOUT_REASON
-from pokedex_agent.db import Db
-from pokedex_agent.deps import Deps
-from pokedex_agent.sampler import DISK_FREE, DISK_TEMP_PREFIX, SOC_TEMP
-from pokedex_azioni import firewall
-from pokedex_azioni.config import Config, Secrets
-from pokedex_azioni.containers import DOCKER_PS
-from pokedex_azioni.downloads import QbitClient
-from pokedex_azioni.firewall import RuleSpec
-from pokedex_azioni.jobs import write_job_result
-from pokedex_azioni.models import Outcome
-from pokedex_azioni.runner import RunResult
-from pokedex_azioni.security import IP_ADDR, JOURNAL_SSH, SS, TAILSCALE, WHO
-from pokedex_azioni.updates import APT_SIM, APT_UPDATE
+from varda_agent.cli import FW_TIMEOUT_REASON
+from varda_agent.db import Db
+from varda_agent.deps import Deps
+from varda_agent.sampler import DISK_FREE, DISK_TEMP_PREFIX, SOC_TEMP
+from varda_azioni import firewall
+from varda_azioni.config import Config, Secrets
+from varda_azioni.containers import DOCKER_PS
+from varda_azioni.downloads import QbitClient
+from varda_azioni.firewall import RuleSpec
+from varda_azioni.jobs import write_job_result
+from varda_azioni.models import Outcome
+from varda_azioni.runner import RunResult
+from varda_azioni.security import IP_ADDR, JOURNAL_SSH, SS, TAILSCALE, WHO
+from varda_azioni.updates import APT_SIM, APT_UPDATE
 
 FIXTURES = Path(__file__).resolve().parents[2] / "tests" / "fixtures"
 QBIT_URL = "http://qbit.fake"
@@ -98,7 +98,7 @@ class FakeHostRunner:
         if argv[:3] == ["docker", "image", "inspect"]:
             repo = _strip_tag(argv[-1])
             return RunResult(0, json.dumps([f"{repo}@{_digest(repo)}"]), "")
-        if argv[0] == "systemd-run" and any(a.startswith("--unit=pokedex-job-") for a in argv):
+        if argv[0] == "systemd-run" and any(a.startswith("--unit=varda-job-") for a in argv):
             # il job finto finisce subito, con successo
             job_id = next(a for a in argv if a.startswith("--unit=")).partition("=")[2]
             write_job_result(self._state_dir, job_id, 0)
@@ -216,7 +216,7 @@ def build_fake_deps(cfg: Config, root: Path, background: bool = False) -> Deps:
     cfg = cfg.model_copy(update={"state_dir": root / "state", "qbit_url": QBIT_URL})
     cfg.state_dir.mkdir(parents=True, exist_ok=True)
     sys_root, ufw_dir = _fake_host(root, cfg)
-    db = Db(cfg.state_dir / "pokedex.db")
+    db = Db(cfg.state_dir / "varda.db")
     deps = Deps(
         runner=FakeHostRunner(cfg.state_dir),
         db=db,

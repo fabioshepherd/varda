@@ -41,7 +41,7 @@ export function useOverview(refetchInterval?: number) {
 }
 
 /**
- * Impostazioni dell'agente (`/etc/pokedex-agent/config.toml`: soglie, categorie del magnet,
+ * Impostazioni dell'agente (`/etc/varda-agent/config.toml`: soglie, categorie del magnet,
  * porte d'accesso, finestra del firewall). `undefined` finché la panoramica non è arrivata:
  * chi le usa non mostra nulla che ne dipenda, senza valori di riserva scritti qui.
  */
@@ -184,7 +184,7 @@ export function useHistorySeries(metrics: readonly string[], range: HistoryRange
 }
 
 /**
- * Durata delle finestre dell'agente (`RANGES` in `pokedex_agent/api.py`): il grafico mostra
+ * Durata delle finestre dell'agente (`RANGES` in `varda_agent/api.py`): il grafico mostra
  * `[generated_at − finestra, generated_at]`, così le ore senza campioni ai bordi si vedono.
  */
 export const RANGE_SECONDS: Record<HistoryRange, number> = { "24h": 86_400, "7d": 7 * 86_400, "30d": 30 * 86_400 };

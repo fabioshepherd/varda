@@ -4,14 +4,14 @@ from pathlib import Path
 import httpx
 import pytest
 
-from pokedex_agent.db import Db
-from pokedex_azioni import actions
-from pokedex_azioni.config import AGENT_BIN, Config, LockedRule
-from pokedex_azioni.containers import Container
-from pokedex_azioni.downloads import MagnetRequest, QbitClient
-from pokedex_azioni.jobs import JobRunner, write_job_result
-from pokedex_azioni.models import ActionError
-from pokedex_azioni.runner import FakeRunner, RunResult
+from varda_agent.db import Db
+from varda_azioni import actions
+from varda_azioni.config import AGENT_BIN, Config, LockedRule
+from varda_azioni.containers import Container
+from varda_azioni.downloads import MagnetRequest, QbitClient
+from varda_azioni.jobs import JobRunner, write_job_result
+from varda_azioni.models import ActionError
+from varda_azioni.runner import FakeRunner, RunResult
 
 HASH = "a" * 40
 URI = f"magnet:?xt=urn:btih:{HASH}&dn=Segreto"
@@ -79,13 +79,13 @@ def test_images_update_excluded_project_refused(tmp_path: Path) -> None:
 def test_images_update_excluded_present_in_dict_409(tmp_path: Path) -> None:
     jobs, runner, db = jobs_of(tmp_path)
     with pytest.raises(ActionError) as e:
-        actions.images_update(jobs, CFG, {"pokedex": "/srv/p"}, "pokedex")
+        actions.images_update(jobs, CFG, {"varda": "/srv/p"}, "varda")
     assert e.value.status == 409 and runner.calls == []
 
 
 def test_images_update_all_skips_excluded(tmp_path: Path) -> None:
     jobs, runner, _ = jobs_of(tmp_path)
-    actions.images_update(jobs, CFG, {"pokedex": "/srv/p", "a": "/srv/a"}, None)
+    actions.images_update(jobs, CFG, {"varda": "/srv/p", "a": "/srv/a"}, None)
     assert runner.calls[0][-3:] == [AGENT_BIN, "run-compose-update", "/srv/a"]
 
 
@@ -119,10 +119,10 @@ def test_restart_unknown_container_404(tmp_path: Path) -> None:
     assert runner.calls == []
 
 
-def test_restart_pokedex_refused_409(tmp_path: Path) -> None:
+def test_restart_varda_refused_409(tmp_path: Path) -> None:
     runner = FakeRunner({})
     with pytest.raises(ActionError) as e:
-        actions.restart_container(runner, db_of(tmp_path), [ctr("pokedex", False)], "pokedex")
+        actions.restart_container(runner, db_of(tmp_path), [ctr("varda", False)], "varda")
     assert e.value.status == 409 and runner.calls == []
 
 
@@ -146,7 +146,7 @@ def test_reboot_scheduled_with_delay(tmp_path: Path) -> None:
     r = actions.reboot(runner, db, JobRunner(runner, db, tmp_path / "state"))
     assert r.ok
     assert runner.calls == [
-        ["systemd-run", "--on-active=5", "--unit=pokedex-reboot", "systemctl", "reboot"]
+        ["systemd-run", "--on-active=5", "--unit=varda-reboot", "systemctl", "reboot"]
     ]
     assert db.audit_list()[0].action == "reboot"
 

@@ -3,14 +3,14 @@ import json
 import httpx
 import pytest
 
-from pokedex_azioni.containers import Container
-from pokedex_azioni.registry import (
+from varda_azioni.containers import Container
+from varda_azioni.registry import (
     ImageRef,
     check_images,
     parse_image,
     remote_digest,
 )
-from pokedex_azioni.runner import CommandTimeout, FakeRunner, RunResult
+from varda_azioni.runner import CommandTimeout, FakeRunner, RunResult
 
 NOW = 1_800_000_000
 D1 = "sha256:" + "1" * 64

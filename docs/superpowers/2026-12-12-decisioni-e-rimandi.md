@@ -15,7 +15,7 @@ Raccolta delle scelte fatte al posto di Fabio durante l'esecuzione del piano e d
 
 | # | Scelta | Costo se sbagliata |
 |---|---|---|
-| R1–R6, R11, R13, R14 | Tipi e interfacce interne. Un unico lock per le azioni che cambiano qualcosa. L'esito dei lavori lo scrive il lavoro stesso. `pokedex_azioni` non dipende dal servizio. | basso |
+| R1–R6, R11, R13, R14 | Tipi e interfacce interne. Un unico lock per le azioni che cambiano qualcosa. L'esito dei lavori lo scrive il lavoro stesso. `varda_azioni` non dipende dal servizio. | basso |
 | R7 | La percentuale del disco è calcolata come `df`, cioè senza i blocchi riservati. | basso |
 | R8 | Stati dei container: le righe anomale sono saltate e registrate nel log. | basso |
 | R9–R10 | Un client qBittorrent per ogni richiesta. All'avvio l'agente crea solo le categorie mancanti e non sposta mai quelle già esistenti. | basso |
@@ -25,8 +25,8 @@ Raccolta delle scelte fatte al posto di Fabio durante l'esecuzione del piano e d
 | R19 | `smartctl -n standby`: il disco USB non viene svegliato. Mentre dorme non ci sono campioni di temperatura. | buchi nel grafico dei dischi |
 | R20 | apt aspetta fino a 300 s il lock di dpkg. | basso |
 | R26 | Un ripristino del firewall senza copia delle regole non sembra mai riuscito: compare un avviso critico, che si chiude con "Ho controllato ufw". | basso |
-| Task 17 | Il servizio sulla Pi tiene `/run/pokedex-agent` tra un riavvio e l'altro e cancella il proprio socket quando si ferma. | basso |
-| Revisione finale | Tutte le correzioni in un solo giro. SO_PEERCRED è documentato come passo futuro: oggi il controllo è il gruppo `pokedex` su cartella e socket. | basso |
+| Task 17 | Il servizio sulla Pi tiene `/run/varda-agent` tra un riavvio e l'altro e cancella il proprio socket quando si ferma. | basso |
+| Revisione finale | Tutte le correzioni in un solo giro. SO_PEERCRED è documentato come passo futuro: oggi il controllo è il gruppo `varda` su cartella e socket. | basso |
 | Aggiorna tutte | Aggiorna solo i progetti che hanno un aggiornamento e almeno un container avviato. | basso |
 | **Da confermare** | "Aggiorna immagine" dalla tessera di un singolo container avvia il progetto anche se era fermo. | un container fermato apposta ripartirebbe |
 
@@ -35,7 +35,7 @@ Raccolta delle scelte fatte al posto di Fabio durante l'esecuzione del piano e d
 Da fare **sulla Pi dopo l'installazione**:
 - Catturare gli output reali e sostituire i fixture inventati: `ufw status numbered`, `ufw --dry-run --force delete N`, `lsblk`, `smartctl`, `tailscale serve status --json` senza configurazione.
 - Verificare `RemainAfterElapse` del timer del firewall.
-- Dopo un giorno di uso, controllare la memoria con `systemctl show pokedex-agent -p MemoryPeak`. Oggi il servizio ha `MemoryHigh` a 80 MB e `MemoryMax` a 192 MB.
+- Dopo un giorno di uso, controllare la memoria con `systemctl show varda-agent -p MemoryPeak`. Oggi il servizio ha `MemoryHigh` a 80 MB e `MemoryMax` a 192 MB.
 - Al primo aggiornamento lungo, controllare che il lavoro risulti "in corso". Appena lanciato con `--no-block`, un lavoro potrebbe risultare chiuso come errore per un istante.
 
 Codice:

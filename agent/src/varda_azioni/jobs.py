@@ -12,12 +12,12 @@ from typing import Literal
 
 from pydantic import BaseModel
 
-from pokedex_azioni.models import ActionError, AuditLog
-from pokedex_azioni.runner import CommandTimeout, Runner, ToolMissing
+from varda_azioni.models import ActionError, AuditLog
+from varda_azioni.runner import CommandTimeout, Runner, ToolMissing
 
 LOG_MAX_BYTES = 64 * 1024
 JOURNAL_LINES = "2000"
-_ID_RE = re.compile(r"^pokedex-job-[0-9]+-[0-9a-f]{4}$")
+_ID_RE = re.compile(r"^varda-job-[0-9]+-[0-9a-f]{4}$")
 _RUNNING = {"active", "activating", "reloading"}
 INTERRUPTED = "job interrotto senza esito"
 DAY_S = 86400
@@ -91,12 +91,12 @@ class JobRunner:
     def _all_ids(self) -> list[str]:
         if not self._dir.is_dir():
             return []
-        ids = [p.name[: -len(".json")] for p in self._dir.glob("pokedex-job-*.json")]
+        ids = [p.name[: -len(".json")] for p in self._dir.glob("varda-job-*.json")]
         return sorted(i for i in ids if _ID_RE.fullmatch(i))
 
     def start(self, action: str, params: dict, argv: list[str]) -> Job:
         started = self._clock()
-        job_id = f"pokedex-job-{started}-{secrets.token_hex(2)}"
+        job_id = f"varda-job-{started}-{secrets.token_hex(2)}"
         audit_id = self._db.audit(action, params, "in_corso")
         meta = {
             "id": job_id,
@@ -114,7 +114,7 @@ class JobRunner:
             "--no-block",
             "--property=Type=oneshot",
             "--setenv=DEBIAN_FRONTEND=noninteractive",
-            f"--setenv=POKEDEX_JOB_ID={job_id}",
+            f"--setenv=VARDA_JOB_ID={job_id}",
             "--",
             *argv,
         ]

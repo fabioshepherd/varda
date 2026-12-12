@@ -4,12 +4,12 @@ import re
 
 import httpx
 
-from pokedex_azioni.config import AGENT_BIN, Config
-from pokedex_azioni.containers import Container
-from pokedex_azioni.downloads import MagnetRequest, QbitAuthError, QbitClient, QbitRejected
-from pokedex_azioni.jobs import Job, JobRunner
-from pokedex_azioni.models import ActionError, ActionResult, AuditLog
-from pokedex_azioni.runner import CommandTimeout, Runner, ToolMissing
+from varda_azioni.config import AGENT_BIN, Config
+from varda_azioni.containers import Container
+from varda_azioni.downloads import MagnetRequest, QbitAuthError, QbitClient, QbitRejected
+from varda_azioni.jobs import Job, JobRunner
+from varda_azioni.models import ActionError, ActionResult, AuditLog
+from varda_azioni.runner import CommandTimeout, Runner, ToolMissing
 
 _HASH_RE = re.compile(r"urn:btih:([0-9a-fA-F]{40}|[A-Za-z2-7]{32})|urn:btmh:([0-9a-fA-F]{68})")
 
@@ -68,7 +68,7 @@ def restart_container(
 def reboot(runner: Runner, db: AuditLog, jobs: JobRunner) -> ActionResult:
     if jobs.running():
         raise ActionError(409, "un job è in corso")
-    argv = ["systemd-run", "--on-active=5", "--unit=pokedex-reboot", "systemctl", "reboot"]
+    argv = ["systemd-run", "--on-active=5", "--unit=varda-reboot", "systemctl", "reboot"]
     try:
         res = runner.run(argv)
         ok, log = res.returncode == 0, res.stderr.strip()

@@ -5,9 +5,9 @@ import os
 import stat
 from pathlib import Path
 
-from pokedex_agent.cli import bind_unix_socket
+from varda_agent.cli import bind_unix_socket
 
-UNIT = Path(__file__).resolve().parents[1] / "systemd" / "pokedex-agent.service"
+UNIT = Path(__file__).resolve().parents[1] / "systemd" / "varda-agent.service"
 
 
 def service() -> configparser.SectionProxy:

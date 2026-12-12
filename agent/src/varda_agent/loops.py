@@ -6,14 +6,14 @@ import threading
 import time
 from collections.abc import Callable
 
-from pokedex_agent import sampler
-from pokedex_agent.deps import Deps
-from pokedex_agent.overview import unavailable
-from pokedex_azioni import firewall
-from pokedex_azioni.containers import list_containers
-from pokedex_azioni.downloads import missing_mounts, setup_problems
-from pokedex_azioni.registry import check_images
-from pokedex_azioni.updates import refresh_apt
+from varda_agent import sampler
+from varda_agent.deps import Deps
+from varda_agent.overview import unavailable
+from varda_azioni import firewall
+from varda_azioni.containers import list_containers
+from varda_azioni.downloads import missing_mounts, setup_problems
+from varda_azioni.registry import check_images
+from varda_azioni.updates import refresh_apt
 
 logger = logging.getLogger(__name__)
 
@@ -88,7 +88,7 @@ def check_qbit_setup(deps: Deps) -> None:
         return
     try:
         for problem in setup_problems(client, deps.cfg):
-            logger.warning("qBittorrent: %s (eseguire `pokedex-agent setup-qbit`)", problem)
+            logger.warning("qBittorrent: %s (eseguire `varda-agent setup-qbit`)", problem)
     except Exception as e:
         logger.warning("qBittorrent non raggiungibile all'avvio: %s", type(e).__name__)
     finally:

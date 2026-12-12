@@ -2,9 +2,9 @@ from pathlib import Path
 
 import pytest
 
-from pokedex_azioni.config import Config, LockedRule
-from pokedex_azioni.runner import CommandTimeout, FakeRunner, RunResult, ToolMissing
-from pokedex_azioni.system import read_system
+from varda_azioni.config import Config, LockedRule
+from varda_azioni.runner import CommandTimeout, FakeRunner, RunResult, ToolMissing
+from varda_azioni.system import read_system
 
 FIXTURES = Path(__file__).parent / "fixtures"
 VCGEN = ("vcgencmd", "get_throttled")

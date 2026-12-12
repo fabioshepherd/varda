@@ -14,10 +14,10 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, ValidationError, model_validator
 
-from pokedex_azioni.config import AGENT_BIN, Config
-from pokedex_azioni.containers import Container, PublishedPort
-from pokedex_azioni.models import ActionError, ActionResult, AuditLog, Outcome
-from pokedex_azioni.runner import CommandTimeout, Runner, RunResult, ToolMissing
+from varda_azioni.config import AGENT_BIN, Config
+from varda_azioni.containers import Container, PublishedPort
+from varda_azioni.models import ActionError, ActionResult, AuditLog, Outcome
+from varda_azioni.runner import CommandTimeout, Runner, RunResult, ToolMissing
 
 logger = logging.getLogger(__name__)
 
@@ -141,7 +141,7 @@ def parse_ufw_status(text: str, cfg: Config) -> tuple[bool, list[UfwRule]]:
 
 UFW_DIR = Path("/etc/ufw")
 RULE_FILES = ("user.rules", "user6.rules")
-TIMER_UNIT = "pokedex-fw-rollback"
+TIMER_UNIT = "varda-fw-rollback"
 TIMER = f"{TIMER_UNIT}.timer"
 STATUS_ARGV = ["ufw", "status", "numbered"]
 _PORT_RE = re.compile(r"^[0-9]{1,5}(:[0-9]{1,5})?$")

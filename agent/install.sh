@@ -1,24 +1,24 @@
 #!/usr/bin/env bash
-# Installazione di pokedex-agent sulla Pi (BadServer). Guida: docs/installazione.md
+# Installazione di varda-agent sulla Pi (BadServer). Guida: docs/installazione.md
 #
 #   sudo bash agent/install.sh            # installa (si può ripetere: non duplica nulla)
 #   bash agent/install.sh --dry-run       # mostra i 12 passi senza eseguire nulla
 #
-# Non sovrascrive mai /etc/pokedex-agent/config.toml né /etc/mcp-homeserver.env se esistono.
+# Non sovrascrive mai /etc/varda-agent/config.toml né /etc/mcp-homeserver.env se esistono.
 set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-PREFIX=/opt/pokedex-agent
-AGENT="$PREFIX/bin/pokedex-agent"
-CONFIG_DIR=/etc/pokedex-agent
+PREFIX=/opt/varda-agent
+AGENT="$PREFIX/bin/varda-agent"
+CONFIG_DIR=/etc/varda-agent
 CONFIG="$CONFIG_DIR/config.toml"
 SECRETS=/etc/mcp-homeserver.env
-UNIT=pokedex-agent.service
-SOCKET=/run/pokedex-agent/agent.sock
-GROUP=pokedex
+UNIT=varda-agent.service
+SOCKET=/run/varda-agent/agent.sock
+GROUP=varda
 WEB_PORT=8088
 # se manca un Python 3.13 di sistema, uv lo scarica qui (non nella home di root)
-export UV_PYTHON_INSTALL_DIR=/opt/pokedex-python
+export UV_PYTHON_INSTALL_DIR=/opt/varda-python
 
 DRY_RUN=0
 STEPS=(
@@ -32,8 +32,8 @@ STEPS=(
   "installa e avvia l'unità systemd $UNIT"
   "aggiunge la regola ufw: 443/tcp in entrata su tailscale0"
   "tailscale serve --bg --https=443 http://127.0.0.1:$WEB_PORT (salta se c'è già, si ferma se la 443 è usata per altro)"
-  "esegue pokedex-agent setup-qbit (categorie e cartelle di qBittorrent)"
-  "stampa POKEDEX_GID e POKEDEX_ALLOWED_LOGIN per il .env del compose"
+  "esegue varda-agent setup-qbit (categorie e cartelle di qBittorrent)"
+  "stampa VARDA_GID e VARDA_ALLOWED_LOGIN per il .env del compose"
 )
 
 die() {
@@ -132,9 +132,9 @@ step_5() {
     "$UV" venv --python 3.13 --python-preference system "$PREFIX"
   fi
   # --reinstall-package: rilanciando lo script si installa il codice aggiornato
-  "$UV" pip install --python "$PREFIX/bin/python" --reinstall-package pokedex-agent "$REPO/agent"
+  "$UV" pip install --python "$PREFIX/bin/python" --reinstall-package varda-agent "$REPO/agent"
   [[ -x $AGENT ]] || die "$AGENT non installato"
-  info "pokedex-agent installato in $PREFIX"
+  info "varda-agent installato in $PREFIX"
 }
 
 ask_login() {
@@ -198,7 +198,7 @@ step_8() {
   install -m 0644 -o root -g root "$REPO/agent/systemd/$UNIT" "/etc/systemd/system/$UNIT"
   systemctl daemon-reload
   systemctl enable "$UNIT" >/dev/null
-  # /run/pokedex-agent resta tra i riavvii: conta solo un socket più recente di questo segno
+  # /run/varda-agent resta tra i riavvii: conta solo un socket più recente di questo segno
   local mark i ok=0
   mark="$(mktemp)"
   systemctl restart "$UNIT"
@@ -297,10 +297,10 @@ step_12() {
   gid="$(getent group "$GROUP" | cut -d: -f3)"
   login="$(sed -n 's/^allowed_login = "\(.*\)"$/\1/p' "$CONFIG")"
   echo
-  echo "Fatto. Nel file .env accanto al compose di pokedex scrivi:"
+  echo "Fatto. Nel file .env accanto al compose di varda scrivi:"
   echo
-  echo "POKEDEX_GID=$gid"
-  echo "POKEDEX_ALLOWED_LOGIN=$login"
+  echo "VARDA_GID=$gid"
+  echo "VARDA_ALLOWED_LOGIN=$login"
 }
 
 # --- main -------------------------------------------------------------------------------

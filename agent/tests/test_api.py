@@ -8,18 +8,18 @@ from pathlib import Path
 import httpx
 import pytest
 
-from pokedex_agent import loops
-from pokedex_agent.api import create_app
-from pokedex_agent.cli import make_server
-from pokedex_agent.deps import Deps
-from pokedex_agent.fake import build_fake_deps
-from pokedex_agent.overview import MOUNTS_TTL_S
-from pokedex_azioni.config import load_config
-from pokedex_azioni.downloads import QbitClient, qbit_inspect_argv
-from pokedex_azioni.models import ActionError, Unavailable
-from pokedex_azioni.registry import ImageStatus
-from pokedex_azioni.runner import CommandTimeout, RunResult, ToolMissing
-from pokedex_azioni.updates import APT_UPDATE, AptPackage, AptStatus
+from varda_agent import loops
+from varda_agent.api import create_app
+from varda_agent.cli import make_server
+from varda_agent.deps import Deps
+from varda_agent.fake import build_fake_deps
+from varda_agent.overview import MOUNTS_TTL_S
+from varda_azioni.config import load_config
+from varda_azioni.downloads import QbitClient, qbit_inspect_argv
+from varda_azioni.models import ActionError, Unavailable
+from varda_azioni.registry import ImageStatus
+from varda_azioni.runner import CommandTimeout, RunResult, ToolMissing
+from varda_azioni.updates import APT_UPDATE, AptPackage, AptStatus
 
 NOW = 1797069600  # 2026-12-12T10:00:00Z
 HEX40 = "0123456789abcdef0123456789abcdef01234567"
@@ -65,7 +65,7 @@ def test_overview_shape(deps: Deps) -> None:
     assert body["generated_at"] == NOW
     assert body["system"]["soc_temp_c"] == pytest.approx(48.312)
     assert body["system"]["disk"]["path"] == "/mnt/badhd"
-    assert {c["name"] for c in body["containers"]} >= {"emby", "pokedex"}
+    assert {c["name"] for c in body["containers"]} >= {"emby", "varda"}
     assert len(body["downloads"]) == 3
     assert body["qbit_setup"] == []
     assert body["qbit_mounts"] == []
@@ -220,14 +220,14 @@ def test_refresh_failure_becomes_unavailable(deps: Deps) -> None:
 
 
 def test_action_error_maps_to_status(deps: Deps) -> None:
-    res = call(deps, "POST", "/actions/container-restart", json={"name": "pokedex"})
+    res = call(deps, "POST", "/actions/container-restart", json={"name": "varda"})
     assert res.status_code == 409
     assert res.json() == {"detail": "questo container non si può riavviare da qui"}
     res = call(deps, "POST", "/actions/container-restart", json={"name": "nessuno"})
     assert res.status_code == 404 and res.json()["detail"] == "container sconosciuto"
     res = call(deps, "POST", "/actions/firewall/confirm")
     assert res.status_code == 409
-    assert call(deps, "GET", "/jobs/pokedex-job-1-abcd").status_code == 404
+    assert call(deps, "GET", "/jobs/varda-job-1-abcd").status_code == 404
 
 
 def test_unknown_route_404(deps: Deps) -> None:
@@ -428,7 +428,7 @@ def test_preview_and_reads_do_not_take_the_lock(deps: Deps) -> None:
 
 
 def test_lifespan_startup_recovers_then_reconciles_under_lock(deps: Deps, monkeypatch) -> None:
-    from pokedex_azioni import firewall
+    from varda_azioni import firewall
 
     seen: list[tuple[str, bool]] = []
     monkeypatch.setattr(
@@ -451,7 +451,7 @@ def test_lifespan_startup_recovers_then_reconciles_under_lock(deps: Deps, monkey
 
 
 def test_periodic_reconcile_takes_the_lock(deps: Deps, monkeypatch) -> None:
-    from pokedex_azioni import firewall
+    from varda_azioni import firewall
 
     seen: list[tuple[str, bool]] = []
     monkeypatch.setattr(
@@ -565,7 +565,7 @@ def test_update_all_touches_only_running_projects_with_updates(deps: Deps) -> No
         _image("lscr.io/linuxserver/emby:latest"),
         _image("filebrowser/filebrowser:latest"),  # progetto fermo apposta
         _image("louislam/dockge:latest", update=False),
-        _image("ghcr.io/example/pokedex:latest"),  # escluso
+        _image("ghcr.io/example/varda:latest"),  # escluso
     ]
     res = call(deps, "POST", "/actions/images-update", json={})
     assert res.status_code == 200

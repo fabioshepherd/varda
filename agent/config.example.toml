@@ -1,4 +1,4 @@
-# Configurazione non segreta di pokedex-agent (/etc/pokedex-agent/config.toml)
+# Configurazione non segreta di varda-agent (/etc/varda-agent/config.toml)
 allowed_login = "fabio@example.com"
 lan_cidr = "192.168.1.0/24"
 media_mount = "/mnt/badhd"
@@ -17,9 +17,9 @@ qbit_stalled_hours = 6
 # container di qBittorrent: ogni cartella di categoria e la cartella temporanea devono
 # stare su un suo mount (controllato con `docker inspect`)
 qbit_container = "qbittorrent"
-excluded_projects = ["pokedex"]
-excluded_containers = ["pokedex"]
-state_dir = "/var/lib/pokedex-agent"
+excluded_projects = ["varda"]
+excluded_containers = ["varda"]
+state_dir = "/var/lib/varda-agent"
 docker_packages = ["docker-ce", "docker-ce-cli", "containerd.io", "docker-compose-plugin", "docker-buildx-plugin", "docker.io", "containerd", "runc"]
 
 # categorie offerte nel form del magnet, in quest'ordine (la prima è preselezionata);

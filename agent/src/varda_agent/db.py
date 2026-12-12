@@ -8,7 +8,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import get_args
 
-from pokedex_azioni.models import AuditEntry, Outcome
+from varda_azioni.models import AuditEntry, Outcome
 
 LOG_MAX_BYTES = 64 * 1024
 DAY_S = 86400

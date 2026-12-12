@@ -4,7 +4,7 @@ from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-AGENT_BIN = "/opt/pokedex-agent/bin/pokedex-agent"
+AGENT_BIN = "/opt/varda-agent/bin/varda-agent"
 # nomi dei container Docker (regex di Docker), senza "-" iniziale: finisce in argv
 CONTAINER_NAME_PATTERN = r"^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$"
 # chiavi delle categorie di qBittorrent: arrivano dal browser come `kind` del magnet
@@ -42,10 +42,10 @@ class Config(BaseModel):
     qbit_temp_path: str = "/downloads/incomplete"
     qbit_container: str = Field(default="qbittorrent", pattern=CONTAINER_NAME_PATTERN)
     qbit_stalled_hours: int = 6
-    excluded_projects: list[str] = Field(default_factory=lambda: ["pokedex"])
-    excluded_containers: list[str] = Field(default_factory=lambda: ["pokedex"])
+    excluded_projects: list[str] = Field(default_factory=lambda: ["varda"])
+    excluded_containers: list[str] = Field(default_factory=lambda: ["varda"])
     locked_rules: list[LockedRule] = Field(min_length=1)
-    state_dir: Path = Path("/var/lib/pokedex-agent")
+    state_dir: Path = Path("/var/lib/varda-agent")
     docker_packages: list[str] = Field(
         default_factory=lambda: [
             "docker-ce",

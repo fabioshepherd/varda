@@ -2,7 +2,7 @@
  * Scenari della panoramica per `npm run dev` con MSW nel browser (`?mock=<scenario>`, solo in
  * sviluppo) e per gli screenshot del Task 18 (`scripts/screenshots.ts`). Partono dalla
  * panoramica reale dell'agente finto (`src/test/overview.json`); le voci "Da fare" hanno i testi
- * e l'ordine di `pokedex_azioni/todo.py` (critico, avviso, info).
+ * e l'ordine di `varda_azioni/todo.py` (critico, avviso, info).
  */
 import type { Container, FirewallStatus, HistoryPoint, Overview, SecurityStatus, SystemStatus, TodoItem, Torrent } from "../api/types";
 import { fwErrorLastChange, fwErrorTodo, fwPending, fwPendingTodo, overview } from "../test/fixtures";

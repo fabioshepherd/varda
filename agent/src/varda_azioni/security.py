@@ -5,9 +5,9 @@ from pathlib import Path
 
 from pydantic import BaseModel
 
-from pokedex_azioni.config import Config
-from pokedex_azioni.models import SeenIpStore
-from pokedex_azioni.runner import CommandTimeout, Runner, ToolMissing
+from varda_azioni.config import Config
+from varda_azioni.models import SeenIpStore
+from varda_azioni.runner import CommandTimeout, Runner, ToolMissing
 
 logger = logging.getLogger(__name__)
 

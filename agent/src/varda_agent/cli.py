@@ -1,4 +1,4 @@
-"""`pokedex-agent`: servizio e sottocomandi eseguiti dai job e dal timer del firewall."""
+"""`varda-agent`: servizio e sottocomandi eseguiti dai job e dal timer del firewall."""
 
 import argparse
 import json
@@ -19,21 +19,21 @@ import uvicorn
 from fastapi import FastAPI
 from pydantic import ValidationError
 
-from pokedex_agent.db import Db
-from pokedex_agent.deps import DB_NAME, Deps, build_real_deps
-from pokedex_azioni import firewall
-from pokedex_azioni.config import Config, LockedRule, load_config, load_secrets
-from pokedex_azioni.downloads import QbitClient
-from pokedex_azioni.jobs import write_job_result
-from pokedex_azioni.models import ActionError
-from pokedex_azioni.runner import FakeRunner, SubprocessRunner, run_streaming
-from pokedex_azioni.updates import APT_UPDATE, DPKG_LOCK_WAIT
+from varda_agent.db import Db
+from varda_agent.deps import DB_NAME, Deps, build_real_deps
+from varda_azioni import firewall
+from varda_azioni.config import Config, LockedRule, load_config, load_secrets
+from varda_azioni.downloads import QbitClient
+from varda_azioni.jobs import write_job_result
+from varda_azioni.models import ActionError
+from varda_azioni.runner import FakeRunner, SubprocessRunner, run_streaming
+from varda_azioni.updates import APT_UPDATE, DPKG_LOCK_WAIT
 
-logger = logging.getLogger("pokedex_agent")
+logger = logging.getLogger("varda_agent")
 
-DEFAULT_CONFIG = Path("/etc/pokedex-agent/config.toml")
+DEFAULT_CONFIG = Path("/etc/varda-agent/config.toml")
 DEFAULT_SECRETS = Path("/etc/mcp-homeserver.env")
-DEFAULT_SOCKET = Path("/run/pokedex-agent/agent.sock")
+DEFAULT_SOCKET = Path("/run/varda-agent/agent.sock")
 SOCKET_MODE = 0o660
 FW_TIMEOUT_REASON = "nessuna conferma entro il tempo previsto"
 APT_UPGRADE = [
@@ -70,7 +70,7 @@ def socket_identity(path: Path) -> tuple[int, int]:
 def remove_socket_if_ours(path: Path, ident: tuple[int, int]) -> None:
     """Alla chiusura toglie il socket, ma solo se è ancora quello creato da noi.
 
-    /run/pokedex-agent resta tra un riavvio e l'altro (RuntimeDirectoryPreserve): senza
+    /run/varda-agent resta tra un riavvio e l'altro (RuntimeDirectoryPreserve): senza
     questo un socket vecchio farebbe credere a install.sh che l'agente sia partito.
     """
     try:
@@ -93,9 +93,9 @@ def make_server(app: FastAPI, path: Path) -> tuple[uvicorn.Server, socket.socket
 
 def openapi_app() -> FastAPI:
     """App con dipendenze inerti, solo per generare lo schema."""
-    from pokedex_agent.api import create_app
+    from varda_agent.api import create_app
 
-    tmp = Path(tempfile.mkdtemp(prefix="pokedex-openapi-"))
+    tmp = Path(tempfile.mkdtemp(prefix="varda-openapi-"))
     cfg = Config(
         allowed_login="fabio@example.com", locked_rules=[LockedRule(port="22")], state_dir=tmp
     )
@@ -115,16 +115,16 @@ def openapi_app() -> FastAPI:
 
 
 def cmd_serve(args: argparse.Namespace) -> int:
-    from pokedex_agent.api import create_app
+    from varda_agent.api import create_app
 
     cfg = load_config(args.config)
     if args.fake:
-        from pokedex_agent.fake import build_fake_deps, seed_demo
+        from varda_agent.fake import build_fake_deps, seed_demo
 
-        root = Path(tempfile.mkdtemp(prefix="pokedex-fake-"))
+        root = Path(tempfile.mkdtemp(prefix="varda-fake-"))
         logger.info("modalità finta: stato in %s", root)
         deps = build_fake_deps(cfg, root, background=True)
-        seed_demo(deps.cfg.state_dir / "pokedex.db", deps.cfg, int(time.time()))
+        seed_demo(deps.cfg.state_dir / "varda.db", deps.cfg, int(time.time()))
     else:
         deps = build_real_deps(cfg, args.secrets)
     path = Path(args.socket)
@@ -162,7 +162,7 @@ def cmd_fw_revert(args: argparse.Namespace) -> int:
 
 
 def _finish_job(state_dir: Path, rc: int) -> int:
-    job_id = os.environ.get("POKEDEX_JOB_ID")
+    job_id = os.environ.get("VARDA_JOB_ID")
     if job_id:
         try:
             write_job_result(state_dir, job_id, rc)
@@ -300,7 +300,7 @@ def cmd_openapi(_args: argparse.Namespace) -> int:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="pokedex-agent", description="Agente di BadServer")
+    parser = argparse.ArgumentParser(prog="varda-agent", description="Agente di BadServer")
     sub = parser.add_subparsers(dest="command", required=True)
 
     def add(name: str, fn, help: str, secrets: bool = False) -> argparse.ArgumentParser:

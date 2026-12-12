@@ -4,8 +4,8 @@ from collections.abc import Callable
 
 from pydantic import BaseModel
 
-from pokedex_azioni.config import Config
-from pokedex_azioni.runner import Runner
+from varda_azioni.config import Config
+from varda_azioni.runner import Runner
 
 # apt attende fino a 5 minuti il lock di dpkg (es. un upgrade in corso) invece di fallire
 DPKG_LOCK_WAIT = ["-o", "DPkg::Lock::Timeout=300"]

@@ -7,8 +7,8 @@ import httpx
 import pytest
 from pydantic import ValidationError
 
-from pokedex_azioni.config import Config, LockedRule
-from pokedex_azioni.downloads import (
+from varda_azioni.config import Config, LockedRule
+from varda_azioni.downloads import (
     MagnetRequest,
     QbitAuthError,
     QbitClient,
@@ -17,7 +17,7 @@ from pokedex_azioni.downloads import (
     qbit_inspect_argv,
     setup_problems,
 )
-from pokedex_azioni.runner import FakeRunner, RunResult, ToolMissing
+from varda_azioni.runner import FakeRunner, RunResult, ToolMissing
 
 BASE = "http://qbit.test:8080"
 HEX40 = "a" * 40

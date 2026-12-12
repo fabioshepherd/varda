@@ -11,20 +11,20 @@ from pathlib import Path
 
 import httpx
 
-from pokedex_agent.db import Db
-from pokedex_azioni.config import Config, Secrets, load_secrets
-from pokedex_azioni.downloads import QbitClient
-from pokedex_azioni.firewall import UFW_DIR
-from pokedex_azioni.jobs import JobRunner
-from pokedex_azioni.models import ActionError, Unavailable
-from pokedex_azioni.registry import ImageStatus
-from pokedex_azioni.runner import Runner, SubprocessRunner
-from pokedex_azioni.system import SystemStatus, read_system
-from pokedex_azioni.updates import AptStatus
+from varda_agent.db import Db
+from varda_azioni.config import Config, Secrets, load_secrets
+from varda_azioni.downloads import QbitClient
+from varda_azioni.firewall import UFW_DIR
+from varda_azioni.jobs import JobRunner
+from varda_azioni.models import ActionError, Unavailable
+from varda_azioni.registry import ImageStatus
+from varda_azioni.runner import Runner, SubprocessRunner
+from varda_azioni.system import SystemStatus, read_system
+from varda_azioni.updates import AptStatus
 
 logger = logging.getLogger(__name__)
 
-DB_NAME = "pokedex.db"
+DB_NAME = "varda.db"
 LOCK_WAIT_S = 90.0
 QBIT_MISSING = "credenziali qBittorrent mancanti"
 

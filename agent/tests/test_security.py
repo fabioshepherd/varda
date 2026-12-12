@@ -4,10 +4,10 @@ from pathlib import Path
 
 import pytest
 
-from pokedex_agent.db import Db
-from pokedex_azioni.config import Config, LockedRule
-from pokedex_azioni.runner import CommandTimeout, FakeRunner, RunResult, ToolMissing
-from pokedex_azioni.security import (
+from varda_agent.db import Db
+from varda_azioni.config import Config, LockedRule
+from varda_azioni.runner import CommandTimeout, FakeRunner, RunResult, ToolMissing
+from varda_azioni.security import (
     IP_ADDR,
     JOURNAL_SSH,
     SS,
@@ -164,10 +164,10 @@ def test_first_run_without_logins_still_initialises(db, cfg, etc):
 
 
 def test_azioni_does_not_import_agent():
-    src = Path(__file__).parent.parent / "src" / "pokedex_azioni"
+    src = Path(__file__).parent.parent / "src" / "varda_azioni"
     for f in src.glob("*.py"):
         text = f.read_text()
-        assert not re.search(r"^\s*(from|import)\s+pokedex_agent", text, re.M), f.name
+        assert not re.search(r"^\s*(from|import)\s+varda_agent", text, re.M), f.name
 
 
 def test_first_run_with_failed_journal_does_not_initialise(db, cfg, etc):

@@ -60,13 +60,13 @@ describe("JobLog", () => {
   it("a job that finished while the log was closed ends with a toast", async () => {
     serveJob(aptJobRunning.id, aptJobRunning, aptJobDone);
     sessionStorage.setItem(
-      "pokedex.job",
+      "varda.job",
       JSON.stringify({ id: aptJobRunning.id, kind: "apt", title: "Aggiornamento apt" }),
     );
     renderWithClient(<Starter />, undefined, { jobPollMs: 30 });
     expect(await screen.findByText("Aggiornamento apt: completato")).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole("button", { name: "Aggiorna apt" })).toBeEnabled());
-    expect(sessionStorage.getItem("pokedex.job")).toBeNull();
+    expect(sessionStorage.getItem("varda.job")).toBeNull();
   });
 
   it("keeps polling while the agent is unreachable and ends on the outcome", async () => {

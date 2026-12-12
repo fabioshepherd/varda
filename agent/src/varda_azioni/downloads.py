@@ -9,8 +9,8 @@ from urllib.parse import unquote
 import httpx
 from pydantic import BaseModel, Field, field_validator
 
-from pokedex_azioni.config import CATEGORY_KEY_PATTERN, Config
-from pokedex_azioni.runner import Runner
+from varda_azioni.config import CATEGORY_KEY_PATTERN, Config
+from varda_azioni.runner import Runner
 
 logger = logging.getLogger(__name__)
 

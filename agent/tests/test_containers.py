@@ -3,8 +3,8 @@ from pathlib import Path
 
 import pytest
 
-from pokedex_azioni.config import Config, LockedRule
-from pokedex_azioni.containers import (
+from varda_azioni.config import Config, LockedRule
+from varda_azioni.containers import (
     DOCKER_PS,
     Container,
     compose_projects,
@@ -13,8 +13,8 @@ from pokedex_azioni.containers import (
     parse_ports,
     update_targets,
 )
-from pokedex_azioni.registry import ImageStatus
-from pokedex_azioni.runner import CommandTimeout, FakeRunner, RunResult, ToolMissing
+from varda_azioni.registry import ImageStatus
+from varda_azioni.runner import CommandTimeout, FakeRunner, RunResult, ToolMissing
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -51,7 +51,7 @@ def test_published_ports_all_interfaces(containers):
         ("0.0.0.0", 5001, True),
         ("::", 5001, True),
     ]
-    (p,) = containers["pokedex"].published
+    (p,) = containers["varda"].published
     assert (p.host_ip, p.host_port, p.container_port, p.proto) == ("127.0.0.1", 8088, 8080, "tcp")
     assert p.all_interfaces is False
 
@@ -74,14 +74,14 @@ def test_port_range_capped_and_exposed_only_ignored():
     assert parse_ports("8080/tcp") == []
 
 
-def test_pokedex_not_restartable(containers):
-    assert containers["pokedex"].restartable is False
+def test_varda_not_restartable(containers):
+    assert containers["varda"].restartable is False
     assert containers["dockge"].restartable is True
 
 
-def test_compose_projects_excludes_pokedex(containers, cfg):
+def test_compose_projects_excludes_varda(containers, cfg):
     projects = compose_projects(list(containers.values()), cfg)
-    assert "pokedex" not in projects
+    assert "varda" not in projects
     assert projects["emby"] == "/home/pi/docker/emby"
     assert len(projects) == 6
 
@@ -126,7 +126,7 @@ def test_unknown_and_removing_states(cfg):
 
 def test_malformed_rows_skipped_and_logged(cfg, caplog):
     no_state = json.dumps({"Names": "bad", "Image": "x"})
-    with caplog.at_level("WARNING", logger="pokedex_azioni.containers"):
+    with caplog.at_level("WARNING", logger="varda_azioni.containers"):
         out = _run(
             cfg,
             [
@@ -150,7 +150,7 @@ def test_old_ipv6_form():
 
 
 def test_restartable_respects_excluded_project(cfg):
-    labels = "com.docker.compose.project=pokedex"
+    labels = "com.docker.compose.project=varda"
     out = _run(cfg, [_row("sidecar", Labels=labels), _row("other")])
     assert out["sidecar"].restartable is False
     assert out["other"].restartable is True
@@ -164,13 +164,13 @@ def _img(image: str, update: bool = True, error: str | None = None) -> ImageStat
 
 
 def test_update_targets_only_running_projects_with_updates(containers, cfg):
-    cfg = cfg.model_copy(update={"excluded_projects": ["pokedex"]})
+    cfg = cfg.model_copy(update={"excluded_projects": ["varda"]})
     images = [
         _img("lscr.io/linuxserver/emby:latest"),
         _img("filebrowser/filebrowser:latest"),  # progetto fermo: non si riaccende
         _img("louislam/dockge:latest", update=False),
         _img("lscr.io/linuxserver/plex:latest", error="registro non raggiungibile"),
-        _img("ghcr.io/example/pokedex:latest"),  # escluso
+        _img("ghcr.io/example/varda:latest"),  # escluso
         _img("alpine:3.20"),  # fuori da compose
     ]
     targets = update_targets(list(containers.values()), images, cfg)

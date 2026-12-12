@@ -3,7 +3,7 @@ import auditJson from "./audit.json";
 import overviewJson from "./overview.json";
 
 /**
- * Panoramica reale dell'agente finto (`pokedex-agent serve --fake`, fixture prese da
+ * Panoramica reale dell'agente finto (`varda-agent serve --fake`, fixture prese da
  * output veri dei comandi). Rigenerarla con:
  *   curl --unix-socket <sock> http://x/overview | python3 -m json.tool > src/test/overview.json
  * Il JSON importato ha stringhe generiche al posto delle unioni letterali, da qui il cast.
@@ -35,7 +35,7 @@ export function overviewWith(patch: Partial<Overview>): Overview {
  * POST /actions/apt-upgrade, poi GET /jobs/<id>; POST /actions/container-restart {"name":"emby"}.
  */
 export const aptJobRunning: Job = {
-  id: "pokedex-job-1797085338-0267",
+  id: "varda-job-1797085338-0267",
   action: "apt_upgrade",
   state: "in_corso",
   started_at: 1797085338,
@@ -46,7 +46,7 @@ export const aptJobRunning: Job = {
 export const aptJobDone: Job = { ...aptJobRunning, state: "ok", log: "Lettura degli elenchi dei pacchetti...\nFatto.\n" };
 
 export const imagesJobRunning: Job = {
-  id: "pokedex-job-1797085338-7265",
+  id: "varda-job-1797085338-7265",
   action: "images_update",
   state: "in_corso",
   started_at: 1797085338,
@@ -143,7 +143,7 @@ export function fwAckLastChange(at: number = overview.generated_at - 30): Firewa
 /** Voce "Da fare" dell'agente per una cartella di categoria non montata nel container di qBittorrent. */
 export const qbitMountTodo = { id: "qbit-mount:/docs", level: "avviso", text: "qBittorrent: cartella /docs non montata", block: "download" } as const;
 
-/** Registro dell'agente finto (`seed_demo` in `agent/src/pokedex_agent/fake.py`, adesso = 1797069600). */
+/** Registro dell'agente finto (`seed_demo` in `agent/src/varda_agent/fake.py`, adesso = 1797069600). */
 export const audit = auditJson as unknown as AuditEntry[];
 export const AUDIT_NOW_S = 1797069600;
 

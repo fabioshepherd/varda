@@ -18,7 +18,7 @@ interface TrackedJob {
   title: string;
 }
 
-export const JOB_STORAGE_KEY = "pokedex.job";
+export const JOB_STORAGE_KEY = "varda.job";
 
 function loadTracked(): TrackedJob | null {
   try {

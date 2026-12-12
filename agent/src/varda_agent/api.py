@@ -12,21 +12,21 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from pokedex_agent import loops
-from pokedex_agent.deps import QBIT_MISSING, Deps, QbitCredentialsMissing
-from pokedex_agent.overview import Overview, build_overview
-from pokedex_azioni import actions, firewall
-from pokedex_azioni.containers import (
+from varda_agent import loops
+from varda_agent.deps import QBIT_MISSING, Deps, QbitCredentialsMissing
+from varda_agent.overview import Overview, build_overview
+from varda_azioni import actions, firewall
+from varda_azioni.containers import (
     Container,
     compose_projects,
     list_containers,
     update_targets,
 )
-from pokedex_azioni.downloads import MagnetRequest
-from pokedex_azioni.firewall import Pending, Preview
-from pokedex_azioni.jobs import Job
-from pokedex_azioni.models import ActionError, ActionResult, AuditEntry
-from pokedex_azioni.runner import CommandTimeout, ToolMissing
+from varda_azioni.downloads import MagnetRequest
+from varda_azioni.firewall import Pending, Preview
+from varda_azioni.jobs import Job
+from varda_azioni.models import ActionError, ActionResult, AuditEntry
+from varda_azioni.runner import CommandTimeout, ToolMissing
 
 logger = logging.getLogger(__name__)
 
@@ -89,7 +89,7 @@ def create_app(deps: Deps) -> FastAPI:
                 task.cancel()
             await asyncio.gather(*tasks, return_exceptions=True)
 
-    app = FastAPI(title="pokedex-agent", version="0.1.0", lifespan=lifespan)
+    app = FastAPI(title="varda-agent", version="0.1.0", lifespan=lifespan)
 
     @app.exception_handler(ActionError)
     async def _action_error(_req: Request, exc: ActionError) -> JSONResponse:

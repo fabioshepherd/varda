@@ -6,8 +6,8 @@ from pathlib import Path
 
 from pydantic import BaseModel
 
-from pokedex_azioni.config import Config
-from pokedex_azioni.runner import CommandTimeout, Runner, ToolMissing
+from varda_azioni.config import Config
+from varda_azioni.runner import CommandTimeout, Runner, ToolMissing
 
 _THROTTLED_RE = re.compile(r"throttled=(0x[0-9a-fA-F]+)")
 

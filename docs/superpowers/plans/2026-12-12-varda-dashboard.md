@@ -1,10 +1,10 @@
-# Project Pokédex — piano di implementazione
+# Varda — piano di implementazione
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Dashboard web per BadServer (Raspberry Pi 4): stato, striscia "Da fare", comandi da elenco chiuso (magnet, aggiornamenti, riavvii, firewall con annullamento automatico), storico 90 giorni.
 
-**Architecture:** Due pezzi. `pokedex-agent` è un servizio systemd root sull'host che ascolta solo su un socket Unix e contiene tutta la logica (pacchetto condivisibile `pokedex_azioni` + servizio `pokedex_agent`). Il container `pokedex` (non root, nessun segreto) autentica via intestazioni di Tailscale Serve, inoltra un elenco chiuso di rotte all'agente e serve il frontend React compilato.
+**Architecture:** Due pezzi. `varda-agent` è un servizio systemd root sull'host che ascolta solo su un socket Unix e contiene tutta la logica (pacchetto condivisibile `varda_azioni` + servizio `varda_agent`). Il container `varda` (non root, nessun segreto) autentica via intestazioni di Tailscale Serve, inoltra un elenco chiuso di rotte all'agente e serve il frontend React compilato.
 
 **Tech Stack:** Python 3.13, FastAPI 0.168, uvicorn 0.56, pydantic 2.14, httpx 0.29, SQLite (stdlib), pytest 9, uv, ruff · React 19, **HeroUI v3 (`@heroui/react` 3.2.x, React Aria) + Tailwind CSS v4**, Vite 8, TypeScript, TanStack Query 5, uPlot 1.6, openapi-typescript, Vitest 5 + Testing Library + MSW 3 · Docker (immagine arm64 su GHCR), GitHub Actions.
 
@@ -13,15 +13,15 @@
 ## Global Constraints
 
 - Nessuna esecuzione di comandi arbitrari: ogni comando di sistema è una lista di argomenti fissa nel codice, parametri validati da modelli pydantic; mai `shell=True`.
-- Agente: solo socket Unix `/run/pokedex-agent/agent.sock`, `root:pokedex`, permessi 660; nessuna porta TCP.
+- Agente: solo socket Unix `/run/varda-agent/agent.sock`, `root:varda`, permessi 660; nessuna porta TCP.
 - Container web: utente non root, filesystem in sola lettura, `cap_drop: [ALL]`, `no-new-privileges`, porta pubblicata solo come `127.0.0.1:8088:8080`, nessun socket Docker, nessun segreto.
-- Autenticazione: richiesta accettata solo se `Tailscale-User-Login` == `POKEDEX_ALLOWED_LOGIN`; altrimenti 403. Richieste non-GET: anche `Sec-Fetch-Site: same-origin` (o `Origin` uguale all'host) e `Content-Type: application/json`.
+- Autenticazione: richiesta accettata solo se `Tailscale-User-Login` == `VARDA_ALLOWED_LOGIN`; altrimenti 403. Richieste non-GET: anche `Sec-Fetch-Site: same-origin` (o `Origin` uguale all'host) e `Content-Type: application/json`.
 - Segreti (credenziali qBittorrent) solo in `/etc/mcp-homeserver.env` (root, 600), letti solo dall'agente.
-- Configurazione non segreta in `/etc/pokedex-agent/config.toml`.
+- Configurazione non segreta in `/etc/varda-agent/config.toml`.
 - Soglie: disco `/mnt/badhd` ≥ 85% avviso, ≥ 95% critico; SoC > 75 °C; finestra di annullamento firewall 120 s; conservazione storico 90 giorni; aggiornamento dati frontend ogni 30 s.
 - Categorie qBittorrent: `film` → `/movies`, `serie` → `/tv`; cartella temporanea `/downloads/incomplete`.
 - Regole firewall bloccate: `22 ALLOW IN 192.168.1.0/24`, `22 ALLOW IN 100.64.0.0/10`, `443/tcp ALLOW IN on tailscale0` (vedi Task 9 e la nota finale).
-- Il progetto compose `pokedex` e il container `pokedex` sono esclusi da aggiornamenti e riavvii.
+- Il progetto compose `varda` e il container `varda` sono esclusi da aggiornamenti e riavvii.
 - Budget: ≤ 100 MB RAM container web, ≤ 60 MB agente.
 - Testo dell'interfaccia in italiano; intestazione della pagina "BadServer".
 - UI con HeroUI v3 [F]: componenti HeroUI per ogni elemento che HeroUI offre (niente componenti fatti a mano se esiste l'equivalente); tema chiaro/scuro che segue il sistema; ogni blocco ha stati di caricamento (Skeleton), vuoto, errore e "non disponibile"; tutto usabile da tastiera. Prima di scrivere UI, usare la skill `heroui-react` (e `heroui-theming` per il tema) e il server MCP `heroui-react` installati nel Task 0.
@@ -45,21 +45,21 @@
 CLAUDE.md  .mcp.json  .claude/settings.json  .claude/rules/firewall.md  .claude/skills/heroui-*/
 agent/
   CLAUDE.md
-  pyproject.toml                      # due pacchetti: pokedex_azioni, pokedex_agent
-  src/pokedex_azioni/                 # logica riusabile (anche dal futuro client MCP)
+  pyproject.toml                      # due pacchetti: varda_azioni, varda_agent
+  src/varda_azioni/                 # logica riusabile (anche dal futuro client MCP)
     config.py   runner.py   models.py
     system.py   containers.py   downloads.py   updates.py   registry.py
     security.py firewall.py   jobs.py   actions.py   todo.py
-  src/pokedex_agent/                  # il servizio
+  src/varda_agent/                  # il servizio
     db.py  sampler.py  api.py  cli.py
   tests/  tests/fixtures/             # output reali/simulati dei comandi
-  systemd/pokedex-agent.service
+  systemd/varda-agent.service
   config.example.toml
   install.sh
 web/
   CLAUDE.md
   frontend/CLAUDE.md
-  pyproject.toml  src/pokedex_web/{app.py,auth.py,proxy.py}  tests/
+  pyproject.toml  src/varda_web/{app.py,auth.py,proxy.py}  tests/
   frontend/  (Vite app: src/api, src/components, src/cards)
   Dockerfile
 compose.example.yaml
@@ -92,7 +92,7 @@ Si fa per primo: i task successivi si appoggiano a queste istruzioni e strumenti
 5. Modo di lavorare: TDD; fixture dagli output reali dei comandi; commit piccoli con messaggi in italiano; UI in italiano e codice e identificatori in inglese; la dashboard non modifica sé stessa.
 6. Dove guardare: `agent/CLAUDE.md`, `web/CLAUDE.md`, `web/frontend/CLAUDE.md`.
 
-**`.claude/rules/firewall.md`** con `paths: ["agent/src/pokedex_azioni/firewall.py", "agent/tests/test_firewall*.py", "web/frontend/src/cards/firewall/**"]`: ordine obbligatorio snapshot → pending → timer → regola; eliminazione sempre per contenuto; porta 22 e regole bloccate intoccabili; ogni modifica a questi file deve mantenere verdi i test di Review Focus 2–4.
+**`.claude/rules/firewall.md`** con `paths: ["agent/src/varda_azioni/firewall.py", "agent/tests/test_firewall*.py", "web/frontend/src/cards/firewall/**"]`: ordine obbligatorio snapshot → pending → timer → regola; eliminazione sempre per contenuto; porta 22 e regole bloccate intoccabili; ogni modifica a questi file deve mantenere verdi i test di Review Focus 2–4.
 
 **`.mcp.json`**: server `heroui-react` → `npx -y @heroui/react-mcp@1.2.0` (versione fissata).
 
@@ -106,11 +106,11 @@ Si fa per primo: i task successivi si appoggiano a queste istruzioni e strumenti
 ### Task 1: Base dell'agente — configurazione, esecutore comandi, CI
 
 **Files:**
-- Create: `agent/CLAUDE.md`, `agent/pyproject.toml`, `agent/src/pokedex_azioni/{__init__,config,runner,models}.py`, `agent/config.example.toml`, `agent/tests/conftest.py`, `agent/tests/test_config.py`, `agent/tests/test_runner.py`, `.github/workflows/ci.yml`, `.gitignore`
+- Create: `agent/CLAUDE.md`, `agent/pyproject.toml`, `agent/src/varda_azioni/{__init__,config,runner,models}.py`, `agent/config.example.toml`, `agent/tests/conftest.py`, `agent/tests/test_config.py`, `agent/tests/test_runner.py`, `.github/workflows/ci.yml`, `.gitignore`
 
 **Interfaces:**
 - Produces:
-  - `Config` (pydantic): `allowed_login: str`, `lan_cidr: str = "192.168.1.0/24"`, `media_mount: str = "/mnt/badhd"`, `disk_warn_pct: int = 85`, `disk_crit_pct: int = 95`, `soc_temp_max_c: float = 75.0`, `fw_rollback_seconds: int = 120`, `retention_days: int = 90`, `qbit_url: str = "http://127.0.0.1:8080"`, `qbit_categories: dict[str,str] = {"film": "/movies", "serie": "/tv"}`, `qbit_temp_path: str = "/downloads/incomplete"`, `qbit_stalled_hours: int = 6`, `excluded_projects: list[str] = ["pokedex"]`, `excluded_containers: list[str] = ["pokedex"]`, `locked_rules: list[LockedRule]`, `state_dir: Path = Path("/var/lib/pokedex-agent")`, `docker_packages: list[str]`.
+  - `Config` (pydantic): `allowed_login: str`, `lan_cidr: str = "192.168.1.0/24"`, `media_mount: str = "/mnt/badhd"`, `disk_warn_pct: int = 85`, `disk_crit_pct: int = 95`, `soc_temp_max_c: float = 75.0`, `fw_rollback_seconds: int = 120`, `retention_days: int = 90`, `qbit_url: str = "http://127.0.0.1:8080"`, `qbit_categories: dict[str,str] = {"film": "/movies", "serie": "/tv"}`, `qbit_temp_path: str = "/downloads/incomplete"`, `qbit_stalled_hours: int = 6`, `excluded_projects: list[str] = ["varda"]`, `excluded_containers: list[str] = ["varda"]`, `locked_rules: list[LockedRule]`, `state_dir: Path = Path("/var/lib/varda-agent")`, `docker_packages: list[str]`.
   - `LockedRule`: `port: str`, `proto: str | None`, `source: str | None`, `interface: str | None`.
   - `Secrets`: `qbit_user: str`, `qbit_pass: str` letti da `QBIT_USER`/`QBIT_PASS`.
   - `load_config(path: Path) -> Config`, `load_secrets(path: Path) -> Secrets` (parser `KEY=VALUE`, ignora commenti, nessuna espansione).
@@ -120,14 +120,14 @@ Si fa per primo: i task successivi si appoggiano a queste istruzioni e strumenti
 
 - [ ] **Step 1: Test** `test_load_config_defaults_and_locked_rules` (carica `config.example.toml`, verifica `disk_warn_pct == 85`, `fw_rollback_seconds == 120`, 3 regole bloccate con porte `"22","22","443"`), `test_load_secrets_ignores_comments_and_quotes` (`QBIT_PASS="a=b"` → `a=b`), `test_subprocess_runner_never_uses_shell` (`run(["echo", "$HOME"])` → stdout `"$HOME\n"`), `test_missing_tool_raises_ToolMissing`, `test_fake_runner_records_calls`.
 - [ ] **Step 2:** `cd agent && uv run pytest -q` → FAIL (moduli mancanti).
-- [ ] **Step 3:** Implementare. `agent/CLAUDE.md` (≤ 60 righe) contiene: `pokedex_azioni` è logica riusabile senza FastAPI e `pokedex_agent` è il servizio; ogni comando passa da `Runner` con argv a lista; nei test si usa `FakeRunner` con fixture in `tests/fixtures/` prese da output reali; ogni azione scrive il registro e solleva `ActionError(status)`; una fonte che fallisce diventa `Unavailable` e non un 500; i comandi di test. `config.example.toml` contiene `allowed_login = "fabio@example.com"` come segnaposto e le tre regole bloccate; `docker_packages = ["docker-ce","docker-ce-cli","containerd.io","docker-compose-plugin","docker-buildx-plugin","docker.io","containerd","runc"]`. CI: job `agent` (uv sync, ruff check, pytest).
+- [ ] **Step 3:** Implementare. `agent/CLAUDE.md` (≤ 60 righe) contiene: `varda_azioni` è logica riusabile senza FastAPI e `varda_agent` è il servizio; ogni comando passa da `Runner` con argv a lista; nei test si usa `FakeRunner` con fixture in `tests/fixtures/` prese da output reali; ogni azione scrive il registro e solleva `ActionError(status)`; una fonte che fallisce diventa `Unavailable` e non un 500; i comandi di test. `config.example.toml` contiene `allowed_login = "fabio@example.com"` come segnaposto e le tre regole bloccate; `docker_packages = ["docker-ce","docker-ce-cli","containerd.io","docker-compose-plugin","docker-buildx-plugin","docker.io","containerd","runc"]`. CI: job `agent` (uv sync, ruff check, pytest).
 - [ ] **Step 4:** `uv run pytest -q && uv run ruff check` → PASS.
 - [ ] **Step 5:** Commit `agent: config, runner e CI`.
 
 ### Task 2: Database — campioni, registro, retention
 
 **Files:**
-- Create: `agent/src/pokedex_agent/{__init__,db}.py`, `agent/tests/test_db.py`
+- Create: `agent/src/varda_agent/{__init__,db}.py`, `agent/tests/test_db.py`
 
 **Interfaces:**
 - Produces: `class Db(path: Path)` con
@@ -138,7 +138,7 @@ Si fa per primo: i task successivi si appoggiano a queste istruzioni e strumenti
   - `audit_list(limit: int = 100) -> list[AuditEntry]`
   - `seen_ip(ip: str) -> bool` (registra e restituisce `True` se già visto)
   - `prune(now: int, retention_days: int) -> int` (cancella campioni e registro più vecchi)
-- `AuditEntry` in `pokedex_azioni/models.py`: `id, ts, action, params: dict, outcome, log`.
+- `AuditEntry` in `varda_azioni/models.py`: `id, ts, action, params: dict, outcome, log`.
 - Metriche: `"soc_temp"`, `"disk_free_bytes"`, `"disk_temp:<dev>"`.
 
 - [ ] **Step 1: Test** `test_series_buckets_average`, `test_prune_removes_older_than_90_days` (campione a `now-91d` rimosso, a `now-89d` resta), `test_audit_log_truncated_to_64k`, `test_seen_ip_first_false_then_true`, `test_db_uses_wal_mode`.
@@ -150,7 +150,7 @@ Si fa per primo: i task successivi si appoggiano a queste istruzioni e strumenti
 ### Task 3: Stato del sistema
 
 **Files:**
-- Create: `agent/src/pokedex_azioni/system.py`, `agent/tests/test_system.py`, `agent/tests/fixtures/throttled_*.txt`
+- Create: `agent/src/varda_azioni/system.py`, `agent/tests/test_system.py`, `agent/tests/fixtures/throttled_*.txt`
 
 **Interfaces:**
 - Consumes: `Runner`, `Config`.
@@ -167,7 +167,7 @@ Si fa per primo: i task successivi si appoggiano a queste istruzioni e strumenti
 ### Task 4: Container e porte pubblicate
 
 **Files:**
-- Create: `agent/src/pokedex_azioni/containers.py`, `agent/tests/test_containers.py`, `agent/tests/fixtures/docker_ps.jsonl`
+- Create: `agent/src/varda_azioni/containers.py`, `agent/tests/test_containers.py`, `agent/tests/fixtures/docker_ps.jsonl`
 
 **Interfaces:**
 - Produces:
@@ -176,14 +176,14 @@ Si fa per primo: i task successivi si appoggiano a queste istruzioni e strumenti
   - `list_containers(runner: Runner, cfg: Config) -> list[Container]` usando `docker ps -a --no-trunc --format {{json .}}`; progetto e cartella dalle etichette `com.docker.compose.project` e `com.docker.compose.project.working_dir`; salute dal testo di stato (`(healthy)`, `(unhealthy)`, `(health: starting)`).
   - `compose_projects(containers: list[Container], cfg: Config) -> dict[str, str]` nome → cartella, esclusi `cfg.excluded_projects`.
 
-- [ ] **Step 1: Test** con la fixture dei 6 container reali (dockge, emby, qbittorrent, plex, homepage, filebrowser) più `pokedex`: `test_parses_state_and_health`, `test_published_ports_all_interfaces` (`"0.0.0.0:8080->8080/tcp, [::]:8080->8080/tcp"` → due porte `all_interfaces=True`; `"127.0.0.1:8088->8080/tcp"` → `False`), `test_pokedex_not_restartable`, `test_compose_projects_excludes_pokedex`.
+- [ ] **Step 1: Test** con la fixture dei 6 container reali (dockge, emby, qbittorrent, plex, homepage, filebrowser) più `varda`: `test_parses_state_and_health`, `test_published_ports_all_interfaces` (`"0.0.0.0:8080->8080/tcp, [::]:8080->8080/tcp"` → due porte `all_interfaces=True`; `"127.0.0.1:8088->8080/tcp"` → `False`), `test_varda_not_restartable`, `test_compose_projects_excludes_varda`.
 - [ ] **Step 2–4:** FAIL → implementare → PASS.
 - [ ] **Step 5:** Commit `agent: container e porte`.
 
 ### Task 5: qBittorrent — download, magnet, controllo configurazione
 
 **Files:**
-- Create: `agent/src/pokedex_azioni/downloads.py`, `agent/tests/test_downloads.py`
+- Create: `agent/src/varda_azioni/downloads.py`, `agent/tests/test_downloads.py`
 
 **Interfaces:**
 - Consumes: `Config`, `Secrets`.
@@ -201,7 +201,7 @@ Si fa per primo: i task successivi si appoggiano a queste istruzioni e strumenti
 ### Task 6: Aggiornamenti — apt e immagini
 
 **Files:**
-- Create: `agent/src/pokedex_azioni/updates.py`, `agent/src/pokedex_azioni/registry.py`, `agent/tests/test_updates.py`, `agent/tests/test_registry.py`, `agent/tests/fixtures/apt_sim.txt`
+- Create: `agent/src/varda_azioni/updates.py`, `agent/src/varda_azioni/registry.py`, `agent/tests/test_updates.py`, `agent/tests/test_registry.py`, `agent/tests/fixtures/apt_sim.txt`
 
 **Interfaces:**
 - Produces:
@@ -218,7 +218,7 @@ Si fa per primo: i task successivi si appoggiano a queste istruzioni e strumenti
 ### Task 7: Sicurezza e rete (sola lettura)
 
 **Files:**
-- Create: `agent/src/pokedex_azioni/security.py`, `agent/src/pokedex_azioni/firewall.py` (solo la parte di lettura), `agent/tests/test_security.py`, `agent/tests/test_firewall_read.py`, `agent/tests/fixtures/{ufw_status.txt,ss.txt,tailscale_status.json,journal_ssh.json,who.txt,passwd,group}`
+- Create: `agent/src/varda_azioni/security.py`, `agent/src/varda_azioni/firewall.py` (solo la parte di lettura), `agent/tests/test_security.py`, `agent/tests/test_firewall_read.py`, `agent/tests/fixtures/{ufw_status.txt,ss.txt,tailscale_status.json,journal_ssh.json,who.txt,passwd,group}`
 
 **Interfaces:**
 - Produces in `firewall.py`:
@@ -236,28 +236,28 @@ Si fa per primo: i task successivi si appoggiano a queste istruzioni e strumenti
 ### Task 8: Job lunghi e comandi semplici
 
 **Files:**
-- Create: `agent/src/pokedex_azioni/jobs.py`, `agent/src/pokedex_azioni/actions.py`, `agent/tests/test_jobs.py`, `agent/tests/test_actions.py`
+- Create: `agent/src/varda_azioni/jobs.py`, `agent/src/varda_azioni/actions.py`, `agent/tests/test_jobs.py`, `agent/tests/test_actions.py`
 
 **Interfaces:**
 - Produces:
-  - `Job`: `id: str` (`pokedex-job-<timestamp>-<rand4>`), `action: str`, `state: Literal["in_corso","ok","errore"]`, `started_at: int`, `log: str`, `audit_id: int`.
+  - `Job`: `id: str` (`varda-job-<timestamp>-<rand4>`), `action: str`, `state: Literal["in_corso","ok","errore"]`, `started_at: int`, `log: str`, `audit_id: int`.
   - `JobRunner(runner, db)`: `start(action: str, params: dict, argv: list[str]) -> Job` lancia `systemd-run --unit=<id> --collect --property=Type=oneshot --setenv=DEBIAN_FRONTEND=noninteractive -- <argv>` e crea la voce nel registro con esito `"in_corso"`; `get(id) -> Job` legge `systemctl show <id>.service -p ActiveState,Result` e il log da `journalctl -u <id>.service -o cat --no-pager`; al primo stato finale aggiorna il registro.
   - In `actions.py` (ognuna valida, scrive il registro, restituisce `Job` o `ActionResult(ok: bool, message: str, audit_id: int)`):
-    - `apt_upgrade(jobs) -> Job`: argv `["/opt/pokedex-agent/bin/pokedex-agent","run-apt-upgrade"]` (Task 11), che esegue `apt-get update -q` e poi `apt-get -y -q -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold upgrade`; un solo `systemd-run` non può lanciare due comandi senza shell.
-    - `images_update(jobs, projects: dict[str,str], project: str | None) -> Job`: progetto sconosciuto o escluso → `ValueError`; usa `pokedex-agent run-compose-update <cartella>…` (pull + `up -d` per ogni cartella).
+    - `apt_upgrade(jobs) -> Job`: argv `["/opt/varda-agent/bin/varda-agent","run-apt-upgrade"]` (Task 11), che esegue `apt-get update -q` e poi `apt-get -y -q -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold upgrade`; un solo `systemd-run` non può lanciare due comandi senza shell.
+    - `images_update(jobs, projects: dict[str,str], project: str | None) -> Job`: progetto sconosciuto o escluso → `ValueError`; usa `varda-agent run-compose-update <cartella>…` (pull + `up -d` per ogni cartella).
     - `restart_container(runner, db, containers, name: str) -> ActionResult`: il nome deve essere in `containers` e avere `restartable`; argv `["docker","restart",name]`.
-    - `reboot(runner, db) -> ActionResult`: `systemd-run --on-active=5 --unit=pokedex-reboot systemctl reboot`.
+    - `reboot(runner, db) -> ActionResult`: `systemd-run --on-active=5 --unit=varda-reboot systemctl reboot`.
     - `add_magnet(client, db, req: MagnetRequest) -> ActionResult`.
   - `ActionError(Exception)` con `status: int` (400 per input non valido, 404 per elementi sconosciuti, 409 per conflitti).
 
-- [ ] **Step 1: Test** con `FakeRunner`: `test_job_start_uses_systemd_run_with_list_argv`, `test_job_state_ok_updates_audit`, `test_job_state_failed`, `test_restart_unknown_container_404`, `test_restart_pokedex_refused_409`, `test_images_update_excluded_project_refused`, `test_reboot_scheduled_with_delay`, `test_every_action_writes_audit`.
+- [ ] **Step 1: Test** con `FakeRunner`: `test_job_start_uses_systemd_run_with_list_argv`, `test_job_state_ok_updates_audit`, `test_job_state_failed`, `test_restart_unknown_container_404`, `test_restart_varda_refused_409`, `test_images_update_excluded_project_refused`, `test_reboot_scheduled_with_delay`, `test_every_action_writes_audit`.
 - [ ] **Step 2–4:** FAIL → implementare → PASS.
 - [ ] **Step 5:** Commit `agent: job e comandi`.
 
 ### Task 9: Firewall — regole, anteprima, applicazione con annullamento automatico
 
 **Files:**
-- Modify: `agent/src/pokedex_azioni/firewall.py`
+- Modify: `agent/src/varda_azioni/firewall.py`
 - Create: `agent/tests/test_firewall_write.py`
 
 **Interfaces:**
@@ -267,11 +267,11 @@ Si fa per primo: i task successivi si appoggiano a queste istruzioni e strumenti
   - `to_ufw_argv(spec, cfg) -> list[str]`: `lan` → `from <cfg.lan_cidr>`; `tailscale` → `in on tailscale0`; esempi: `["ufw","allow","proto","tcp","from","192.168.1.0/24","to","any","port","8080"]`, `["ufw","allow","in","on","tailscale0","to","any","port","9000","proto","tcp"]`.
   - Rifiuti (`ActionError` 409): ogni `add` o `delete` sulla porta 22 o su una regola bloccata; eliminazione di regole bloccate; un'altra modifica già in attesa.
   - `preview(runner, cfg, spec) -> Preview(argv: list[str], dry_run_output: str)` con `ufw --dry-run …`; per `delete`, numero risolto per contenuto e `ufw --dry-run delete <n>`.
-  - `apply(runner, db, cfg, spec, now) -> Pending(deadline: int, audit_id: int, description: str)`, in quest'ordine: (1) copia `/etc/ufw/user.rules` e `/etc/ufw/user6.rules` in `state_dir/fw-snapshot/`; (2) scrive `state_dir/fw-pending.json`; (3) `systemd-run --unit=pokedex-fw-rollback --on-active=<cfg.fw_rollback_seconds> /opt/pokedex-agent/bin/pokedex-agent fw-revert`; (4) solo se il timer è stato creato, esegue la regola (per `delete` rilegge `ufw status numbered` e risolve il numero per contenuto subito prima di `ufw --force delete <n>`; se non lo trova: annulla timer e pending, 409). Se il passo 4 fallisce: ripristino immediato.
-  - `confirm(runner, db, cfg) -> ActionResult`: `systemctl stop pokedex-fw-rollback.timer`, cancella pending e snapshot, registro `ok`. Senza nulla in attesa → 409.
+  - `apply(runner, db, cfg, spec, now) -> Pending(deadline: int, audit_id: int, description: str)`, in quest'ordine: (1) copia `/etc/ufw/user.rules` e `/etc/ufw/user6.rules` in `state_dir/fw-snapshot/`; (2) scrive `state_dir/fw-pending.json`; (3) `systemd-run --unit=varda-fw-rollback --on-active=<cfg.fw_rollback_seconds> /opt/varda-agent/bin/varda-agent fw-revert`; (4) solo se il timer è stato creato, esegue la regola (per `delete` rilegge `ufw status numbered` e risolve il numero per contenuto subito prima di `ufw --force delete <n>`; se non lo trova: annulla timer e pending, 409). Se il passo 4 fallisce: ripristino immediato.
+  - `confirm(runner, db, cfg) -> ActionResult`: `systemctl stop varda-fw-rollback.timer`, cancella pending e snapshot, registro `ok`. Senza nulla in attesa → 409.
   - `revert(runner, db, cfg, reason: str) -> None`: ricopia lo snapshot, `ufw reload`, cancella pending, registro `annullato` con motivo. Idempotente.
   - `pending(cfg, now) -> Pending | None`.
-  - `recover_on_startup(runner, db, cfg, now) -> None`: se esiste pending e `systemctl is-active pokedex-fw-rollback.timer` non è `active`, chiama `revert(reason="riavvio durante la finestra")`.
+  - `recover_on_startup(runner, db, cfg, now) -> None`: se esiste pending e `systemctl is-active varda-fw-rollback.timer` non è `active`, chiama `revert(reason="riavvio durante la finestra")`.
   - `FirewallStatus`: `active: bool`, `rules: list[UfwRule]`, `docker_bypass: list[PublishedPort & container name]` (porte con `all_interfaces`), `pending: Pending | None`.
 
 - [ ] **Step 1: Test** (`FakeRunner` + `tmp_path` come `/etc/ufw` e `state_dir`): `test_add_lan_rule_argv`, `test_add_tailscale_rule_argv`, `test_port_22_refused`, `test_delete_locked_refused`, `test_invalid_cidr_400`, `test_apply_order_snapshot_then_timer_then_rule` (verifica l'ordine di `runner.calls`), `test_apply_aborts_if_timer_creation_fails` (nessuna chiamata `ufw allow`), `test_delete_resolves_number_by_content` (stato con numeri spostati → cancella il numero giusto), `test_delete_missing_rule_409_and_cleans_pending`, `test_second_apply_while_pending_is_409`, `test_confirm_stops_timer_and_clears`, `test_revert_restores_snapshot_and_reloads`, `test_startup_recovery_reverts_when_timer_missing`, `test_startup_recovery_keeps_active_timer`.
@@ -281,7 +281,7 @@ Si fa per primo: i task successivi si appoggiano a queste istruzioni e strumenti
 ### Task 10: "Da fare"
 
 **Files:**
-- Create: `agent/src/pokedex_azioni/todo.py`, `agent/tests/test_todo.py`
+- Create: `agent/src/varda_azioni/todo.py`, `agent/tests/test_todo.py`
 
 **Interfaces:**
 - Produces: `TodoItem`: `id: str` (stabile, es. `"disk"`, `"container:emby"`), `level: Literal["info","avviso","critico"]`, `text: str` (italiano), `block: str` (blocco della pagina da evidenziare). `build_todo(ov: OverviewParts, cfg) -> list[TodoItem]`, ordinata per gravità. `OverviewParts` è il contenitore delle parti di panoramica, ognuna valore o `Unavailable`.
@@ -305,7 +305,7 @@ Si fa per primo: i task successivi si appoggiano a queste istruzioni e strumenti
 ### Task 11: Servizio agente — API su socket, campionatore, CLI, unità systemd
 
 **Files:**
-- Create: `agent/src/pokedex_agent/{api,sampler,cli}.py`, `agent/systemd/pokedex-agent.service`, `agent/tests/test_api.py`, `agent/tests/test_sampler.py`
+- Create: `agent/src/varda_agent/{api,sampler,cli}.py`, `agent/systemd/varda-agent.service`, `agent/tests/test_api.py`, `agent/tests/test_sampler.py`
 
 **Interfaces:**
 - Consumes: tutto quanto sopra.
@@ -317,18 +317,18 @@ Si fa per primo: i task successivi si appoggiano a queste istruzioni e strumenti
   - `create_app(deps: Deps) -> FastAPI` con `Deps(runner, db, cfg, secrets, qbit_factory, http_client, clock)` per i test.
 - Cache: apt e immagini aggiornati in background ogni 6 h (anche all'avvio) e dopo un job di aggiornamento concluso; le altre parti si leggono a ogni `/overview` in parallelo (`asyncio.to_thread`) con timeout di 5 s ciascuna; un timeout o un'eccezione diventa `Unavailable`.
 - Campionatore: `soc_temp` ogni 60 s, `disk_free_bytes` ogni 3600 s, `disk_temp:<dev>` ogni 600 s (`smartctl -A -j` su ogni disco di `lsblk -J -d -o NAME,TYPE`, con `-d sat` per i ponti USB; se assente non registra nulla), `prune` ogni 24 h.
-- CLI `pokedex-agent`: `serve` (uvicorn con `uds=/run/pokedex-agent/agent.sock`, chiama `recover_on_startup` e controlla il setup di qBittorrent), `fw-revert`, `run-apt-upgrade`, `run-compose-update <dir>…`, `setup-qbit` (chiama `ensure_setup` e stampa le modifiche), `openapi` (stampa lo schema OpenAPI dell'app, usato da `npm run gen:api`).
-- Unità: `User=root`, `Group=pokedex`, `UMask=0007`, `RuntimeDirectory=pokedex-agent`, `RuntimeDirectoryMode=0750`, `StateDirectory=pokedex-agent`, `ExecStart=/opt/pokedex-agent/bin/pokedex-agent serve`, `Restart=on-failure`, `MemoryMax=80M`, `Nice=10`, `ProtectHome=read-only`, `PrivateTmp=yes`.
+- CLI `varda-agent`: `serve` (uvicorn con `uds=/run/varda-agent/agent.sock`, chiama `recover_on_startup` e controlla il setup di qBittorrent), `fw-revert`, `run-apt-upgrade`, `run-compose-update <dir>…`, `setup-qbit` (chiama `ensure_setup` e stampa le modifiche), `openapi` (stampa lo schema OpenAPI dell'app, usato da `npm run gen:api`).
+- Unità: `User=root`, `Group=varda`, `UMask=0007`, `RuntimeDirectory=varda-agent`, `RuntimeDirectoryMode=0750`, `StateDirectory=varda-agent`, `ExecStart=/opt/varda-agent/bin/varda-agent serve`, `Restart=on-failure`, `MemoryMax=80M`, `Nice=10`, `ProtectHome=read-only`, `PrivateTmp=yes`.
 
 - [ ] **Step 1: Test** (`httpx.ASGITransport` + fake): `test_overview_shape`, `test_overview_survives_failing_collector` (qBittorrent solleva → `downloads` è `Unavailable` e `todo` contiene `"qBittorrent non raggiungibile"`, il resto c'è), `test_overview_uses_cached_updates` (nessuna chiamata apt/registro durante `/overview`), `test_action_error_maps_to_status`, `test_unknown_route_404`, `test_history_bucket_for_7d`, `test_sampler_records_soc_temp`, `test_sampler_skips_missing_smartctl`, `test_socket_created_with_group_perms` (uvicorn reale su socket in `tmp_path`, `UMask` simulata con `os.umask(0o007)` → permessi `0o660`).
 - [ ] **Step 2–4:** FAIL → implementare → PASS.
-- [ ] **Step 5:** Verifica manuale locale: `uv run pokedex-agent serve --socket /tmp/pk.sock --config config.example.toml --fake` (opzione `--fake` che usa fixture), poi `curl --unix-socket /tmp/pk.sock http://x/overview | head -c 400` → JSON con `"todo"`.
+- [ ] **Step 5:** Verifica manuale locale: `uv run varda-agent serve --socket /tmp/pk.sock --config config.example.toml --fake` (opzione `--fake` che usa fixture), poi `curl --unix-socket /tmp/pk.sock http://x/overview | head -c 400` → JSON con `"todo"`.
 - [ ] **Step 6:** Commit `agent: servizio, API e campionatore`.
 
 ### Task 12: Backend web — autenticazione, CSRF, inoltro
 
 **Files:**
-- Create: `web/CLAUDE.md`, `web/pyproject.toml`, `web/src/pokedex_web/{__init__,app,auth,proxy}.py`, `web/tests/test_auth.py`, `web/tests/test_proxy.py`
+- Create: `web/CLAUDE.md`, `web/pyproject.toml`, `web/src/varda_web/{__init__,app,auth,proxy}.py`, `web/tests/test_auth.py`, `web/tests/test_proxy.py`
 - Modify: `.github/workflows/ci.yml` (job `web-backend`)
 
 **Interfaces:**
@@ -337,7 +337,7 @@ Si fa per primo: i task successivi si appoggiano a queste istruzioni e strumenti
   - `GET /api/me` → `{"login": ..., "name": Tailscale-User-Name}`.
   - Inoltro: `/api/<rotta>` → agente `/<rotta>` solo per le coppie metodo+percorso di Task 11 (tabella esplicita, `/history/{metric}` e `/jobs/{id}` con regex `^[a-z0-9:_-]{1,64}$`); il resto → 404 senza contattare l'agente. Corpo massimo 16 KiB. Le intestazioni `Tailscale-*` non vengono inoltrate. Agente irraggiungibile → 502 `{"detail":"agente non raggiungibile"}`.
   - File statici del frontend su `/`, con `index.html` per le rotte non-API; `Cache-Control: no-store` su `index.html`.
-  - Variabili d'ambiente: `POKEDEX_ALLOWED_LOGIN`, `POKEDEX_AGENT_SOCKET` (default `/run/pokedex-agent/agent.sock`), `POKEDEX_STATIC_DIR`.
+  - Variabili d'ambiente: `VARDA_ALLOWED_LOGIN`, `VARDA_AGENT_SOCKET` (default `/run/varda-agent/agent.sock`), `VARDA_STATIC_DIR`.
 
 - [ ] **Step 0:** `web/CLAUDE.md` (≤ 40 righe): il backend non contiene logica di dominio; nuove rotte solo aggiungendole alla tabella dell'elenco chiuso e all'agente; mai inoltrare intestazioni `Tailscale-*`; i test di autenticazione non si indeboliscono.
 - [ ] **Step 1: Test** `test_missing_header_403`, `test_wrong_login_403`, `test_allowed_login_passes`, `test_post_cross_site_403`, `test_post_without_json_415`, `test_post_same_origin_ok`, `test_unlisted_route_404_without_agent_call`, `test_path_param_regex_rejects_traversal` (`/api/jobs/..%2Fx` → 404), `test_tailscale_headers_not_forwarded`, `test_agent_down_502`, `test_static_fallback_to_index`.
@@ -353,7 +353,7 @@ Si fa per primo: i task successivi si appoggiano a queste istruzioni e strumenti
 **Interfaces:**
 - Consumes: rotte `/api/*` (Task 12, Task 11).
 - Produces:
-  - `schema.d.ts` generato con `openapi-typescript` dall'OpenAPI dell'agente (script `npm run gen:api`, che legge `agent/openapi.json` esportato da `uv run pokedex-agent openapi > openapi.json`); il file generato è versionato.
+  - `schema.d.ts` generato con `openapi-typescript` dall'OpenAPI dell'agente (script `npm run gen:api`, che legge `agent/openapi.json` esportato da `uv run varda-agent openapi > openapi.json`); il file generato è versionato.
   - `apiGet<T>(path)`, `apiPost<T>(path, body)` in `client.ts` (sempre `Content-Type: application/json`, `credentials: "same-origin"`, errori → `ApiError(status, detail)`).
   - `useOverview()` con `refetchInterval: 30_000`, `refetchOnWindowFocus: true`; `useMe()`.
   - Header: `BadServer`, login di `/api/me` prima della `@`, `aggiornato HH:MM` (da `dataUpdatedAt`) e pulsante "Aggiorna" che chiama `refetch()`.
@@ -429,30 +429,30 @@ Si fa per primo: i task successivi si appoggiano a queste istruzioni e strumenti
 
 **Files:**
 - Create: `web/Dockerfile`, `compose.example.yaml`, `agent/install.sh`, `docs/installazione.md`, `.dockerignore`
-- Modify: `web/src/pokedex_web/app.py` (`GET /healthz` esente dall'autenticazione, risponde solo `ok`; test `test_healthz_needs_no_auth_and_leaks_nothing`)
-- Modify: `.github/workflows/ci.yml` (job `image` su push a `main`: buildx + QEMU, `linux/arm64`, push su `ghcr.io/fabioshepherd/pokedex:latest` e `:sha-<short>`; permessi `packages: write`)
+- Modify: `web/src/varda_web/app.py` (`GET /healthz` esente dall'autenticazione, risponde solo `ok`; test `test_healthz_needs_no_auth_and_leaks_nothing`)
+- Modify: `.github/workflows/ci.yml` (job `image` su push a `main`: buildx + QEMU, `linux/arm64`, push su `ghcr.io/fabioshepherd/varda:latest` e `:sha-<short>`; permessi `packages: write`)
 
 **Interfaces:**
-- Dockerfile: stadio `node:24-alpine` (`npm ci && npm run build`), stadio finale `python:3.13-slim` con `uv` per installare `web/`, utente `10001:10001`, `POKEDEX_STATIC_DIR=/app/static`, `CMD uvicorn pokedex_web.app:app --host 0.0.0.0 --port 8080 --workers 1`. Nessun `HEALTHCHECK` che richiede intestazioni: aggiungere `GET /healthz` non autenticato che risponde solo `ok`, senza dati.
-- `compose.example.yaml`: immagine GHCR, `ports: ["127.0.0.1:8088:8080"]`, `read_only: true`, `tmpfs: [/tmp]`, `cap_drop: [ALL]`, `security_opt: ["no-new-privileges:true"]`, `group_add: ["${POKEDEX_GID}"]`, `volumes: ["/run/pokedex-agent:/run/pokedex-agent"]`, `environment: POKEDEX_ALLOWED_LOGIN`, `mem_limit: 128m`, `restart: unless-stopped`.
+- Dockerfile: stadio `node:24-alpine` (`npm ci && npm run build`), stadio finale `python:3.13-slim` con `uv` per installare `web/`, utente `10001:10001`, `VARDA_STATIC_DIR=/app/static`, `CMD uvicorn varda_web.app:app --host 0.0.0.0 --port 8080 --workers 1`. Nessun `HEALTHCHECK` che richiede intestazioni: aggiungere `GET /healthz` non autenticato che risponde solo `ok`, senza dati.
+- `compose.example.yaml`: immagine GHCR, `ports: ["127.0.0.1:8088:8080"]`, `read_only: true`, `tmpfs: [/tmp]`, `cap_drop: [ALL]`, `security_opt: ["no-new-privileges:true"]`, `group_add: ["${VARDA_GID}"]`, `volumes: ["/run/varda-agent:/run/varda-agent"]`, `environment: VARDA_ALLOWED_LOGIN`, `mem_limit: 128m`, `restart: unless-stopped`.
 - `install.sh` (bash, `set -euo pipefail`, idempotente, `--dry-run` stampa i passi senza eseguirli). In ordine:
   1. verifica root, `aarch64`, Debian 13;
   2. verifica che i certificati HTTPS siano attivi (`tailscale status --json` → `.CertDomains` non vuoto), altrimenti si ferma con "Attiva HTTPS Certificates nella console Tailscale (DNS)";
-  3. crea il gruppo di sistema `pokedex`;
+  3. crea il gruppo di sistema `varda`;
   4. installa uv se manca;
-  5. crea `/opt/pokedex-agent` con `uv venv` e `uv pip install ./agent`;
-  6. copia `config.example.toml` in `/etc/pokedex-agent/config.toml` se assente, chiede il login Tailscale ammesso;
+  5. crea `/opt/varda-agent` con `uv venv` e `uv pip install ./agent`;
+  6. copia `config.example.toml` in `/etc/varda-agent/config.toml` se assente, chiede il login Tailscale ammesso;
   7. crea `/etc/mcp-homeserver.env` se assente (600, `QBIT_USER`/`QBIT_PASS` chiesti con `read -s`);
   8. installa e avvia l'unità systemd;
   9. aggiunge la regola `ufw allow in on tailscale0 to any port 443 proto tcp`;
   10. `tailscale serve --bg --https=443 http://127.0.0.1:8088`;
-  11. esegue `pokedex-agent setup-qbit`;
-  12. stampa `POKEDEX_GID` da mettere nel `.env` del compose.
+  11. esegue `varda-agent setup-qbit`;
+  12. stampa `VARDA_GID` da mettere nel `.env` del compose.
 - `docs/installazione.md`, in italiano:
   - prerequisiti;
   - modifica del compose di qBittorrent (aggiungere `/mnt/badhd/movies:/movies` e `/mnt/badhd/tv:/tv`, perché la copia tra mount diversi e lo spazio temporaneo servono);
   - esecuzione di `install.sh`;
-  - creazione di `/home/pi/docker/pokedex` con compose ed `.env`;
+  - creazione di `/home/pi/docker/varda` con compose ed `.env`;
   - rendere pubblico il pacchetto GHCR al primo push (Settings → Packages → Change visibility);
   - verifica: aprire `https://badpi.<tailnet>.ts.net`;
   - disinstallazione;
@@ -460,7 +460,7 @@ Si fa per primo: i task successivi si appoggiano a queste istruzioni e strumenti
 
 - [ ] **Step 1:** `shellcheck agent/install.sh` aggiunto alla CI → PASS.
 - [ ] **Step 2:** `docker buildx build --platform linux/arm64 -f web/Dockerfile .` → build riuscita (in locale con QEMU; se non disponibile, verificata dalla CI).
-- [ ] **Step 3:** Prova locale dell'immagine amd64: `docker build -f web/Dockerfile -t pokedex:test . && docker run --rm -d -p 127.0.0.1:8088:8080 -e POKEDEX_ALLOWED_LOGIN=fabio@example.com pokedex:test`, poi:
+- [ ] **Step 3:** Prova locale dell'immagine amd64: `docker build -f web/Dockerfile -t varda:test . && docker run --rm -d -p 127.0.0.1:8088:8080 -e VARDA_ALLOWED_LOGIN=fabio@example.com varda:test`, poi:
   - `curl -s -o /dev/null -w '%{http_code}' localhost:8088/` → `403`;
   - lo stesso con `-H 'Tailscale-User-Login: fabio@example.com'` → `200`;
   - `docker stats --no-stream` → memoria < 100 MB.

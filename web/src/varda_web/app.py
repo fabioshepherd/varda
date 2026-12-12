@@ -10,7 +10,7 @@ from starlette.requests import Request
 from starlette.responses import FileResponse, JSONResponse, PlainTextResponse, Response
 from starlette.types import Receive, Scope, Send
 
-from pokedex_web import auth, proxy
+from varda_web import auth, proxy
 
 DENIED = "accesso non consentito"
 NOT_JSON = "il corpo deve essere application/json"
@@ -25,7 +25,7 @@ def create_app(
     transport: httpx.AsyncBaseTransport | None = None,
 ) -> FastAPI:
     if not allowed_login.strip():
-        raise ValueError("POKEDEX_ALLOWED_LOGIN vuoto: nessun utente ammesso")
+        raise ValueError("VARDA_ALLOWED_LOGIN vuoto: nessun utente ammesso")
     static_root = static_dir.resolve() if static_dir is not None else None
 
     @asynccontextmanager
@@ -36,7 +36,7 @@ def create_app(
             yield
 
     app = FastAPI(
-        title="pokedex-web",
+        title="varda-web",
         docs_url=None,
         redoc_url=None,
         openapi_url=None,

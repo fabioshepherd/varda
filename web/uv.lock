@@ -202,7 +202,7 @@ wheels = [
 ]
 
 [[package]]
-name = "pokedex-web"
+name = "varda-web"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [

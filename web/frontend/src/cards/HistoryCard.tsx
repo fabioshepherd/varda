@@ -8,13 +8,13 @@ import { Chart, MAX_SERIES, type Threshold } from "../components/Chart";
 import type { ChartData } from "../components/chartData";
 import { formatEvery } from "../format";
 
-// Metriche dell'agente (`pokedex_agent/sampler.py`).
+// Metriche dell'agente (`varda_agent/sampler.py`).
 const SOC_TEMP = "soc_temp";
 const DISK_FREE = "disk_free_bytes";
 const DISK_TEMP_PREFIX = "disk_temp:";
 
 /**
- * Ogni quanto l'agente registra un campione (`pokedex_agent/loops.py`: SOC_S, DISK_FREE_S,
+ * Ogni quanto l'agente registra un campione (`varda_agent/loops.py`: SOC_S, DISK_FREE_S,
  * DISK_TEMP_S). Serve solo al testo "i campioni arrivano ogni …" quando lo storico è vuoto.
  */
 export const SAMPLE_EVERY_S = { soc: 60, diskFree: 3600, diskTemp: 600 } as const;

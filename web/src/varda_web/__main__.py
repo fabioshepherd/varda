@@ -1,4 +1,4 @@
-"""Avvio: `python -m pokedex_web` o `pokedex-web`. Configurazione solo da variabili d'ambiente."""
+"""Avvio: `python -m varda_web` o `varda-web`. Configurazione solo da variabili d'ambiente."""
 
 import os
 from collections.abc import Mapping
@@ -7,9 +7,9 @@ from pathlib import Path
 
 import uvicorn
 
-from pokedex_web.app import create_app
+from varda_web.app import create_app
 
-DEFAULT_SOCKET = "/run/pokedex-agent/agent.sock"
+DEFAULT_SOCKET = "/run/varda-agent/agent.sock"
 
 
 @dataclass(frozen=True)
@@ -22,18 +22,18 @@ class Settings:
 
 
 def settings_from_env(env: Mapping[str, str]) -> Settings:
-    login = env.get("POKEDEX_ALLOWED_LOGIN", "").strip()
+    login = env.get("VARDA_ALLOWED_LOGIN", "").strip()
     if not login:
-        raise SystemExit("POKEDEX_ALLOWED_LOGIN non impostato: avvio rifiutato")
-    port = env.get("POKEDEX_PORT", "8088")
+        raise SystemExit("VARDA_ALLOWED_LOGIN non impostato: avvio rifiutato")
+    port = env.get("VARDA_PORT", "8088")
     if not (port.isascii() and port.isdigit() and 0 < int(port) < 65536):
-        raise SystemExit(f"POKEDEX_PORT non valida: {port!r}")
-    static = env.get("POKEDEX_STATIC_DIR", "")
+        raise SystemExit(f"VARDA_PORT non valida: {port!r}")
+    static = env.get("VARDA_STATIC_DIR", "")
     return Settings(
         allowed_login=login,
-        agent_socket=env.get("POKEDEX_AGENT_SOCKET") or DEFAULT_SOCKET,
+        agent_socket=env.get("VARDA_AGENT_SOCKET") or DEFAULT_SOCKET,
         static_dir=Path(static) if static else None,
-        host=env.get("POKEDEX_HOST") or "127.0.0.1",
+        host=env.get("VARDA_HOST") or "127.0.0.1",
         port=int(port),
     )
 

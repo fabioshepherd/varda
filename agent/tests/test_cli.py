@@ -10,10 +10,10 @@ from pathlib import Path
 
 import pytest
 
-from pokedex_agent import cli
-from pokedex_agent import fake as fake_mod
+from varda_agent import cli
+from varda_agent import fake as fake_mod
 
-JOB = "pokedex-job-1797069600-ab12"
+JOB = "varda-job-1797069600-ab12"
 
 
 def result(state_dir: Path) -> dict:
@@ -31,7 +31,7 @@ def recorder(rcs: dict | None = None):
 
 
 def test_run_apt_upgrade_writes_result(tmp_path: Path, monkeypatch) -> None:
-    monkeypatch.setenv("POKEDEX_JOB_ID", JOB)
+    monkeypatch.setenv("VARDA_JOB_ID", JOB)
     calls, run = recorder()
     assert cli.run_apt_upgrade(tmp_path, run) == 0
     assert calls == [cli.APT_UPDATE, cli.APT_UPGRADE]
@@ -40,7 +40,7 @@ def test_run_apt_upgrade_writes_result(tmp_path: Path, monkeypatch) -> None:
 
 
 def test_run_apt_upgrade_stops_when_update_fails(tmp_path: Path, monkeypatch) -> None:
-    monkeypatch.setenv("POKEDEX_JOB_ID", JOB)
+    monkeypatch.setenv("VARDA_JOB_ID", JOB)
     calls, run = recorder({tuple(cli.APT_UPDATE): 100})
     assert cli.run_apt_upgrade(tmp_path, run) == 100
     assert calls == [cli.APT_UPDATE]
@@ -48,14 +48,14 @@ def test_run_apt_upgrade_stops_when_update_fails(tmp_path: Path, monkeypatch) ->
 
 
 def test_run_apt_upgrade_without_job_id(tmp_path: Path, monkeypatch) -> None:
-    monkeypatch.delenv("POKEDEX_JOB_ID", raising=False)
+    monkeypatch.delenv("VARDA_JOB_ID", raising=False)
     _, run = recorder()
     assert cli.run_apt_upgrade(tmp_path, run) == 0
     assert not (tmp_path / "jobs").exists()
 
 
 def test_run_compose_update_pull_then_up_and_stop_at_failure(tmp_path: Path, monkeypatch):
-    monkeypatch.setenv("POKEDEX_JOB_ID", JOB)
+    monkeypatch.setenv("VARDA_JOB_ID", JOB)
     a, b = tmp_path / "a", tmp_path / "b"
     a.mkdir()
     b.mkdir()
@@ -71,7 +71,7 @@ def test_run_compose_update_pull_then_up_and_stop_at_failure(tmp_path: Path, mon
 
 @pytest.mark.parametrize("bad", ["relativa", "/non/esiste"])
 def test_run_compose_update_rejects_bad_dirs(tmp_path: Path, monkeypatch, bad: str) -> None:
-    monkeypatch.setenv("POKEDEX_JOB_ID", JOB)
+    monkeypatch.setenv("VARDA_JOB_ID", JOB)
     calls, run = recorder()
     assert cli.run_compose_update(tmp_path, [str(tmp_path), bad], run) == 2
     assert calls == []
@@ -79,12 +79,12 @@ def test_run_compose_update_rejects_bad_dirs(tmp_path: Path, monkeypatch, bad: s
 
 
 def test_fw_revert_exit_code(tmp_path: Path, monkeypatch, example_config_path: Path) -> None:
-    from pokedex_azioni import firewall
-    from pokedex_azioni.models import ActionError
+    from varda_azioni import firewall
+    from varda_azioni.models import ActionError
 
     cfg_path = tmp_path / "c.toml"
     cfg_path.write_text(
-        example_config_path.read_text().replace("/var/lib/pokedex-agent", str(tmp_path))
+        example_config_path.read_text().replace("/var/lib/varda-agent", str(tmp_path))
     )
     reasons: list[str] = []
     monkeypatch.setattr(
@@ -111,7 +111,7 @@ def test_openapi_command_prints_schema(capsys) -> None:
 
 
 def test_job_body_exception_still_writes_result(tmp_path: Path, monkeypatch) -> None:
-    monkeypatch.setenv("POKEDEX_JOB_ID", JOB)
+    monkeypatch.setenv("VARDA_JOB_ID", JOB)
 
     def denied(argv: list[str]) -> int:
         raise PermissionError("permesso negato")
@@ -287,7 +287,7 @@ def test_serve_process_removes_socket_on_sigterm(tmp_path: Path, example_config_
     # uvicorn, finito lo spegnimento, rilancia il SIGTERM ricevuto: il socket va tolto lo stesso
     path = tmp_path / "agent.sock"
     proc = subprocess.Popen(
-        [sys.executable, "-m", "pokedex_agent.cli", "serve", "--fake"]
+        [sys.executable, "-m", "varda_agent.cli", "serve", "--fake"]
         + ["--config", str(example_config_path), "--socket", str(path)],
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,

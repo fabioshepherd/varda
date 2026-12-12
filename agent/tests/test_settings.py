@@ -1,8 +1,8 @@
 from pathlib import Path
 
-from pokedex_azioni.config import Config, LockedRule, load_config
-from pokedex_azioni.models import CategoryOption, Settings
-from pokedex_azioni.settings import build_settings
+from varda_azioni.config import Config, LockedRule, load_config
+from varda_azioni.models import CategoryOption, Settings
+from varda_azioni.settings import build_settings
 
 
 def test_settings_from_example_config(example_config_path: Path):

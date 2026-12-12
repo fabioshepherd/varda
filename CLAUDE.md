@@ -1,11 +1,11 @@
-# Project Pokédex
+# Varda
 
 ## Cos'è
 Dashboard di BadServer (Raspberry Pi 4, Debian 13 aarch64): un solo utente, accesso solo via Tailscale. Stato, striscia "Da fare", comandi da elenco chiuso, storico 90 giorni.
 Spec e piano: `docs/superpowers/` (spec in `specs/`, piano in `plans/`). Leggili prima di cambiare il comportamento.
 
 ## Architettura
-- `agent/`: servizio systemd root, ascolta solo sul socket Unix `/run/pokedex-agent/agent.sock`; contiene tutta la logica (`pokedex_azioni` riusabile, `pokedex_agent` servizio).
+- `agent/`: servizio systemd root, ascolta solo sul socket Unix `/run/varda-agent/agent.sock`; contiene tutta la logica (`varda_azioni` riusabile, `varda_agent` servizio).
 - `web/`: container non root, senza segreti; autentica con le intestazioni di Tailscale Serve, inoltra un elenco chiuso di rotte all'agente e serve il frontend React compilato (`web/frontend/`).
 
 ## Invarianti di sicurezza (non negoziabili)

@@ -1,8 +1,8 @@
 """Impostazioni esposte nella panoramica, ricavate dalla configurazione."""
 
-from pokedex_azioni.config import Config
-from pokedex_azioni.firewall import protected_ports
-from pokedex_azioni.models import CategoryOption, Settings
+from varda_azioni.config import Config
+from varda_azioni.firewall import protected_ports
+from varda_azioni.models import CategoryOption, Settings
 
 
 def category_label(cfg: Config, key: str) -> str:

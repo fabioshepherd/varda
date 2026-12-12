@@ -2,10 +2,10 @@ from pathlib import Path
 
 import pytest
 
-from pokedex_agent.db import Db
-from pokedex_azioni.jobs import INTERRUPTED, JobRunner, write_job_result
-from pokedex_azioni.models import ActionError
-from pokedex_azioni.runner import CommandTimeout, FakeRunner, RunResult
+from varda_agent.db import Db
+from varda_azioni.jobs import INTERRUPTED, JobRunner, write_job_result
+from varda_azioni.models import ActionError
+from varda_azioni.runner import CommandTimeout, FakeRunner, RunResult
 
 OK = RunResult(0, "", "")
 
@@ -44,7 +44,7 @@ def set_unit(runner, job_id: str, active: str, load: str = "loaded", log: str = 
 def test_job_start_uses_systemd_run_with_list_argv(tmp_path: Path) -> None:
     jobs, runner, db = make(tmp_path)
     job = jobs.start("apt_upgrade", {}, ["/bin/x", "a"])
-    assert job.state == "in_corso" and job.id.startswith("pokedex-job-1700000000-")
+    assert job.state == "in_corso" and job.id.startswith("varda-job-1700000000-")
     assert runner.calls == [
         [
             "systemd-run",
@@ -53,7 +53,7 @@ def test_job_start_uses_systemd_run_with_list_argv(tmp_path: Path) -> None:
             "--no-block",
             "--property=Type=oneshot",
             "--setenv=DEBIAN_FRONTEND=noninteractive",
-            f"--setenv=POKEDEX_JOB_ID={job.id}",
+            f"--setenv=VARDA_JOB_ID={job.id}",
             "--",
             "/bin/x",
             "a",
@@ -138,7 +138,7 @@ def test_restart_get_works_and_reconcile_closes_once(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize(
-    "bad", ["x", "pokedex-job-1-ABCD", "pokedex-job-1-abc", "pokedex-job-1-abcd; rm", "../x"]
+    "bad", ["x", "varda-job-1-ABCD", "varda-job-1-abc", "varda-job-1-abcd; rm", "../x"]
 )
 def test_get_rejects_invalid_id(tmp_path: Path, bad: str) -> None:
     jobs, runner, _ = make(tmp_path)
@@ -150,7 +150,7 @@ def test_get_rejects_invalid_id(tmp_path: Path, bad: str) -> None:
 def test_get_unknown_valid_id_404(tmp_path: Path) -> None:
     jobs, runner, _ = make(tmp_path)
     with pytest.raises(ActionError) as e:
-        jobs.get("pokedex-job-1700000000-abcd")
+        jobs.get("varda-job-1700000000-abcd")
     assert e.value.status == 404 and runner.calls == []
 
 

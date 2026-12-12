@@ -192,7 +192,7 @@ const skeleton = (
 /** Avvisi dell'esito più vecchi di così non si mostrano (orologio della Pi: `at` e `generated_at`). */
 const NOTICE_MAX_AGE_S = 24 * 3600;
 /** `at` dell'ultimo esito chiuso dall'utente, per non riproporlo (anche dopo una ricarica). */
-export const DISMISSED_KEY = "pokedex.firewall.lastChangeDismissed";
+export const DISMISSED_KEY = "varda.firewall.lastChangeDismissed";
 
 function readDismissed(): number {
   try {

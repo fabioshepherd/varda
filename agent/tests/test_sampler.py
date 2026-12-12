@@ -2,10 +2,10 @@ from pathlib import Path
 
 import pytest
 
-from pokedex_agent import sampler
-from pokedex_agent.db import Db
-from pokedex_azioni.runner import FakeRunner, RunResult, ToolMissing
-from pokedex_azioni.system import DiskUsage, SystemStatus
+from varda_agent import sampler
+from varda_agent.db import Db
+from varda_azioni.runner import FakeRunner, RunResult, ToolMissing
+from varda_azioni.system import DiskUsage, SystemStatus
 
 FIXTURES = Path(__file__).parent / "fixtures"
 NOW = 1797069600
@@ -86,7 +86,7 @@ def test_disk_names_validated_before_argv() -> None:
 
 
 def test_prune_uses_retention(db: Db, example_config_path: Path) -> None:
-    from pokedex_azioni.config import load_config
+    from varda_azioni.config import load_config
 
     db.add_sample("soc_temp", NOW - 91 * 86400, 1.0)
     db.add_sample("soc_temp", NOW, 2.0)
