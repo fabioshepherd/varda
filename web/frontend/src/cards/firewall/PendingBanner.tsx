@@ -96,9 +96,9 @@ export function PendingBanner({ pending, receivedAt, announce, focusOnMount, onF
   };
 
   return (
-    <Alert status="warning" role="region" aria-labelledby={PENDING_TITLE_ID} className="items-center gap-4 border border-warning/40">
+    <Alert status="warning" role="region" aria-labelledby={PENDING_TITLE_ID} className="items-center gap-4 border border-warning/40 max-lg:flex-wrap">
       <Alert.Indicator />
-      <Alert.Content className="gap-1">
+      <Alert.Content className="min-w-0 flex-1 basis-0 gap-1">
         <Alert.Title
           id={PENDING_TITLE_ID}
           ref={heading}
@@ -113,7 +113,8 @@ export function PendingBanner({ pending, receivedAt, announce, focusOnMount, onF
           Se la dashboard e SSH funzionano ancora, conferma. Se qualcosa non va, annulla ora o non fare niente: allo scadere la modifica si annulla da sola.
         </Alert.Description>
       </Alert.Content>
-      <div className="flex shrink-0 flex-wrap items-center gap-3 self-center">
+      {/* sotto lg conto e pulsanti vanno a capo, allineati al testo: il testo resta largo */}
+      <div className="flex shrink-0 flex-wrap items-center gap-3 self-center max-lg:basis-full max-lg:ps-9">
         {left > 0 ? (
           <>
             <span role="timer" aria-label="Tempo per confermare" className="me-1 text-3xl font-semibold text-warning-soft-foreground tabular-nums">
