@@ -8,6 +8,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "typecheck": "tsc -p tsconfig.json --noEmit",
+    "check:size": "node scripts/check-bundle-size.mjs",
     "test": "vitest run",
     "gen:openapi": "cd ../../agent && uv run pokedex-agent openapi > openapi.json",
     "gen:api": "npm run gen:openapi && openapi-typescript ../../agent/openapi.json -o src/api/schema.d.ts"

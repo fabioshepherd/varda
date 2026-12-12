@@ -46,6 +46,8 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+      - name: JS compresso sotto i 300 KB
+        run: npm run check:size
       - name: Nessuna intestazione Tailscale nel bundle
         run: |
           test -f dist/index.html || { echo "dist/index.html mancante: la build non ha prodotto il bundle" >&2; exit 1; }

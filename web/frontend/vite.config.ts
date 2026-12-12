@@ -27,8 +27,9 @@ export default defineConfig(({ command }) => ({
   build: {
     target: "es2023",
     reportCompressedSize: true,
-    // Il limite vero è il budget di 300 KB compressi (piano, Global Constraints); il bundle
-    // minificato non compresso supera i 500 KB di default per via di React Aria (e uPlot, Task 16).
+    // Il limite vero è il budget di 300 KB compressi (piano, Global Constraints), controllato in CI
+    // da `npm run check:size` (scripts/check-bundle-size.mjs). Questo è solo l'avviso di Vite sul
+    // file non compresso: React Aria e uPlot (Task 16) lo portano a ~850 KB, quindi 900.
     chunkSizeWarningLimit: 900,
   },
   test: {
