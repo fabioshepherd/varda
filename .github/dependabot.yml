@@ -12,9 +12,19 @@ updates:
     directory: /web/frontend
     schedule: { interval: weekly }
     groups: { frontend: { patterns: ["*"] } }
+    ignore:
+      # TypeScript 7 rompe openapi-typescript (gen:api): si aggiorna a mano quando sarà supportato
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: docker
     directory: /web
     schedule: { interval: weekly }
+    ignore:
+      # solo versioni LTS di Node (pari) e Python: i salti di versione maggiore si fanno a mano
+      - dependency-name: node
+        update-types: ["version-update:semver-major"]
+      - dependency-name: python
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: weekly }
