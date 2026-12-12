@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 
 import pytest
@@ -106,8 +107,6 @@ def _run(cfg, lines):
 
 
 def _row(name, **kw):
-    import json
-
     base = {"Names": name, "Image": "x:1", "State": "running", "Status": "Up", "Ports": ""}
     base.update(kw)
     return json.dumps(base)
@@ -117,17 +116,29 @@ def test_unknown_and_removing_states(cfg):
     out = _run(cfg, [_row("a", State="removing"), _row("b", State="weird", Status="Weird 1s")])
     assert out["a"].state == "removing"
     assert out["b"].state == "unknown"
+    assert out["b"].raw_state == "weird"
+    assert out["a"].raw_state == "removing"
     assert out["b"].status_text == "Weird 1s"
 
 
 def test_malformed_rows_skipped_and_logged(cfg, caplog):
-    import json
-
     no_state = json.dumps({"Names": "bad", "Image": "x"})
     with caplog.at_level("WARNING", logger="pokedex_azioni.containers"):
-        out = _run(cfg, [_row("ok1"), "non json {", no_state, _row("ok2")])
+        out = _run(
+            cfg,
+            [
+                _row("ok1"),
+                "non json {",
+                no_state,
+                "null",
+                "[]",
+                "42",
+                _row("badtype", Names=123),
+                _row("ok2"),
+            ],
+        )
     assert list(out) == ["ok1", "ok2"]
-    assert len(caplog.records) == 2
+    assert len(caplog.records) == 6
 
 
 def test_old_ipv6_form():

@@ -38,6 +38,7 @@ class Container(BaseModel):
     name: str
     image: str
     state: State
+    raw_state: str
     health: Health | None
     status_text: str
     project: str | None
@@ -114,6 +115,8 @@ def list_containers(runner: Runner, cfg: Config) -> list[Container]:
 
 def _parse_row(line: str, cfg: Config) -> Container:
     row = json.loads(line)
+    if not isinstance(row, dict):
+        raise ValueError("la riga non è un oggetto JSON")
     labels = parse_labels(row.get("Labels", ""))
     status = row.get("Status", "")
     name = row["Names"]
@@ -123,6 +126,7 @@ def _parse_row(line: str, cfg: Config) -> Container:
         name=name,
         image=row["Image"],
         state=state if state in _STATES else "unknown",
+        raw_state=state,
         health=_health(status),
         status_text=status,
         project=project,
