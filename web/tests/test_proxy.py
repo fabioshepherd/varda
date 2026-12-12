@@ -30,6 +30,7 @@ POSTS = [
     "/actions/firewall/preview",
     "/actions/firewall/apply",
     "/actions/firewall/confirm",
+    "/actions/firewall/revert",
 ]
 
 
@@ -46,6 +47,18 @@ def test_route_table() -> None:
     assert agent_path("GET", "/jobs/" + "a" * 65) is None
     assert agent_path("GET", "/jobs/abc\n") is None
     assert agent_path("GET", "/overview/") is None
+
+
+def test_firewall_revert_is_forwarded_only_as_post(client: TestClient, agent: FakeAgent) -> None:
+    assert agent_path("POST", "/actions/firewall/revert") == "/actions/firewall/revert"
+    assert agent_path("GET", "/actions/firewall/revert") is None
+    assert agent_path("POST", "/actions/firewall/revert/") is None
+    r = client.post("/api/actions/firewall/revert", headers=POST_OK, json={})
+    assert r.status_code == 200
+    assert agent.requests[-1].url.path == "/actions/firewall/revert"
+    r = client.get("/api/actions/firewall/revert", headers=AUTH)
+    assert r.status_code == 404
+    assert len(agent.requests) == 1
 
 
 def test_every_listed_get_is_forwarded(client: TestClient, agent: FakeAgent) -> None:
