@@ -42,9 +42,7 @@ def truncate_log(log: str, limit: int = LOG_MAX_BYTES) -> str:
 
 
 class Db:
-    def __init__(
-        self, path: Path, clock: Callable[[], int] = lambda: int(time.time())
-    ) -> None:
+    def __init__(self, path: Path, clock: Callable[[], int] = lambda: int(time.time())) -> None:
         self._path = Path(path)
         self._clock = clock
         self._path.parent.mkdir(parents=True, exist_ok=True)
@@ -68,9 +66,7 @@ class Db:
                 (metric, ts, value),
             )
 
-    def series(
-        self, metric: str, since: int, until: int, bucket_s: int
-    ) -> list[tuple[int, float]]:
+    def series(self, metric: str, since: int, until: int, bucket_s: int) -> list[tuple[int, float]]:
         with self._conn() as con:
             rows = con.execute(
                 "SELECT (ts / ?) * ? AS b, AVG(value) FROM samples "
@@ -79,13 +75,10 @@ class Db:
             ).fetchall()
         return [(int(b), float(v)) for b, v in rows]
 
-    def audit(
-        self, action: str, params: dict, outcome: Outcome, log: str = ""
-    ) -> int:
+    def audit(self, action: str, params: dict, outcome: Outcome, log: str = "") -> int:
         with self._conn() as con:
             cur = con.execute(
-                "INSERT INTO audit (ts, action, params, outcome, log) "
-                "VALUES (?, ?, ?, ?, ?)",
+                "INSERT INTO audit (ts, action, params, outcome, log) VALUES (?, ?, ?, ?, ?)",
                 (
                     self._clock(),
                     action,
@@ -106,14 +99,17 @@ class Db:
     def audit_list(self, limit: int = 100) -> list[AuditEntry]:
         with self._conn() as con:
             rows = con.execute(
-                "SELECT id, ts, action, params, outcome, log FROM audit "
-                "ORDER BY id DESC LIMIT ?",
+                "SELECT id, ts, action, params, outcome, log FROM audit ORDER BY id DESC LIMIT ?",
                 (limit,),
             ).fetchall()
         return [
             AuditEntry(
-                id=r[0], ts=r[1], action=r[2], params=json.loads(r[3]),
-                outcome=r[4], log=r[5],
+                id=r[0],
+                ts=r[1],
+                action=r[2],
+                params=json.loads(r[3]),
+                outcome=r[4],
+                log=r[5],
             )
             for r in rows
         ]

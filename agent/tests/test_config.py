@@ -25,7 +25,7 @@ def test_agent_bin_constant():
 
 def test_load_secrets_ignores_comments_and_quotes(tmp_path: Path):
     env = tmp_path / "env"
-    env.write_text('# commento\n\nQBIT_USER=admin\nQBIT_PASS="a=b"\nOTHER=\'x\'\n')
+    env.write_text("# commento\n\nQBIT_USER=admin\nQBIT_PASS=\"a=b\"\nOTHER='x'\n")
     s = load_secrets(env)
     assert s.qbit_user == "admin"
     assert s.qbit_pass == "a=b"
