@@ -4,6 +4,7 @@ import argparse
 import json
 import logging
 import os
+import signal
 import socket
 import stat
 import sys
@@ -61,6 +62,29 @@ def bind_unix_socket(path: Path) -> socket.socket:
     return sock
 
 
+def socket_identity(path: Path) -> tuple[int, int]:
+    st = path.lstat()
+    return st.st_dev, st.st_ino
+
+
+def remove_socket_if_ours(path: Path, ident: tuple[int, int]) -> None:
+    """Alla chiusura toglie il socket, ma solo se è ancora quello creato da noi.
+
+    /run/pokedex-agent resta tra un riavvio e l'altro (RuntimeDirectoryPreserve): senza
+    questo un socket vecchio farebbe credere a install.sh che l'agente sia partito.
+    """
+    try:
+        st = path.lstat()
+    except FileNotFoundError:
+        return
+    if stat.S_ISSOCK(st.st_mode) and (st.st_dev, st.st_ino) == ident:
+        path.unlink(missing_ok=True)
+
+
+def _exit_on_sigterm(signum: int, frame: object) -> None:
+    raise SystemExit(0)
+
+
 def make_server(app: FastAPI, path: Path) -> tuple[uvicorn.Server, socket.socket]:
     sock = bind_unix_socket(path)
     config = uvicorn.Config(app, log_level="info", access_log=False, proxy_headers=False)
@@ -103,12 +127,19 @@ def cmd_serve(args: argparse.Namespace) -> int:
         seed_demo(deps.cfg.state_dir / "pokedex.db", deps.cfg, int(time.time()))
     else:
         deps = build_real_deps(cfg, args.secrets)
-    server, sock = make_server(create_app(deps), args.socket)
+    path = Path(args.socket)
+    server, sock = make_server(create_app(deps), path)
+    ident = socket_identity(path)
+    # uvicorn, finito lo spegnimento, rilancia il SIGTERM ricevuto: con l'azione predefinita
+    # il processo morirebbe prima del `finally` e il socket resterebbe
+    previous = signal.signal(signal.SIGTERM, _exit_on_sigterm)
     try:
         server.run(sockets=[sock])
     finally:
         sock.close()
+        remove_socket_if_ours(path, ident)
         deps.http_client.close()
+        signal.signal(signal.SIGTERM, previous)
     return 0
 
 

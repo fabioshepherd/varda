@@ -1,5 +1,11 @@
 import argparse
 import json
+import signal
+import socket
+import stat
+import subprocess
+import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -142,13 +148,9 @@ def test_serve_seeds_demo_data_only_in_fake_mode(
         def run(self, sockets) -> None:
             pass
 
-    class Sock:
-        def close(self) -> None:
-            pass
-
-    monkeypatch.setattr(cli, "make_server", lambda app, path: (Server(), Sock()))
+    monkeypatch.setattr(cli, "make_server", lambda app, p: (Server(), cli.bind_unix_socket(p)))
     args = argparse.Namespace(
-        config=example_config_path, fake=fake, secrets=None, socket=str(tmp_path / "s")
+        config=example_config_path, fake=fake, secrets=None, socket=tmp_path / "s"
     )
     assert cli.cmd_serve(args) == 0
     assert built == ([] if fake else ["real"])
@@ -211,3 +213,78 @@ def test_check_config_unreadable(tmp_path: Path, capsys, content) -> None:
     assert err.startswith("configurazione non leggibile") or err.startswith(
         "configurazione non valida"
     )
+
+
+def _serve_with(tmp_path: Path, monkeypatch, example_config_path: Path, run) -> Path:
+    """cmd_serve con il vero socket Unix e un server finto che esegue `run(path)`."""
+    path = tmp_path / "agent.sock"
+    monkeypatch.setattr(
+        cli, "build_real_deps", lambda cfg, secrets: fake_mod.build_fake_deps(cfg, tmp_path / "d")
+    )
+
+    class Server:
+        def run(self, sockets) -> None:
+            assert stat.S_ISSOCK(path.lstat().st_mode)
+            run(path)
+
+    monkeypatch.setattr(cli, "make_server", lambda app, p: (Server(), cli.bind_unix_socket(p)))
+    args = argparse.Namespace(config=example_config_path, fake=False, secrets=None, socket=path)
+    try:
+        cli.cmd_serve(args)
+    except RuntimeError:
+        pass
+    return path
+
+
+def test_serve_removes_its_socket_on_exit(tmp_path: Path, monkeypatch, example_config_path):
+    path = _serve_with(tmp_path, monkeypatch, example_config_path, lambda p: None)
+    assert not path.exists()
+
+
+def test_serve_removes_its_socket_even_if_server_fails(
+    tmp_path: Path, monkeypatch, example_config_path
+):
+    def boom(p: Path) -> None:
+        raise RuntimeError("avvio fallito")
+
+    path = _serve_with(tmp_path, monkeypatch, example_config_path, boom)
+    assert not path.exists()
+
+
+def test_serve_leaves_a_socket_that_is_not_ours(tmp_path: Path, monkeypatch, example_config_path):
+    other: list[socket.socket] = []
+
+    def replaced(p: Path) -> None:
+        # un altro agente ha preso il percorso mentre questo si fermava
+        p.unlink()
+        s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        s.bind(str(p))
+        other.append(s)
+
+    path = _serve_with(tmp_path, monkeypatch, example_config_path, replaced)
+    try:
+        assert stat.S_ISSOCK(path.lstat().st_mode)
+    finally:
+        other[0].close()
+
+
+def test_serve_process_removes_socket_on_sigterm(tmp_path: Path, example_config_path) -> None:
+    # uvicorn, finito lo spegnimento, rilancia il SIGTERM ricevuto: il socket va tolto lo stesso
+    path = tmp_path / "agent.sock"
+    proc = subprocess.Popen(
+        [sys.executable, "-m", "pokedex_agent.cli", "serve", "--fake"]
+        + ["--config", str(example_config_path), "--socket", str(path)],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    try:
+        for _ in range(200):
+            if path.exists():
+                break
+            time.sleep(0.05)
+        assert stat.S_ISSOCK(path.lstat().st_mode)
+        proc.send_signal(signal.SIGTERM)
+        assert proc.wait(timeout=15) == 0
+    finally:
+        proc.kill()
+    assert not path.exists()
