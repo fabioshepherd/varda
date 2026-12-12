@@ -255,7 +255,7 @@ def _seed_samples(db: Db, now: int, rnd: random.Random) -> None:
         soc.append((ts, round(temp, 1)))
     db.add_samples(SOC_TEMP, soc)
     # spazio libero: ogni ora per 30 giorni, da 1,25 TB a 0,9 TB (come la finta statvfs)
-    free = 1_230_000_000_000.0
+    free = 1_250_000_000_000.0
     hours = 30 * 24
     rows: list[tuple[int, float]] = []
     for i, ts in enumerate(range(now - 30 * _DAY, now, _HOUR)):
@@ -263,8 +263,8 @@ def _seed_samples(db: Db, now: int, rnd: random.Random) -> None:
             free -= rnd.uniform(4e9, 25e9)
         free -= rnd.uniform(0, 3e8)
         target = 1_250_000_000_000 - 350_000_000_000 * (i + 1) / hours
-        free = min(free, target + 2e10)
-        rows.append((ts, max(free, target - 2e10)))
+        free = max(min(free, target + 2e10), target)  # finisce sui 900 GB della statvfs finta
+        rows.append((ts, free))
     db.add_samples(DISK_FREE, rows)
     # temperatura del disco: ogni 10 min per 7 giorni, 34–41 °C
     disk: list[tuple[int, float]] = []

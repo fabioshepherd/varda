@@ -1,9 +1,11 @@
+import argparse
 import json
 from pathlib import Path
 
 import pytest
 
 from pokedex_agent import cli
+from pokedex_agent import fake as fake_mod
 
 JOB = "pokedex-job-1797069600-ab12"
 
@@ -119,3 +121,35 @@ def test_cli_apt_argvs_wait_for_dpkg_lock() -> None:
     for argv in (cli.APT_UPDATE, cli.APT_UPGRADE):
         assert "DPkg::Lock::Timeout=300" in argv
         assert argv[argv.index("DPkg::Lock::Timeout=300") - 1] == "-o"
+
+
+@pytest.mark.parametrize("fake", [False, True])
+def test_serve_seeds_demo_data_only_in_fake_mode(
+    tmp_path: Path, monkeypatch, example_config_path: Path, fake: bool
+) -> None:
+    seeded: list[Path] = []
+    monkeypatch.setattr(fake_mod, "seed_demo", lambda path, cfg, now: seeded.append(path))
+    monkeypatch.setattr(cli.tempfile, "mkdtemp", lambda prefix: str(tmp_path / "fake"))
+    built: list[str] = []
+
+    def real_deps(cfg, secrets):
+        built.append("real")
+        return fake_mod.build_fake_deps(cfg, tmp_path / "real")
+
+    monkeypatch.setattr(cli, "build_real_deps", real_deps)
+
+    class Server:
+        def run(self, sockets) -> None:
+            pass
+
+    class Sock:
+        def close(self) -> None:
+            pass
+
+    monkeypatch.setattr(cli, "make_server", lambda app, path: (Server(), Sock()))
+    args = argparse.Namespace(
+        config=example_config_path, fake=fake, secrets=None, socket=str(tmp_path / "s")
+    )
+    assert cli.cmd_serve(args) == 0
+    assert built == ([] if fake else ["real"])
+    assert len(seeded) == (1 if fake else 0)
