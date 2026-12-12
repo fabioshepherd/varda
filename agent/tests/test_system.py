@@ -66,11 +66,12 @@ def test_soc_temp_from_millidegrees(cfg, sys_root):
     assert st.soc_temp_c == 52.312
 
 
-def test_uptime_load_hostname(cfg, sys_root):
+def test_uptime_load_hostname(cfg, sys_root, monkeypatch):
+    monkeypatch.setattr("socket.gethostname", lambda: "badserver")
     st = read_system(runner_with("throttled_0x0.txt"), cfg, sys_root, is_mount=mounted)
     assert st.uptime_s == 12345
     assert st.load == (0.15, 0.30, 0.45)
-    assert st.hostname
+    assert st.hostname == "badserver"
 
 
 @pytest.mark.parametrize(
@@ -110,3 +111,20 @@ def test_disk_missing_mount_gives_none(cfg, sys_root):
 def test_unmounted_dir_gives_none(cfg, sys_root):
     st = read_system(runner_with("throttled_0x0.txt"), cfg, sys_root, is_mount=lambda p: False)
     assert st.disk is None
+
+
+def test_used_pct_matches_df_with_reserved_blocks(cfg, sys_root):
+    class Fake:
+        f_blocks = 1000
+        f_bfree = 100
+        f_bavail = 50
+        f_frsize = 4096
+
+    d = read_system(
+        runner_with("throttled_0x0.txt"), cfg, sys_root, is_mount=mounted, statvfs=lambda p: Fake()
+    ).disk
+    assert d is not None
+    assert d.used_pct == 94.7
+    assert d.free_bytes == 50 * 4096
+    assert d.used_bytes == 900 * 4096
+    assert d.total_bytes == 1000 * 4096

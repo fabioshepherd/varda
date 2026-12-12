@@ -1,6 +1,5 @@
 import os
 import re
-import shutil
 import socket
 from collections.abc import Callable
 from pathlib import Path
@@ -80,21 +79,31 @@ def _read_temp(sys_root: Path) -> float | None:
         return None
 
 
-def _read_disk(cfg: Config, sys_root: Path, is_mount: Callable[[Path], bool]) -> DiskUsage | None:
+def _read_disk(
+    cfg: Config,
+    sys_root: Path,
+    is_mount: Callable[[Path], bool],
+    statvfs: Callable[[Path], os.statvfs_result],
+) -> DiskUsage | None:
     path = sys_root / cfg.media_mount.lstrip("/")
     # Una cartella non montata descriverebbe la SD, non il disco esterno.
     if not path.exists() or not is_mount(path):
         return None
     try:
-        total, used, free = shutil.disk_usage(path)
+        st = statvfs(path)
     except OSError:
         return None
+    # Come df: i blocchi riservati non contano come liberi ne come usati.
+    total = st.f_blocks * st.f_frsize
+    used = (st.f_blocks - st.f_bfree) * st.f_frsize
+    avail = st.f_bavail * st.f_frsize
+    denom = used + avail
     return DiskUsage(
         path=cfg.media_mount,
         total_bytes=total,
         used_bytes=used,
-        free_bytes=free,
-        used_pct=round(used / total * 100, 1) if total else 0.0,
+        free_bytes=avail,
+        used_pct=round(used / denom * 100, 1) if denom else 0.0,
     )
 
 
@@ -103,6 +112,7 @@ def read_system(
     cfg: Config,
     sys_root: Path = Path("/"),
     is_mount: Callable[[Path], bool] = os.path.ismount,
+    statvfs: Callable[[Path], os.statvfs_result] = os.statvfs,
 ) -> SystemStatus:
     uptime_s = int(float((sys_root / "proc/uptime").read_text().split()[0]))
     l1, l5, l15 = (float(x) for x in (sys_root / "proc/loadavg").read_text().split()[:3])
@@ -111,6 +121,6 @@ def read_system(
         throttled=_read_throttled(runner),
         uptime_s=uptime_s,
         load=(l1, l5, l15),
-        disk=_read_disk(cfg, sys_root, is_mount),
+        disk=_read_disk(cfg, sys_root, is_mount, statvfs),
         hostname=socket.gethostname(),
     )
