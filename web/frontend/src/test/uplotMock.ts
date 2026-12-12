@@ -26,6 +26,13 @@ export class FakePlot {
     this.data = data;
   }
 
+  /** Ultima scala impostata con `setScale`, per chiave ("x"). */
+  scales: Record<string, { min: number; max: number }> = {};
+
+  setScale(key: string, scale: { min: number; max: number }) {
+    this.scales[key] = scale;
+  }
+
   setSize(size: { width: number; height: number }) {
     this.size = size;
   }

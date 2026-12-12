@@ -83,6 +83,23 @@ describe("Chart", () => {
     expect(range(FakePlot.last() as unknown as uPlot, T0, T0 + 600, "x")).toEqual(window);
   });
 
+  it("moves the window on the same plot when the Pi's clock advances (no new uPlot)", () => {
+    const window: [number, number] = [T0 - 3600, T0 + 1200];
+    const { rerender } = render(<Chart data={data} unit="°C" label="Temperatura SoC" xRange={window} />);
+    const plot = FakePlot.last();
+    act(() => FakePlot.last().hover(2));
+    const reading = screen.getByText(/dicembre, 14:0/).textContent;
+    const next: [number, number] = [T0 - 3570, T0 + 1230];
+    rerender(<Chart data={data} unit="°C" label="Temperatura SoC" xRange={next} />);
+    expect(FakePlot.instances).toHaveLength(1);
+    expect(plot.destroyed).toBe(false);
+    expect(plot.scales.x).toEqual({ min: next[0], max: next[1] });
+    const range = plot.opts.scales!.x!.range as uPlot.Range.Function;
+    expect(range(plot as unknown as uPlot, T0, T0 + 600, "x")).toEqual(next);
+    // il puntatore resta dov'era: la lettura sotto il puntatore non si perde
+    expect(screen.getByText(/dicembre, 14:0/).textContent).toBe(reading);
+  });
+
   it("marks a stale last value and leaves the missing hours empty", () => {
     const now = T0 + 600 + 5 * 3600;
     render(<Chart data={data} unit="°C" label="Temperatura SoC" xRange={[now - 86_400, now]} />);

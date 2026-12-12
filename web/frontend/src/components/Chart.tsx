@@ -128,7 +128,12 @@ export function Chart({ data, unit, label, height = 180, seriesLabels, threshold
   const [hover, setHover] = useState<number | null>(null);
   const rangeKey = xRange ? `${xRange[0]}:${xRange[1]}` : "";
   // `rangeKey` riassume `xRange`, che spesso è un array nuovo a ogni render
-  const gapped = useMemo(() => withGaps(data, rangeKey ? (rangeKey.split(":").map(Number) as [number, number]) : undefined), [data, rangeKey]);
+  const range = useMemo(() => (rangeKey ? (rangeKey.split(":").map(Number) as [number, number]) : undefined), [rangeKey]);
+  // La finestra avanza a ogni aggiornamento della panoramica (`generated_at`, ogni 30 s): il
+  // grafico la legge da qui invece di essere ricreato (perderebbe il puntatore e lampeggerebbe).
+  const rangeRef = useRef(range);
+  const hasRange = range !== undefined;
+  const gapped = useMemo(() => withGaps(data, range), [data, range]);
   const series = gapped.slice(1, 1 + MAX_SERIES) as (number | null | undefined)[][];
   const stale = xRange ? staleFor(data, xRange[1]) : null;
   const shown = useMemo(() => gapped.slice(0, 1 + MAX_SERIES) as uPlot.AlignedData, [gapped]);
@@ -159,7 +164,7 @@ export function Chart({ data, unit, label, height = 180, seriesLabels, threshold
       legend: { show: false },
       cursor: { y: false, drag: { x: false, y: false }, points: { size: 8 } },
       scales: {
-        x: rangeKey ? { time: true, range: () => rangeKey.split(":").map(Number) as [number, number] } : { time: true },
+        x: hasRange ? { time: true, range: (_u, min, max) => rangeRef.current ?? [min, max] } : { time: true },
         y: {
           range: (_u, min, max) => {
             const lo = Math.min(min, ...ths.map((t) => t.value));
@@ -207,11 +212,16 @@ export function Chart({ data, unit, label, height = 180, seriesLabels, threshold
       plot.current = null;
     };
     // `shown` entra con setData qui sotto: ricreare il grafico a ogni aggiornamento non serve
-  }, [theme, thresholdKey, height, nSeries, unit, empty, rangeKey, fill]);
+  }, [theme, thresholdKey, height, nSeries, unit, empty, hasRange, fill]);
 
+  // dati e finestra nuovi sullo stesso grafico
   useEffect(() => {
-    plot.current?.setData(shown);
-  }, [shown]);
+    rangeRef.current = range;
+    const u = plot.current;
+    if (!u) return;
+    u.setData(shown);
+    if (range) u.setScale("x", { min: range[0], max: range[1] });
+  }, [shown, range]);
 
   if (empty) {
     return <EmptyState className="flex min-h-32 items-center justify-center py-6 text-center text-sm text-muted">{emptyText ?? "Ancora nessun dato."}</EmptyState>;

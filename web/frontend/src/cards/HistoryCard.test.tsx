@@ -62,6 +62,22 @@ describe("HistoryCard", () => {
     expect(range(soc, 0, 0, "x")).toEqual([now - 86_400, now]);
   });
 
+  it("overview polling moves the windows without recreating the charts", async () => {
+    const { client } = renderWithClient(<HistoryCard />);
+    const region = await screen.findByRole("region", SOC);
+    await within(region).findByRole("img", { name: /Temperatura SoC/ });
+    await within(await screen.findByRole("region", DISKS)).findByRole("img", { name: /Temperatura dei dischi/ });
+    const created = FakePlot.instances.length;
+    expect(FakePlot.live()).toHaveLength(3);
+    const later = overview.generated_at + 30;
+    serveOverview(overviewWith({ generated_at: later }));
+    await client.refetchQueries({ queryKey: ["overview"] });
+    const soc = FakePlot.live().find((p) => p.target.closest("[role=region]") === region)!;
+    await waitFor(() => expect(soc.scales.x).toEqual({ min: later - 86_400, max: later }));
+    expect(FakePlot.instances).toHaveLength(created);
+    expect(FakePlot.live()).toHaveLength(3);
+  });
+
   it("says how old the last value is when the samples stopped hours ago", async () => {
     const now = overview.generated_at;
     recordHistory((metric) => (metric === "soc_temp" ? [0, 1, 2].map((i) => [now - 5 * 3600 - 600 + i * 300, 48]) : historySeries(metric, "30d")));
