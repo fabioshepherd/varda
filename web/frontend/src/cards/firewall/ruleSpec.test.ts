@@ -96,18 +96,18 @@ describe("draft", () => {
 
 describe("delete", () => {
   it("sends the exact rule object as received", () => {
-    expect(buildDeleteSpec(rule(6))).toEqual({ op: "delete", action: null, port: null, proto: null, source: null, cidr: null, rule: rule(6) });
-    expect(ruleSummary(rule(6))).toBe("445/tcp da 192.168.1.0/24");
-    expect(ruleSummary(rule(8))).toBe("8082 su tailscale0 da ovunque (IPv6)");
+    expect(buildDeleteSpec(rule(7))).toEqual({ op: "delete", action: null, port: null, proto: null, source: null, cidr: null, rule: rule(7) });
+    expect(ruleSummary(rule(7))).toBe("445/tcp da 192.168.1.0/24");
+    expect(ruleSummary(rule(10))).toBe("8082 su tailscale0 da ovunque (IPv6)");
   });
 
   it("locked rule has no delete, nor any rule on port 22", () => {
     expect(canDelete(rule(1))).toBe(false);
-    expect(canDelete(rule(6))).toBe(true);
-    expect(canDelete({ ...rule(6), port: "22" })).toBe(false);
-    expect(canDelete({ ...rule(6), port: "20:30" })).toBe(false);
+    expect(canDelete(rule(7))).toBe(true);
+    expect(canDelete({ ...rule(7), port: "22" })).toBe(false);
+    expect(canDelete({ ...rule(7), port: "20:30" })).toBe(false);
     // porta che l'agente non sa leggere (profilo): la rifiuterebbe
-    expect(canDelete({ ...rule(6), port: "OpenSSH" })).toBe(false);
+    expect(canDelete({ ...rule(7), port: "OpenSSH" })).toBe(false);
   });
 
   it("portsOf reads ports like the agent", () => {

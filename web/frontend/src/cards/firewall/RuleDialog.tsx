@@ -53,6 +53,16 @@ function isUncertain(err: unknown): boolean {
   return !(err instanceof ApiError) || err.status === 0 || err.status >= 500;
 }
 
+/**
+ * Titolo del toast di un apply finito male. Alcuni 500 dell'agente dicono l'esito ("regola non
+ * applicata: modifica annullata", "…: nessuna modifica applicata"): allora "Modifica non
+ * applicata"; altrimenti l'esito è incerto.
+ */
+export function applyFailureTitle(err: unknown): string {
+  const detail = err instanceof ApiError ? err.detail : "";
+  return /modifica annullata|nessuna modifica applicata/.test(detail) ? "Modifica non applicata" : UNCERTAIN_TITLE;
+}
+
 function RuleDialogBody({ target, onClose, onApplied }: { target: RuleTarget; onClose: () => void; onApplied: () => void }) {
   const isDelete = target.op === "delete";
   const [draft, setDraft] = useState<RuleDraft>(emptyDraft);
@@ -101,7 +111,7 @@ function RuleDialogBody({ target, onClose, onApplied }: { target: RuleTarget; on
       onError: (err) => {
         if (isUncertain(err)) {
           // la panoramica viene riletta (useApiMutation): se la modifica è in attesa, il banner la mostra
-          toast.danger(UNCERTAIN_TITLE, { description: actionErrorText(err), timeout: 10_000 });
+          toast.danger(applyFailureTitle(err), { description: actionErrorText(err), timeout: 10_000 });
           onClose();
         } else {
           setError({ title: "Modifica non applicata", detail: actionErrorText(err) });

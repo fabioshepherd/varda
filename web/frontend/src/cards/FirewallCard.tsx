@@ -1,9 +1,10 @@
 import { Alert, Button, Chip, CloseButton, Skeleton, Table, Tooltip } from "@heroui/react";
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { useOverview, useOverviewPart } from "../api/queries";
 import type { DockerBypass, FirewallLastChange, UfwRule } from "../api/types";
 import { BlockCard, PartView, SectionTitle } from "../components/Card";
 import { DisabledReason } from "../components/JobLog";
+import { useAnnouncer } from "../components/useAnnouncer";
 import { formatClock } from "../format";
 import { PendingBanner } from "./firewall/PendingBanner";
 import { RuleDialog, type RuleTarget } from "./firewall/RuleDialog";
@@ -49,7 +50,7 @@ function RulesTable({ rules, busyReason, onDelete }: { rules: UfwRule[]; busyRea
       <Table.ScrollContainer>
         <Table.Content aria-label="Regole ufw" className="min-w-0">
           <Table.Header>
-            <Table.Column className="w-8">#</Table.Column>
+            <Table.Column className="w-10">#</Table.Column>
             <Table.Column isRowHeader>Porta</Table.Column>
             <Table.Column>Da</Table.Column>
             <Table.Column className="w-20">
@@ -61,7 +62,7 @@ function RulesTable({ rules, busyReason, onDelete }: { rules: UfwRule[]; busyRea
               const action = ACTION[r.action] ?? { label: r.action.toLowerCase(), color: "default" as const };
               return (
                 <Table.Row key={ruleKey(r)} id={ruleKey(r)}>
-                  <Table.Cell className="text-muted tabular-nums">{r.number}</Table.Cell>
+                  <Table.Cell className="whitespace-nowrap text-muted tabular-nums">{r.number}</Table.Cell>
                   <Table.Cell>
                     <span className="flex flex-wrap items-center gap-1">
                       <span className="font-medium tabular-nums">{r.proto ? `${r.port}/${r.proto}` : r.port}</span>
@@ -188,11 +189,14 @@ function readDismissed(): number {
   }
 }
 
-const OUTCOME: Record<FirewallLastChange["outcome"], { title: string; text: string; status: "success" | "accent" }> = {
+type NormalOutcome = Exclude<FirewallLastChange["outcome"], "errore">;
+
+const OUTCOME: Record<NormalOutcome, { title: string; text: string; status: "success" | "accent" }> = {
   confermata: { title: "Modifica confermata", text: "Resta applicata.", status: "success" },
   annullata_auto: {
     title: "Modifica annullata automaticamente",
-    text: "Non è arrivata la conferma entro 2 minuti: le regole sono tornate come prima.",
+    // vero per ogni percorso dell'agente: timer, riconciliazione, ripresa all'avvio
+    text: "Annullata automaticamente (tempo scaduto o riavvio dell'agente): le regole sono tornate come prima.",
     status: "accent",
   },
   annullata_a_mano: { title: "Modifica annullata", text: "Annullata dalla dashboard: le regole sono tornate come prima.", status: "accent" },
@@ -203,7 +207,7 @@ const OUTCOME: Record<FirewallLastChange["outcome"], { title: string; text: stri
  * qualsiasi scheda, dopo una ricarica o da un altro dispositivo. Si vede se non c'è una
  * modifica in attesa, se è di meno di 24 h e se non è già stato chiuso.
  */
-function LastChangeNotice({ last, generatedAt }: { last: FirewallLastChange; generatedAt: number }) {
+function LastChangeNotice({ last, generatedAt }: { last: FirewallLastChange & { outcome: NormalOutcome }; generatedAt: number }) {
   const [dismissed, setDismissed] = useState(readDismissed);
   if (last.at <= dismissed || generatedAt - last.at > NOTICE_MAX_AGE_S) return null;
   const o = OUTCOME[last.outcome];
@@ -230,13 +234,41 @@ function LastChangeNotice({ last, generatedAt }: { last: FirewallLastChange; gen
   );
 }
 
+export const ERROR_TITLE = "Annullamento non riuscito: controllare ufw";
+
+/**
+ * L'agente non ha potuto ripristinare le regole (copia mancante o non valida, R26): la modifica
+ * potrebbe essere ancora attiva. Avviso rosso, non chiudibile e senza limite di età finché è
+ * l'ultimo esito; sparisce quando l'agente ne registra uno più recente.
+ */
+function RevertErrorNotice({ last }: { last: FirewallLastChange }) {
+  return (
+    <Alert status="danger" role="region" aria-label={ERROR_TITLE} className="border border-danger/40">
+      <Alert.Indicator />
+      <Alert.Content>
+        <Alert.Title>{ERROR_TITLE}</Alert.Title>
+        <Alert.Description className="font-medium text-foreground">{last.description}</Alert.Description>
+        <Alert.Description>
+          Le regole potrebbero non essere tornate come prima: controlla con <code className="font-mono">sudo ufw status numbered</code> sulla Pi.{" "}
+          <span className="tabular-nums">Alle {formatClock(last.at * 1000)}.</span>
+        </Alert.Description>
+      </Alert.Content>
+    </Alert>
+  );
+}
+
+function isNormal(last: FirewallLastChange): last is FirewallLastChange & { outcome: NormalOutcome } {
+  return last.outcome !== "errore";
+}
+
 export function FirewallCard({ className }: { className?: string }) {
   const part = useOverviewPart("firewall");
   const overview = useOverview();
   const receivedAt = overview.dataUpdatedAt;
   const [target, setTarget] = useState<RuleTarget | null>(null);
-  const [announcement, setAnnouncement] = useState("");
-  const [focusRequest, setFocusRequest] = useState(0);
+  const { text: announcement, announce } = useAnnouncer();
+  const [focusBanner, setFocusBanner] = useState(false);
+  const focused = useCallback(() => setFocusBanner(false), []);
   const pending = part.kind === "ready" ? part.value.pending : undefined;
   const busyReason = pending ? PENDING_REASON : null;
 
@@ -267,8 +299,11 @@ export function FirewallCard({ className }: { className?: string }) {
       <PartView part={part} skeleton={skeleton}>
         {(fw) => (
           <>
-            {fw.pending && <PendingBanner pending={fw.pending} receivedAt={receivedAt} announce={setAnnouncement} focusRequest={focusRequest} />}
-            {!fw.pending && fw.last_change && <LastChangeNotice key={fw.last_change.at} last={fw.last_change} generatedAt={overview.data?.generated_at ?? 0} />}
+            {fw.last_change && !isNormal(fw.last_change) && <RevertErrorNotice last={fw.last_change} />}
+            {fw.pending && <PendingBanner pending={fw.pending} receivedAt={receivedAt} announce={announce} focusOnMount={focusBanner} onFocused={focused} />}
+            {!fw.pending && fw.last_change && isNormal(fw.last_change) && (
+              <LastChangeNotice key={fw.last_change.at} last={fw.last_change} generatedAt={overview.data?.generated_at ?? 0} />
+            )}
             <div className="grid items-start gap-10 lg:grid-cols-[3fr_2fr]">
               <section className="flex min-w-0 flex-col gap-2" aria-labelledby="firewall-regole">
                 <div className="flex items-center justify-between gap-3">
@@ -293,8 +328,8 @@ export function FirewallCard({ className }: { className?: string }) {
         target={target}
         onClose={() => setTarget(null)}
         onApplied={() => {
-          setAnnouncement("Modifica applicata: conferma entro 2 minuti");
-          setFocusRequest((n) => n + 1);
+          announce("Modifica applicata: conferma entro 2 minuti");
+          setFocusBanner(true);
         }}
       />
     </BlockCard>

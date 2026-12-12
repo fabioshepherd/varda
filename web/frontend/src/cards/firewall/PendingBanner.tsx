@@ -12,11 +12,16 @@ export const PENDING_TITLE_ID = "firewall-pending-title";
 /** Secondi rimasti a cui si avvisa chi usa un lettore di schermo (mai a ogni secondo). */
 export const ANNOUNCE_AT = [60, 30, 10] as const;
 
-/** Toglie la modifica in attesa dalla panoramica in cache (dopo conferma o annullamento riusciti). */
+/**
+ * Dopo conferma o annullamento riusciti. `useApiMutation` rilegge la panoramica prima di
+ * arrivare qui: se la rilettura è arrivata la cache è già giusta e non si tocca. Se no (rete,
+ * agente occupato) la cache mostra ancora la modifica in attesa: si toglie, e con lei
+ * `last_change`, che è l'esito di una modifica precedente e si vedrebbe al posto di quello vero.
+ */
 function clearPending(old: Overview | undefined): Overview | undefined {
   const fw = old?.firewall;
-  if (!old || !fw || "error" in fw) return old;
-  return { ...old, firewall: { ...fw, pending: null }, todo: old.todo.filter((t) => t.id !== "firewall-pending") };
+  if (!old || !fw || "error" in fw || !fw.pending) return old;
+  return { ...old, firewall: { ...fw, pending: null, last_change: null }, todo: old.todo.filter((t) => t.id !== "firewall-pending") };
 }
 
 interface PendingBannerProps {
@@ -24,8 +29,10 @@ interface PendingBannerProps {
   receivedAt: number;
   /** Messaggio per la regione live cortese del blocco (`role="status"`). */
   announce: (text: string) => void;
-  /** Cresce dopo un apply riuscito da qui: il fuoco va sul titolo del banner. */
-  focusRequest: number;
+  /** Vero dopo un apply riuscito da qui: il fuoco va sul titolo del banner, una volta sola. */
+  focusOnMount: boolean;
+  /** Il fuoco è stato spostato: chi l'ha chiesto lo rimette a falso (un banner nato da un altro dispositivo non lo ruba). */
+  onFocused: () => void;
 }
 
 /**
@@ -40,7 +47,7 @@ interface PendingBannerProps {
  * Non è una regione live: il numero cambia ogni secondo (`role="timer"` non viene letto);
  * gli annunci passano da `announce`, solo a 60, 30 e 10 s.
  */
-export function PendingBanner({ pending, receivedAt, announce, focusRequest }: PendingBannerProps) {
+export function PendingBanner({ pending, receivedAt, announce, focusOnMount, onFocused }: PendingBannerProps) {
   const now = useNow(1_000);
   const left = Math.ceil((receivedAt + pending.seconds_left * 1000 - now) / 1000);
   const client = useQueryClient();
@@ -52,8 +59,10 @@ export function PendingBanner({ pending, receivedAt, announce, focusRequest }: P
   const heading = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
-    if (focusRequest > 0) heading.current?.focus();
-  }, [focusRequest]);
+    if (!focusOnMount) return;
+    heading.current?.focus();
+    onFocused();
+  }, [focusOnMount, onFocused]);
 
   // annunci quando si attraversa una soglia mentre il banner è visibile
   const prevLeft = useRef(left);

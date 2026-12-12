@@ -403,7 +403,7 @@ export interface components {
              * Outcome
              * @enum {string}
              */
-            outcome: "confermata" | "annullata_auto" | "annullata_a_mano";
+            outcome: "confermata" | "annullata_auto" | "annullata_a_mano" | "errore";
             /** At */
             at: number;
         };

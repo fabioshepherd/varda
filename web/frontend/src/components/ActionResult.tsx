@@ -13,7 +13,11 @@ export function actionErrorText(err: unknown): string {
   return `${title}: ${detail}`;
 }
 
-/** Esito breve di un'azione senza job (magnet, riavvio): toast verde o rosso. */
+/**
+ * Esito breve di un'azione senza job (magnet, riavvio): toast verde o rosso. Con
+ * `useApiMutation` un `ok: false` arriva già come errore (`showActionError`); il ramo rosso
+ * resta per chi non passa da lì.
+ */
 export function showResult(result: ActionResult, okText: string = result.message) {
   if (result.ok) toast.success(okText);
   else toast.danger(result.message, { description: "Dettagli nel registro delle azioni.", timeout: 8000 });

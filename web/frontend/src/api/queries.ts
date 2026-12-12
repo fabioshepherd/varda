@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ApiError, apiGet, apiPost } from "./client";
+import { ActionFailedError, ApiError, apiGet, apiPost } from "./client";
 import type { Job, Me, Overview, Unavailable } from "./types";
 
 export const overviewKey = ["overview"] as const;
@@ -39,14 +39,25 @@ export function useOverview(refetchInterval?: number) {
   });
 }
 
+/** Un `ActionResult` con `ok: false`: le risposte senza `ok` (job, firewall) non lo sono. */
+function isFailedResult(value: unknown): value is { ok: false; message?: string } {
+  return typeof value === "object" && value !== null && "ok" in value && value.ok === false;
+}
+
 /**
  * Azione che cambia qualcosa (Task 14–15): POST JSON a `/api<path>`, poi panoramica da
  * rileggere, sia in caso di successo sia di errore (lo stato può essere cambiato comunque).
+ * Un risultato `ok: false` diventa un `ActionFailedError` (va in `onError`, mai in
+ * `onSuccess`): nessun chiamante può scambiarlo per un successo.
  */
 export function useApiMutation<TResult, TBody = Record<string, unknown>>(path: string) {
   const client = useQueryClient();
   return useMutation<TResult, unknown, TBody>({
-    mutationFn: (body) => apiPost<TResult>(path, body),
+    mutationFn: async (body) => {
+      const result = await apiPost<TResult>(path, body);
+      if (isFailedResult(result)) throw new ActionFailedError(result.message || "azione non riuscita");
+      return result;
+    },
     onSettled: () => client.invalidateQueries({ queryKey: overviewKey }),
   });
 }

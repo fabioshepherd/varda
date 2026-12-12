@@ -121,6 +121,17 @@ describe("ContainersCard", () => {
     expect(await screen.findByText("Container emby riavviato")).toBeInTheDocument();
   });
 
+  it("a restart answered with ok: false is a visible failure, not a success", async () => {
+    recordPost("/actions/container-restart", { ok: false, message: "docker restart emby: errore 1", audit_id: 4 });
+    renderWithClient(<ContainersCard />);
+    const pop = await openTile("emby");
+    await userEvent.click(within(pop).getByRole("button", { name: "Riavvia" }));
+    await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Riavvia" }));
+    expect(await screen.findByText("emby non riavviato")).toBeInTheDocument();
+    expect(screen.getByText("emby non riavviato").closest(".toast")).toHaveClass("toast--danger");
+    expect(screen.getByText("docker restart emby: errore 1")).toBeInTheDocument();
+  });
+
   it("restart cancel does not call api", async () => {
     const calls = recordPost("/actions/container-restart", restartResult);
     renderWithClient(<ContainersCard />);

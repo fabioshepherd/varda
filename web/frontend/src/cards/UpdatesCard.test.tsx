@@ -122,6 +122,18 @@ describe("UpdatesCard commands", () => {
     expect(await screen.findByText("Riavvio tra 5 secondi")).toBeInTheDocument();
   });
 
+  it("a reboot answered with ok: false is a visible failure", async () => {
+    recordPost("/actions/reboot", { ok: false, message: "shutdown non programmato", audit_id: 6 });
+    renderWithClient(<UpdatesCard />);
+    const c = await card();
+    await userEvent.click(await within(c).findByRole("button", { name: "Riavvia la Pi" }));
+    const dialog = await screen.findByRole("alertdialog");
+    await userEvent.type(within(dialog).getByRole("textbox"), "RIAVVIA");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Riavvia" }));
+    expect(await screen.findByText("Riavvio non programmato")).toBeInTheDocument();
+    expect(screen.getByText("shutdown non programmato")).toBeInTheDocument();
+  });
+
   it("shows the agent's detail when it refuses (409)", async () => {
     recordPost("/actions/reboot", { detail: "un job è in corso" }, 409);
     renderWithClient(<UpdatesCard />);

@@ -512,6 +512,19 @@
             },
             {
                 "number": 3,
+                "to": "443/tcp on tailscale0",
+                "action": "ALLOW",
+                "direction": "IN",
+                "source": "Anywhere",
+                "comment": null,
+                "interface": "tailscale0",
+                "v6": false,
+                "port": "443",
+                "proto": "tcp",
+                "locked": true
+            },
+            {
+                "number": 4,
                 "to": "32400/tcp",
                 "action": "ALLOW",
                 "direction": "IN",
@@ -524,7 +537,7 @@
                 "locked": false
             },
             {
-                "number": 4,
+                "number": 5,
                 "to": "8082 on tailscale0",
                 "action": "ALLOW",
                 "direction": "IN",
@@ -537,7 +550,7 @@
                 "locked": false
             },
             {
-                "number": 5,
+                "number": 6,
                 "to": "8082",
                 "action": "ALLOW",
                 "direction": "IN",
@@ -550,7 +563,7 @@
                 "locked": false
             },
             {
-                "number": 6,
+                "number": 7,
                 "to": "445/tcp",
                 "action": "ALLOW",
                 "direction": "IN",
@@ -563,7 +576,20 @@
                 "locked": false
             },
             {
-                "number": 7,
+                "number": 8,
+                "to": "443/tcp (v6) on tailscale0",
+                "action": "ALLOW",
+                "direction": "IN",
+                "source": "Anywhere (v6)",
+                "comment": null,
+                "interface": "tailscale0",
+                "v6": true,
+                "port": "443",
+                "proto": "tcp",
+                "locked": true
+            },
+            {
+                "number": 9,
                 "to": "32400/tcp (v6)",
                 "action": "ALLOW",
                 "direction": "IN",
@@ -576,7 +602,7 @@
                 "locked": false
             },
             {
-                "number": 8,
+                "number": 10,
                 "to": "8082 (v6) on tailscale0",
                 "action": "ALLOW",
                 "direction": "IN",

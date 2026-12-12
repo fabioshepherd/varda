@@ -64,15 +64,16 @@ export const magnetInvalidDetail = "richiesta non valida: magnet senza hash vali
  * Risposte reali dell'agente finto (`serve --fake`, 12/12/2026) al firewall (Task 15):
  * POST /actions/firewall/preview e /apply con
  * {"op":"add","action":"allow","port":"8080","proto":"tcp","source":"lan"},
- * preview di {"op":"delete","rule":<regola 6, 445/tcp da 192.168.1.0/24>}, poi /confirm.
+ * preview di {"op":"delete","rule":<regola 7, 445/tcp da 192.168.1.0/24>}, poi /confirm.
+ * Le regole comprendono la 443/tcp bloccata su tailscale0 (v4 e v6), come sulla Pi.
  */
 export const fwPreviewAdd: FirewallPreview = {
   argv: ["ufw", "allow", "proto", "tcp", "from", "192.168.1.0/24", "to", "any", "port", "8080"],
   dry_run_output: "(simulazione) allow proto tcp from 192.168.1.0/24 to any port 8080\n",
 };
 export const fwPreviewDelete: FirewallPreview = {
-  argv: ["ufw", "--force", "delete", "6"],
-  dry_run_output: "(simulazione) delete 6\n",
+  argv: ["ufw", "--force", "delete", "7"],
+  dry_run_output: "(simulazione) delete 7\n",
 };
 export const fwPending: FirewallPending = {
   deadline: 1797087284,
@@ -98,10 +99,30 @@ export const fwPendingConflictDetail = "c'è già una modifica del firewall in a
 export const fwPendingTodo = { id: "firewall-pending", level: "critico", text: "modifica firewall da confermare", block: "firewall" } as const;
 
 /** Panoramica con (o senza) una modifica del firewall in attesa, e la sua voce "Da fare". */
+/** Voce critica dell'agente quando l'ultimo esito è "errore" (R26). */
+export const fwErrorTodo = { id: "firewall-error", level: "critico", text: "firewall: annullamento non riuscito, controllare ufw", block: "firewall" } as const;
+
 export function overviewWithPending(pending: FirewallPending | null, lastChange: FirewallLastChange | null = null): Overview {
   const fw = overview.firewall as FirewallStatus;
   return overviewWith({
     firewall: { ...fw, pending, last_change: lastChange },
-    todo: pending ? [fwPendingTodo, ...overview.todo] : overview.todo,
+    todo: [
+      ...(pending ? [fwPendingTodo] : []),
+      ...(lastChange?.outcome === "errore" ? [fwErrorTodo] : []),
+      ...overview.todo,
+    ],
   });
+}
+
+/*
+ * Copia delle regole mancante (R26), dall'agente finto: apply, copia cancellata, poi
+ * POST /actions/firewall/revert → 500 e `last_change` con esito "errore".
+ */
+export const fwRevertMissingDetail = "copia delle regole mancante: modifica non annullata, controllare ufw";
+export function fwErrorLastChange(at: number = overview.generated_at - 60): FirewallLastChange {
+  return {
+    description: "copia delle regole mancante: la modifica potrebbe essere ancora attiva, controllare ufw (aggiunta: allow 8080/tcp da LAN 192.168.1.0/24)",
+    outcome: "errore",
+    at,
+  };
 }

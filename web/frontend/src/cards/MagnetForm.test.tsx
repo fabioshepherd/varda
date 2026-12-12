@@ -66,4 +66,18 @@ describe("MagnetForm", () => {
     await new Promise((r) => setTimeout(r, 50));
     expect(calls).toEqual([]);
   });
+
+  it("a magnet answered with ok: false is a visible failure and keeps the text", async () => {
+    recordPost("/actions/magnet", { ok: false, message: "qBittorrent ha rifiutato il magnet", audit_id: 5 });
+    renderWithClient(<MagnetForm />);
+    const field = screen.getByRole("textbox", { name: "Magnet" });
+    await userEvent.click(field);
+    await userEvent.paste(URI);
+    await userEvent.click(screen.getByRole("button", { name: "Aggiungi" }));
+    await confirmDialog();
+    expect(await screen.findByText("Torrent non aggiunto")).toBeInTheDocument();
+    expect(screen.getByText("qBittorrent ha rifiutato il magnet")).toBeInTheDocument();
+    expect(screen.queryByText(/Torrent aggiunto/)).not.toBeInTheDocument();
+    expect(field).toHaveValue(URI);
+  });
 });

@@ -11,6 +11,18 @@ export class ApiError extends Error {
   }
 }
 
+/**
+ * L'agente ha risposto 200 ma con `ok: false` (azione tentata e non riuscita). È un errore a
+ * tutti gli effetti: mai mostrato come un successo (`useApiMutation` lo lancia). Lo stato resta
+ * 200, così non passa per un esito incerto (0 o 5xx).
+ */
+export class ActionFailedError extends ApiError {
+  constructor(message: string) {
+    super(200, message);
+    this.name = "ActionFailedError";
+  }
+}
+
 async function request<T>(method: "GET" | "POST", path: string, body?: unknown): Promise<T> {
   const url = new URL(`/api${path}`, window.location.href);
   let res: Response;
