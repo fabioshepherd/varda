@@ -348,6 +348,18 @@ describe("apply", () => {
     expect(applied).toEqual([]);
   });
 
+  it("Escape on the delete dialog gives focus back to that rule's Elimina (not to its table cell)", async () => {
+    recordPost("/actions/firewall/preview", fwPreviewDelete);
+    renderWithClient(<FirewallCard />);
+    const table = await within(await card()).findByRole("grid", { name: "Regole ufw" });
+    const del = within(table).getByRole("button", { name: "Elimina 445/tcp da 192.168.1.0/24" });
+    await userEvent.click(del);
+    await screen.findByRole("dialog", { name: "Eliminare la regola?" });
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await waitFor(() => expect(del).toHaveFocus());
+  });
+
   it("delete sends the exact rule object, through preview and confirm", async () => {
     const rule = rules.find((r) => r.number === 7)!;
     const previewed = recordPost("/actions/firewall/preview", fwPreviewDelete);

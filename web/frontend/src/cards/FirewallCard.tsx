@@ -49,7 +49,16 @@ export const PENDING_REASON = "c'è già una modifica in attesa di conferma";
 /** "Ho controllato ufw" con una modifica in attesa: l'agente risponderebbe 409. */
 export const ACK_PENDING_REASON = "prima conferma o annulla la modifica in attesa";
 
-function RulesTable({ rules, busyReason, onDelete }: { rules: UfwRule[]; busyReason: string | null; onDelete: (rule: UfwRule) => void }) {
+function RulesTable({
+  rules,
+  busyReason,
+  onDelete,
+}: {
+  rules: UfwRule[];
+  busyReason: string | null;
+  /** `opener`: il pulsante premuto, per ridargli il fuoco quando la finestra si chiude. */
+  onDelete: (rule: UfwRule, opener: Element) => void;
+}) {
   return (
     <Table variant="secondary" className="table-root--compact">
       <Table.ScrollContainer>
@@ -100,7 +109,7 @@ function RulesTable({ rules, busyReason, onDelete }: { rules: UfwRule[]; busyRea
                           className="-my-1.5 h-7 text-foreground/70 data-[hovered=true]:text-danger data-[disabled=true]:text-muted data-[disabled=true]:opacity-40"
                           aria-label={`Elimina ${ruleSummary(r)}`}
                           isDisabled={busyReason !== null}
-                          onPress={() => onDelete(r)}
+                          onPress={(e) => onDelete(r, e.target)}
                         >
                           Elimina
                         </Button>
@@ -321,6 +330,12 @@ export function FirewallCard({ className }: { className?: string }) {
   const { text: announcement, announce } = useAnnouncer();
   const [focusBanner, setFocusBanner] = useState(false);
   const focusRequestedAt = useRef(0);
+  /*
+   * "Elimina" sta in una cella della tabella (griglia di React Aria): chiusa la finestra, il
+   * fuoco ripristinato finirebbe sulla cella, non sul pulsante. Lo si rimette sul pulsante, salvo
+   * dopo un'applicazione riuscita (lì il fuoco va al banner).
+   */
+  const deleteOpener = useRef<HTMLElement | null>(null);
   const focused = useCallback(() => setFocusBanner(false), []);
   const pending = part.kind === "ready" ? part.value.pending : undefined;
   const busyReason = pending ? PENDING_REASON : null;
@@ -375,7 +390,14 @@ export function FirewallCard({ className }: { className?: string }) {
                 <p className="min-h-8 text-xs text-muted">
                   In ordine di valutazione: vale la prima che corrisponde. Il lucchetto segna le regole che garantiscono l'accesso. Ogni modifica si annulla da sola se non la confermi {rollbackS === undefined ? "in tempo" : `entro ${formatWindow(rollbackS)}`}.
                 </p>
-                <RulesTable rules={fw.rules} busyReason={busyReason} onDelete={(rule) => setTarget({ op: "delete", rule })} />
+                <RulesTable
+                  rules={fw.rules}
+                  busyReason={busyReason}
+                  onDelete={(rule, opener) => {
+                    deleteOpener.current = opener instanceof HTMLElement ? opener : null;
+                    setTarget({ op: "delete", rule });
+                  }}
+                />
               </section>
               <BypassTable items={fw.docker_bypass} />
             </div>
@@ -384,8 +406,17 @@ export function FirewallCard({ className }: { className?: string }) {
       </PartView>
       <RuleDialog
         target={target}
-        onClose={() => setTarget(null)}
+        onClose={() => {
+          setTarget(null);
+          // dopo il ripristino del fuoco della finestra (che porterebbe alla cella)
+          window.setTimeout(() => {
+            const opener = deleteOpener.current;
+            deleteOpener.current = null;
+            if (opener?.isConnected) opener.focus();
+          }, 0);
+        }}
         onApplied={() => {
+          deleteOpener.current = null;
           announce(rollbackS === undefined ? "Modifica applicata: conferma in tempo" : `Modifica applicata: conferma entro ${formatWindow(rollbackS)}`);
           focusRequestedAt.current = Date.now();
           setFocusBanner(true);
