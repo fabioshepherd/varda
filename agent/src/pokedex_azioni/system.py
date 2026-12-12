@@ -1,0 +1,116 @@
+import os
+import re
+import shutil
+import socket
+from collections.abc import Callable
+from pathlib import Path
+
+from pydantic import BaseModel
+
+from pokedex_azioni.config import Config
+from pokedex_azioni.runner import CommandTimeout, Runner, ToolMissing
+
+_THROTTLED_RE = re.compile(r"throttled=(0x[0-9a-fA-F]+)")
+
+
+class Throttled(BaseModel):
+    raw: str
+    undervoltage_now: bool
+    freq_capped_now: bool
+    throttled_now: bool
+    soft_temp_limit_now: bool
+    undervoltage_since_boot: bool
+    freq_capped_since_boot: bool
+    throttled_since_boot: bool
+    soft_temp_limit_since_boot: bool
+
+
+class DiskUsage(BaseModel):
+    path: str
+    total_bytes: int
+    used_bytes: int
+    free_bytes: int
+    used_pct: float
+
+
+class SystemStatus(BaseModel):
+    soc_temp_c: float | None
+    throttled: Throttled | None
+    uptime_s: int
+    load: tuple[float, float, float]
+    disk: DiskUsage | None
+    hostname: str
+
+
+def decode_throttled(raw: str) -> Throttled:
+    v = int(raw, 16)
+
+    def bit(n: int) -> bool:
+        return bool(v >> n & 1)
+
+    return Throttled(
+        raw=raw,
+        undervoltage_now=bit(0),
+        freq_capped_now=bit(1),
+        throttled_now=bit(2),
+        soft_temp_limit_now=bit(3),
+        undervoltage_since_boot=bit(16),
+        freq_capped_since_boot=bit(17),
+        throttled_since_boot=bit(18),
+        soft_temp_limit_since_boot=bit(19),
+    )
+
+
+def _read_throttled(runner: Runner) -> Throttled | None:
+    try:
+        res = runner.run(["vcgencmd", "get_throttled"], timeout=5)
+    except (ToolMissing, CommandTimeout):
+        return None
+    if res.returncode != 0:
+        return None
+    m = _THROTTLED_RE.search(res.stdout)
+    return decode_throttled(m.group(1)) if m else None
+
+
+def _read_temp(sys_root: Path) -> float | None:
+    try:
+        text = (sys_root / "sys/class/thermal/thermal_zone0/temp").read_text()
+        return int(text.strip()) / 1000
+    except (OSError, ValueError):
+        return None
+
+
+def _read_disk(cfg: Config, sys_root: Path, is_mount: Callable[[Path], bool]) -> DiskUsage | None:
+    path = sys_root / cfg.media_mount.lstrip("/")
+    # Una cartella non montata descriverebbe la SD, non il disco esterno.
+    if not path.exists() or not is_mount(path):
+        return None
+    try:
+        total, used, free = shutil.disk_usage(path)
+    except OSError:
+        return None
+    return DiskUsage(
+        path=cfg.media_mount,
+        total_bytes=total,
+        used_bytes=used,
+        free_bytes=free,
+        used_pct=round(used / total * 100, 1) if total else 0.0,
+    )
+
+
+def read_system(
+    runner: Runner,
+    cfg: Config,
+    sys_root: Path = Path("/"),
+    is_mount: Callable[[Path], bool] = os.path.ismount,
+) -> SystemStatus:
+    uptime_s = int(float((sys_root / "proc/uptime").read_text().split()[0]))
+    l1, l5, l15 = (float(x) for x in (sys_root / "proc/loadavg").read_text().split()[:3])
+    return SystemStatus(
+        soc_temp_c=_read_temp(sys_root),
+        throttled=_read_throttled(runner),
+        uptime_s=uptime_s,
+        load=(l1, l5, l15),
+        disk=_read_disk(cfg, sys_root, is_mount),
+        hostname=socket.gethostname(),
+    )
