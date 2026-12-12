@@ -886,3 +886,124 @@ def test_error_outcome_replaced_by_newer_change(cfg, ufw_dir, db):
     fw.apply(runner, db, cfg, add(), NOW + 200, ufw_dir=ufw_dir)
     fw.confirm(runner, db, cfg, NOW + 210)
     assert fw.last_change(cfg).outcome == "confermata"
+
+
+def test_invalid_snapshot_text_does_not_claim_change_is_active():
+    assert (
+        fw.SNAPSHOT_INVALID
+        == "copia delle regole non valida: la modifica potrebbe essere ancora attiva"
+    )
+
+
+def test_apply_rule_failure_with_missing_snapshot_does_not_claim_reverted(cfg, ufw_dir, db):
+    """Revert interno ad apply senza copia: il messaggio non dice "modifica annullata"."""
+
+    class Runner(FakeRunner):
+        def run(self, argv, timeout=30):
+            if tuple(argv) == LAN_8080:
+                _drop_snapshot(cfg)
+                self.calls.append(list(argv))
+                return RunResult(1, "", "ERROR")
+            return super().run(argv, timeout)
+
+    runner = Runner({})
+    runner.responses = Auto({})
+    with pytest.raises(ActionError) as e:
+        fw.apply(runner, db, cfg, add(), NOW, ufw_dir=ufw_dir)
+    assert e.value.status == 500
+    assert "annullata" not in str(e.value) and "nessuna modifica applicata" not in str(e.value)
+    assert "controllare ufw" in str(e.value)
+    assert fw.last_change(cfg).outcome == "errore"
+
+
+def test_revert_reports_whether_rules_were_restored(cfg, ufw_dir, db):
+    runner = make_runner()
+    assert (
+        fw.revert(runner, db, cfg, reason="x", ufw_dir=ufw_dir, now=NOW) is True
+    )  # niente da fare
+    fw.apply(runner, db, cfg, add(), NOW, ufw_dir=ufw_dir)
+    assert fw.revert(runner, db, cfg, reason="x", ufw_dir=ufw_dir, now=NOW + 120) is True
+    fw.apply(runner, db, cfg, add(), NOW + 200, ufw_dir=ufw_dir)
+    _drop_snapshot(cfg)
+    assert fw.revert(runner, db, cfg, reason="x", ufw_dir=ufw_dir, now=NOW + 320) is False
+
+
+# --- "Ho controllato ufw": chiusura dell'avviso di errore ------------------------------
+
+
+def _error_state(cfg, ufw_dir, db) -> FakeRunner:
+    runner = make_runner()
+    fw.apply(runner, db, cfg, add(), NOW, ufw_dir=ufw_dir)
+    _drop_snapshot(cfg)
+    fw.revert(runner, db, cfg, reason="nessuna conferma", ufw_dir=ufw_dir, now=NOW + 120)
+    assert fw.last_change(cfg).outcome == "errore"
+    return runner
+
+
+def test_ack_error_records_manual_check_without_touching_rules(cfg, ufw_dir, db):
+    _error_state(cfg, ufw_dir, db)
+    before = [(ufw_dir / n).read_text() for n in ("user.rules", "user6.rules")]
+    runner = make_runner()
+    r = fw.ack_error(db, cfg, NOW + 500)
+    assert r.ok and r.message == "Avviso del firewall chiuso"
+    assert runner.calls == []
+    assert [(ufw_dir / n).read_text() for n in ("user.rules", "user6.rules")] == before
+    last = fw.last_change(cfg)
+    assert last == fw.LastChange(
+        description="controllo manuale di ufw dichiarato dalla dashboard",
+        outcome="verificata_a_mano",
+        at=NOW + 500,
+    )
+    entry = db.audit_list()[0]
+    assert entry.id == r.audit_id and entry.action == "firewall_ack_error"
+    assert entry.outcome == "ok" and "copia delle regole mancante" in entry.log
+
+
+@pytest.mark.parametrize("outcome", [None, "confermata", "annullata_auto", "verificata_a_mano"])
+def test_ack_error_without_error_is_409(cfg, db, outcome):
+    if outcome:
+        fw._record_last(cfg, "d", outcome, NOW)
+    with pytest.raises(ActionError) as e:
+        fw.ack_error(db, cfg, NOW)
+    assert e.value.status == 409 and str(e.value) == "nessun errore del firewall da chiudere"
+    assert db.audit_list() == []
+
+
+def test_ack_error_refused_while_change_pending(cfg, ufw_dir, db):
+    """Copia non valida: pending resta e il ripristino riprova; l'avviso tornerebbe subito."""
+    runner = make_runner()
+    fw.apply(runner, db, cfg, add(), NOW, ufw_dir=ufw_dir)
+    (snapshot_dir(cfg) / "user6.rules").write_text("garbage\n")
+    with pytest.raises(ActionError):
+        fw.revert(runner, db, cfg, reason="tempo scaduto", ufw_dir=ufw_dir, now=NOW + 120)
+    with pytest.raises(ActionError) as e:
+        fw.ack_error(db, cfg, NOW + 200)
+    assert e.value.status == 409 and "in attesa" in str(e.value)
+    assert fw.last_change(cfg).outcome == "errore"
+
+
+def test_ack_error_waits_for_fw_lock(cfg, ufw_dir, db, monkeypatch):
+    import fcntl
+
+    _error_state(cfg, ufw_dir, db)
+    monkeypatch.setattr(fw, "LOCK_WAIT_S", 0.3)
+    with open(cfg.state_dir / "fw.lock", "w") as other:
+        fcntl.flock(other, fcntl.LOCK_EX)
+        with pytest.raises(ActionError) as e:
+            fw.ack_error(db, cfg, NOW + 500)
+    assert e.value.status == 503
+    assert fw.last_change(cfg).outcome == "errore"
+
+
+def test_ack_error_write_failure_is_500_and_keeps_error(cfg, ufw_dir, db, monkeypatch):
+    _error_state(cfg, ufw_dir, db)
+
+    def fail(*a, **k):
+        raise OSError("disco pieno")
+
+    monkeypatch.setattr(fw, "_atomic_write", fail)
+    with pytest.raises(ActionError) as e:
+        fw.ack_error(db, cfg, NOW + 500)
+    assert e.value.status == 500
+    assert fw.last_change(cfg).outcome == "errore"
+    assert db.audit_list()[0].outcome == "errore"

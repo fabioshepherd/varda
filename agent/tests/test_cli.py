@@ -79,9 +79,15 @@ def test_fw_revert_exit_code(tmp_path: Path, monkeypatch, example_config_path: P
         example_config_path.read_text().replace("/var/lib/pokedex-agent", str(tmp_path))
     )
     reasons: list[str] = []
-    monkeypatch.setattr(firewall, "revert", lambda r, db, cfg, reason: reasons.append(reason))
+    monkeypatch.setattr(
+        firewall, "revert", lambda r, db, cfg, reason: reasons.append(reason) or True
+    )
     assert cli.main(["fw-revert", "--config", str(cfg_path)]) == 0
     assert reasons == [cli.FW_TIMEOUT_REASON]
+
+    # copia delle regole mancante: niente eccezione ma regole non ripristinate → rc≠0
+    monkeypatch.setattr(firewall, "revert", lambda *a, **k: False)
+    assert cli.main(["fw-revert", "--config", str(cfg_path)]) == 1
 
     def boom(*a, **k):
         raise ActionError(500, "ripristino incompleto")

@@ -212,7 +212,9 @@ class Preview(BaseModel):
     dry_run_output: str
 
 
-LastOutcome = Literal["confermata", "annullata_auto", "annullata_a_mano", "errore"]
+LastOutcome = Literal[
+    "confermata", "annullata_auto", "annullata_a_mano", "errore", "verificata_a_mano"
+]
 
 
 class LastChange(BaseModel):
@@ -418,13 +420,18 @@ def _read_pending(cfg: Config) -> dict | None:
         return {"deadline": 0, "audit_id": 0, "description": "modifica sconosciuta"}
 
 
-def _record_last(cfg: Config, description: str, outcome: LastOutcome, at: int) -> None:
-    """Scrive l'esito dell'ultima modifica. Mai bloccante: un errore si registra e basta."""
+def _record_last(
+    cfg: Config, description: str, outcome: LastOutcome, at: int, strict: bool = False
+) -> None:
+    """Scrive l'esito dell'ultima modifica. Di norma mai bloccante: un errore si registra e
+    basta; con `strict` l'OSError risale (la chiusura dell'avviso deve essere vera)."""
     data = LastChange(description=description, outcome=outcome, at=at).model_dump_json()
     try:
         _atomic_write(_last_path(cfg), data.encode())
     except OSError as e:
         logger.error("esito della modifica firewall non salvato: %s", e)
+        if strict:
+            raise
 
 
 def last_change(cfg: Config) -> LastChange | None:
@@ -572,8 +579,13 @@ def apply(
             rule_error = type(e).__name__
         if rule_error:
             logger.error("regola ufw non applicata: %.500s", rule_error)
-            _revert_locked(runner, db, cfg, f"regola non applicata: {rule_error[:_MAX_LOG]}",
-                           ufw_dir, at=now)  # fmt: skip
+            restored = _revert_locked(runner, db, cfg,
+                                      f"regola non applicata: {rule_error[:_MAX_LOG]}",
+                                      ufw_dir, at=now)  # fmt: skip
+            if not restored:
+                # copia sparita: non si può dire che la modifica sia stata annullata
+                raise ActionError(500, "regola non applicata e ripristino non riuscito: "
+                                       "controllare ufw")  # fmt: skip
             raise ActionError(500, "regola non applicata: modifica annullata")
         return Pending(
             deadline=deadline,
@@ -609,17 +621,21 @@ def revert(
     reason: str,
     ufw_dir: Path = UFW_DIR,
     now: int | None = None,
-) -> None:
+) -> bool:
     """Annullamento automatico (timer, riconciliazione, avvio): ripristina la copia delle
-    regole e ricarica ufw. Idempotente."""
+    regole e ricarica ufw. Idempotente. False se la copia mancava (esito "errore"): le
+    regole non sono tornate come prima; True se ripristinate o se non c'era nulla da fare."""
     with _fw_lock(cfg):
         at = int(time.time()) if now is None else now
-        _revert_locked(runner, db, cfg, reason, ufw_dir, outcome="annullata_auto", at=at)
+        if _read_pending(cfg) is None:
+            return True
+        return _revert_locked(runner, db, cfg, reason, ufw_dir, outcome="annullata_auto", at=at)
 
 
 MANUAL_REASON = "annullata a mano dalla dashboard"
 SNAPSHOT_MISSING = "copia delle regole mancante: la modifica potrebbe essere ancora attiva"
-SNAPSHOT_INVALID = "copia delle regole non valida: la modifica è ancora attiva"
+SNAPSHOT_INVALID = "copia delle regole non valida: la modifica potrebbe essere ancora attiva"
+ACK_DESCRIPTION = "controllo manuale di ufw dichiarato dalla dashboard"
 
 
 def _record_error(cfg: Config, data: dict, why: str, at: int) -> None:
@@ -647,6 +663,29 @@ def revert_now(
             )
         audit_id = int(data["audit_id"])
         return ActionResult(ok=True, message="Modifica del firewall annullata", audit_id=audit_id)
+
+
+def ack_error(db: AuditLog, cfg: Config, now: int) -> ActionResult:
+    """ "Ho controllato ufw": chiude l'avviso dell'esito "errore" dopo un controllo a mano.
+    Non tocca le regole né ufw: registra solo l'esito `verificata_a_mano` e una voce di
+    registro. Sotto fw.lock (dopo il lucchetto dell'agente, preso dalla rotta)."""
+    with _fw_lock(cfg):
+        last = last_change(cfg)
+        if last is None or last.outcome != "errore":
+            raise ActionError(409, "nessun errore del firewall da chiudere")
+        if _read_pending(cfg) is not None:
+            # copia non valida: il ripristino riprova e l'errore tornerebbe subito
+            raise ActionError(
+                409, "c'è ancora una modifica del firewall in attesa: l'avviso non si chiude"
+            )
+        log = f"{ACK_DESCRIPTION}; era: {last.description}"
+        try:
+            _record_last(cfg, ACK_DESCRIPTION, "verificata_a_mano", now, strict=True)
+        except OSError as e:
+            db.audit("firewall_ack_error", {}, "errore", f"{log}; esito non salvato: {e}")
+            raise ActionError(500, "esito non salvato: avviso non chiuso") from e
+        audit_id = db.audit("firewall_ack_error", {}, "ok", log)
+        return ActionResult(ok=True, message="Avviso del firewall chiuso", audit_id=audit_id)
 
 
 def _revert_locked(

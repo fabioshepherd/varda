@@ -305,6 +305,27 @@ def test_firewall_revert_without_snapshot_is_500_and_todo(deps: Deps) -> None:
     assert todo["firewall-error"]["block"] == "firewall"
 
 
+def test_firewall_ack_error_route(deps: Deps) -> None:
+    import shutil
+
+    res = call(deps, "POST", "/actions/firewall/ack-error")
+    assert res.status_code == 409
+    assert res.json() == {"detail": "nessun errore del firewall da chiudere"}
+    assert call(deps, "POST", "/actions/firewall/apply", json=FW_SPEC).status_code == 200
+    shutil.rmtree(deps.cfg.state_dir / "fw-snapshot")
+    assert call(deps, "POST", "/actions/firewall/revert").status_code == 500
+    n = len(deps.runner.calls)
+    res = call(deps, "POST", "/actions/firewall/ack-error", content=b"")
+    assert res.status_code == 200 and res.json()["ok"] is True
+    assert deps.runner.calls[n:] == []  # nessun comando: ufw non si tocca
+    body = call(deps, "GET", "/overview").json()
+    assert body["firewall"]["last_change"]["outcome"] == "verificata_a_mano"
+    assert "firewall-error" not in {t["id"] for t in body["todo"]}
+    audit = call(deps, "GET", "/audit?limit=1").json()[0]
+    assert audit["action"] == "firewall_ack_error" and audit["id"] == res.json()["audit_id"]
+    assert call(deps, "POST", "/actions/firewall/ack-error", json={}).status_code == 409
+
+
 def test_empty_body_accepted_for_actions_without_params(deps: Deps) -> None:
     assert call(deps, "POST", "/actions/reboot").status_code == 200
     res = call(deps, "POST", "/actions/images-update", json={})
@@ -346,6 +367,7 @@ MUTATING = [
     ("/actions/firewall/apply", FW_SPEC),
     ("/actions/firewall/confirm", None),
     ("/actions/firewall/revert", None),
+    ("/actions/firewall/ack-error", None),
 ]
 
 
@@ -359,8 +381,9 @@ def test_mutating_route_takes_the_agent_lock(deps: Deps, path: str, body) -> Non
         deps.lock.release()
     assert res.status_code == 503
     assert res.json() == {"detail": "agente occupato: riprovare tra poco"}
-    if path in ("/actions/firewall/confirm", "/actions/firewall/revert"):
-        return  # senza modifica in attesa: 409, non 503
+    if path.startswith(("/actions/firewall/confirm", "/actions/firewall/revert",
+                        "/actions/firewall/ack-error")):  # fmt: skip
+        return  # senza modifica in attesa (o senza errore): 409, non 503
     assert call(deps, "POST", path, json=body).status_code == 200
 
 
@@ -471,6 +494,7 @@ def test_openapi_lists_routes(deps: Deps) -> None:
     schema = create_app(deps).openapi()
     assert "/actions/firewall/apply" in schema["paths"]
     assert "/actions/firewall/revert" in schema["paths"]
+    assert "/actions/firewall/ack-error" in schema["paths"]
     assert "LastChange" in schema["components"]["schemas"]
     assert "RuleSpec" in schema["components"]["schemas"]
     assert "Overview" in schema["components"]["schemas"]

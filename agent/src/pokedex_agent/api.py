@@ -232,6 +232,11 @@ def create_app(deps: Deps) -> FastAPI:
             )
         )
 
+    @app.post("/actions/firewall/ack-error")
+    async def firewall_ack_error() -> ActionResult:
+        """ "Ho controllato ufw": chiude l'avviso dell'esito "errore". Non tocca le regole."""
+        return await locked(lambda: firewall.ack_error(deps.db, deps.cfg, deps.clock()))
+
     _add_rule_schema(app)
     return app
 

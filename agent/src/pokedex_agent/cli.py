@@ -112,9 +112,16 @@ def cmd_fw_revert(args: argparse.Namespace) -> int:
     cfg = load_config(args.config)
     db = Db(cfg.state_dir / DB_NAME)
     try:
-        firewall.revert(SubprocessRunner(), db, cfg, reason=FW_TIMEOUT_REASON)
+        restored = firewall.revert(SubprocessRunner(), db, cfg, reason=FW_TIMEOUT_REASON)
     except ActionError as e:
         print(f"annullamento del firewall non riuscito: {e}", file=sys.stderr)
+        return 1
+    if not restored:
+        # copia delle regole mancante: esito "errore"; rc≠0 così systemd e il journal lo mostrano
+        print(
+            "annullamento del firewall non riuscito: copia delle regole mancante, controllare ufw",
+            file=sys.stderr,
+        )
         return 1
     return 0
 

@@ -240,7 +240,9 @@ def test_firewall_pending():
     assert t["firewall-pending"].block == "firewall"
 
 
-@pytest.mark.parametrize("outcome", ["confermata", "annullata_auto", "annullata_a_mano"])
+@pytest.mark.parametrize(
+    "outcome", ["confermata", "annullata_auto", "annullata_a_mano", "verificata_a_mano"]
+)
 def test_firewall_last_change_normal_outcomes_no_item(outcome):
     last = LastChange(description="d", outcome=outcome, at=1)
     t = build(firewall=FirewallStatus(active=True, rules=[], docker_bypass=[], pending=None,

@@ -447,6 +447,25 @@
           }
         }
       }
+    },
+    "/actions/firewall/ack-error": {
+      "post": {
+        "summary": "Firewall Ack Error",
+        "description": "\"Ho controllato ufw\": chiude l'avviso dell'esito \"errore\". Non tocca le regole.",
+        "operationId": "firewall_ack_error_actions_firewall_ack_error_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActionResult"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -939,7 +958,8 @@
               "confermata",
               "annullata_auto",
               "annullata_a_mano",
-              "errore"
+              "errore",
+              "verificata_a_mano"
             ],
             "title": "Outcome"
           },
