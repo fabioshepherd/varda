@@ -223,12 +223,13 @@ def read_security(
     )
     privileged = source("utenti privilegiati non leggibili", lambda: _privileged(etc_root), [])
 
+    journal_ok = "journal ssh non disponibile" not in errors
     first_run = not db.ips_initialised()
     new_ips: list[str] = []
     for e in events:
         if e.ok and not db.seen_ip(e.source_ip) and not first_run and e.source_ip not in new_ips:
             new_ips.append(e.source_ip)
-    if first_run:
+    if first_run and journal_ok:
         db.mark_ips_initialised()
 
     return SecurityStatus(

@@ -168,3 +168,12 @@ def test_azioni_does_not_import_agent():
     for f in src.glob("*.py"):
         text = f.read_text()
         assert not re.search(r"^\s*(from|import)\s+pokedex_agent", text, re.M), f.name
+
+
+def test_first_run_with_failed_journal_does_not_initialise(db, cfg, etc):
+    r = responses()
+    r[tuple(JOURNAL_SSH)] = ToolMissing("journalctl")
+    s = read_security(FakeRunner(r), db, cfg, NOW, etc)
+    assert not db.ips_initialised() and s.ssh_new_ips == []
+    s2 = read_security(FakeRunner(responses()), db, cfg, NOW, etc)
+    assert s2.ssh_new_ips == [] and db.ips_initialised()

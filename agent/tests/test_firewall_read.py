@@ -121,3 +121,21 @@ def test_long_to_column_has_one_or_zero_spaces_before_action(cfg):
     )
     assert not r[10].locked
     assert r[11].port == "Anywhere" and r[11].interface == "tailscale0" and not r[11].v6
+
+
+def test_comments_are_not_part_of_source(cfg):
+    text = (
+        "Status: active\n\n"
+        "[ 1] 22                         ALLOW IN    192.168.1.0/24            # ssh lan\n"
+        "[ 2] 22                         ALLOW IN    100.64.0.0/10             # ssh tailnet\n"
+        "[ 3] 32400/tcp (v6)             ALLOW IN    Anywhere (v6)   # x\n"
+        "[ 4] 8082 on tailscale0         ALLOW IN    Anywhere   # web ui\n"
+        "[ 5] 25                         ALLOW IN    Anywhere\n"
+    )
+    _, rules = parse_ufw_status(text, cfg)
+    r = {x.number: x for x in rules}
+    assert r[1].locked and r[1].source == "192.168.1.0/24" and r[1].comment == "ssh lan"
+    assert r[2].locked and r[2].source == "100.64.0.0/10"
+    assert r[3].v6 and r[3].source == "Anywhere (v6)" and r[3].comment == "x"
+    assert r[4].source == "Anywhere" and r[4].comment == "web ui"
+    assert r[5].comment is None

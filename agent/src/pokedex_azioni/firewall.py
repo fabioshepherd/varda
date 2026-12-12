@@ -15,6 +15,7 @@ _LINE_RE = re.compile(
     r"(?:\s+(?P<dir>IN|OUT|FWD))?\s+(?P<src>\S.*?)\s*$"
 )
 _ON_RE = re.compile(r"\s+on\s+(\S+)$")
+_COMMENT_RE = re.compile(r"\s+#(.*)$")
 _V6 = " (v6)"
 _ANYWHERE = {"Anywhere", "Anywhere (v6)"}
 
@@ -25,6 +26,7 @@ class UfwRule(BaseModel):
     action: str
     direction: str
     source: str
+    comment: str | None = None
     interface: str | None
     v6: bool
     port: str
@@ -43,6 +45,10 @@ def _parse_rule(m: re.Match[str]) -> UfwRule:
     number = int(m["n"])
     to = m["to"].strip()
     source = m["src"]
+    comment: str | None = None
+    if cm := _COMMENT_RE.search(source):
+        comment = cm[1].strip() or None
+        source = source[: cm.start()]
     action = m["action"]
     direction = m["dir"] or "IN"
 
@@ -60,6 +66,7 @@ def _parse_rule(m: re.Match[str]) -> UfwRule:
         action=action,
         direction=direction,
         source=src_core,
+        comment=comment,
         interface=to_iface or src_iface,
         v6=v6,
         port=port,
