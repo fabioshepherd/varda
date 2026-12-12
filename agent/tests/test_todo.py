@@ -1,7 +1,9 @@
+import pytest
+
 from pokedex_azioni.config import Config, LockedRule
 from pokedex_azioni.containers import Container
 from pokedex_azioni.downloads import Torrent
-from pokedex_azioni.firewall import FirewallStatus, Pending
+from pokedex_azioni.firewall import FirewallStatus, LastChange, Pending
 from pokedex_azioni.models import Unavailable
 from pokedex_azioni.registry import ImageStatus
 from pokedex_azioni.security import SecurityStatus
@@ -219,6 +221,24 @@ def test_firewall_pending():
     assert t["firewall-pending"].level == "critico"
     assert t["firewall-pending"].text == "modifica firewall da confermare"
     assert t["firewall-pending"].block == "firewall"
+
+
+@pytest.mark.parametrize("outcome", ["confermata", "annullata_auto", "annullata_a_mano"])
+def test_firewall_last_change_normal_outcomes_no_item(outcome):
+    last = LastChange(description="d", outcome=outcome, at=1)
+    t = build(firewall=FirewallStatus(active=True, rules=[], docker_bypass=[], pending=None,
+                                      last_change=last))  # fmt: skip
+    assert "firewall-error" not in t
+
+
+def test_firewall_last_change_error_is_critical():
+    last = LastChange(description="copia delle regole mancante: controllare ufw", outcome="errore",
+                      at=1)  # fmt: skip
+    t = build(firewall=FirewallStatus(active=True, rules=[], docker_bypass=[], pending=None,
+                                      last_change=last))  # fmt: skip
+    item = t["firewall-error"]
+    assert item.level == "critico" and item.block == "firewall"
+    assert item.text == "firewall: annullamento non riuscito, controllare ufw"
 
 
 def test_unavailable_sources():

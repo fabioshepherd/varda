@@ -145,6 +145,13 @@ def build_todo(ov: OverviewParts, cfg: Config) -> list[TodoItem]:
     fw = ov.firewall
     if isinstance(fw, FirewallStatus) and fw.pending is not None:
         add("firewall-pending", "critico", "modifica firewall da confermare", "firewall")
+    if (
+        isinstance(fw, FirewallStatus)
+        and fw.last_change is not None
+        and fw.last_change.outcome == "errore"
+    ):
+        add("firewall-error", "critico", "firewall: annullamento non riuscito, controllare ufw",
+            "firewall")  # fmt: skip
 
     if isinstance(ov.downloads, Unavailable) or isinstance(ov.qbit_setup, Unavailable):
         add("qbit", "avviso", "qBittorrent non raggiungibile", "download")

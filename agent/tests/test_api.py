@@ -64,7 +64,7 @@ def test_overview_shape(deps: Deps) -> None:
     assert len(body["downloads"]) == 3
     assert body["qbit_setup"] == []
     assert body["security"]["lan_ip"] == "192.168.1.10"
-    assert len(body["firewall"]["rules"]) == 8
+    assert len(body["firewall"]["rules"]) == 10  # con la 443/tcp su tailscale0 (v4 e v6)
     assert {b["container"] for b in body["firewall"]["docker_bypass"]} >= {"dockge"}
     assert body["apt"] is None and body["images"] is None  # cache non ancora calcolata
     ids = [t["id"] for t in body["todo"]]
@@ -228,6 +228,35 @@ def test_firewall_revert_route(deps: Deps) -> None:
     assert fw_part["last_change"]["outcome"] == "annullata_a_mano"
     assert ["ufw", "reload"] in deps.runner.calls
     assert call(deps, "POST", "/actions/firewall/revert", json={}).status_code == 409
+
+
+def test_fake_firewall_shows_all_locked_rules(deps: Deps) -> None:
+    """Come sulla Pi: le due regole della 22 e la 443/tcp su tailscale0 (v4 e v6)."""
+    rules = call(deps, "GET", "/overview").json()["firewall"]["rules"]
+    locked = [(r["port"], r["proto"], r["interface"], r["v6"]) for r in rules if r["locked"]]
+    assert locked == [
+        ("22", None, None, False),
+        ("22", None, None, False),
+        ("443", "tcp", "tailscale0", False),
+        ("443", "tcp", "tailscale0", True),
+    ]
+
+
+def test_firewall_revert_without_snapshot_is_500_and_todo(deps: Deps) -> None:
+    """R26: senza copia delle regole "Annulla ora" non è un successo: 500 ed esito "errore"."""
+    import shutil
+
+    assert call(deps, "POST", "/actions/firewall/apply", json=FW_SPEC).status_code == 200
+    shutil.rmtree(deps.cfg.state_dir / "fw-snapshot")
+    res = call(deps, "POST", "/actions/firewall/revert")
+    assert res.status_code == 500
+    assert "copia delle regole mancante" in res.json()["detail"]
+    body = call(deps, "GET", "/overview").json()
+    assert body["firewall"]["pending"] is None
+    assert body["firewall"]["last_change"]["outcome"] == "errore"
+    todo = {t["id"]: t for t in body["todo"]}
+    assert todo["firewall-error"]["level"] == "critico"
+    assert todo["firewall-error"]["block"] == "firewall"
 
 
 def test_empty_body_accepted_for_actions_without_params(deps: Deps) -> None:

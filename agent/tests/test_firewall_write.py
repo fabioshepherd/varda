@@ -804,3 +804,85 @@ def test_read_firewall_includes_last_change(cfg, ufw_dir, db):
     status = fw.read_firewall(runner, cfg, [], NOW + 6)
     assert status.pending is None
     assert status.last_change is not None and status.last_change.outcome == "annullata_a_mano"
+
+
+# --- R26: ripristino impossibile → esito "errore" ---------------------------------------
+
+
+def _drop_snapshot(cfg: Config) -> None:
+    import shutil
+
+    shutil.rmtree(snapshot_dir(cfg))
+
+
+def _assert_error_outcome(cfg: Config, description: str, at: int, why: str) -> None:
+    last = fw.last_change(cfg)
+    assert last is not None and last.outcome == "errore" and last.at == at
+    assert why in last.description and description in last.description
+    assert "controllare ufw" in last.description
+
+
+def test_timer_revert_without_snapshot_records_error(cfg, ufw_dir, db, monkeypatch):
+    runner = make_runner()
+    p = fw.apply(runner, db, cfg, add(), NOW, ufw_dir=ufw_dir)
+    _drop_snapshot(cfg)
+    monkeypatch.setattr(fw.time, "time", lambda: NOW + 120.2)
+    fw.revert(runner, db, cfg, reason="nessuna conferma", ufw_dir=ufw_dir)  # come `fw-revert`
+    _assert_error_outcome(cfg, p.description, NOW + 120, "copia delle regole mancante")
+    assert list(RELOAD) not in runner.calls
+
+
+def test_reconcile_without_snapshot_records_error(cfg, ufw_dir, db):
+    runner = make_runner({IS_ACTIVE: RunResult(3, "inactive\n", "")})
+    p = fw.apply(runner, db, cfg, add(), NOW, ufw_dir=ufw_dir)
+    _drop_snapshot(cfg)
+    fw.reconcile_firewall(runner, db, cfg, NOW + 125, ufw_dir=ufw_dir)
+    _assert_error_outcome(cfg, p.description, NOW + 125, "copia delle regole mancante")
+
+
+def test_startup_recovery_without_snapshot_records_error(cfg, ufw_dir, db):
+    runner = make_runner()
+    p = fw.apply(runner, db, cfg, add(), NOW, ufw_dir=ufw_dir)
+    _drop_snapshot(cfg)
+    runner2 = make_runner({IS_ACTIVE: RunResult(3, "inactive\n", "")})
+    fw.recover_on_startup(runner2, db, cfg, NOW + 60, ufw_dir=ufw_dir)
+    _assert_error_outcome(cfg, p.description, NOW + 60, "copia delle regole mancante")
+
+
+def test_revert_now_without_snapshot_is_500_and_records_error(cfg, ufw_dir, db):
+    runner = make_runner()
+    p = fw.apply(runner, db, cfg, add(), NOW, ufw_dir=ufw_dir)
+    _drop_snapshot(cfg)
+    with pytest.raises(ActionError) as e:
+        fw.revert_now(runner, db, cfg, NOW + 30, ufw_dir=ufw_dir)
+    assert e.value.status == 500
+    assert "copia delle regole mancante" in str(e.value) and "controllare ufw" in str(e.value)
+    assert list(RELOAD) not in runner.calls
+    _assert_error_outcome(cfg, p.description, NOW + 30, "copia delle regole mancante")
+    assert db.audit_list()[0].outcome == "errore"
+
+
+@pytest.mark.parametrize("path", ["timer", "manual"])
+def test_invalid_snapshot_records_error_and_keeps_pending(cfg, ufw_dir, db, path):
+    runner = make_runner()
+    p = fw.apply(runner, db, cfg, add(), NOW, ufw_dir=ufw_dir)
+    (snapshot_dir(cfg) / "user6.rules").write_text("garbage\n")
+    with pytest.raises(ActionError) as e:
+        if path == "timer":
+            fw.revert(runner, db, cfg, reason="tempo scaduto", ufw_dir=ufw_dir, now=NOW + 120)
+        else:
+            fw.revert_now(runner, db, cfg, NOW + 120, ufw_dir=ufw_dir)
+    assert e.value.status == 500
+    assert pending_file(cfg).exists()
+    _assert_error_outcome(cfg, p.description, NOW + 120, "copia delle regole non valida")
+
+
+def test_error_outcome_replaced_by_newer_change(cfg, ufw_dir, db):
+    runner = make_runner()
+    fw.apply(runner, db, cfg, add(), NOW, ufw_dir=ufw_dir)
+    _drop_snapshot(cfg)
+    fw.revert(runner, db, cfg, reason="nessuna conferma", ufw_dir=ufw_dir, now=NOW + 120)
+    assert fw.last_change(cfg).outcome == "errore"
+    fw.apply(runner, db, cfg, add(), NOW + 200, ufw_dir=ufw_dir)
+    fw.confirm(runner, db, cfg, NOW + 210)
+    assert fw.last_change(cfg).outcome == "confermata"

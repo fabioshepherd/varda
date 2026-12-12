@@ -212,7 +212,7 @@ class Preview(BaseModel):
     dry_run_output: str
 
 
-LastOutcome = Literal["confermata", "annullata_auto", "annullata_a_mano"]
+LastOutcome = Literal["confermata", "annullata_auto", "annullata_a_mano", "errore"]
 
 
 class LastChange(BaseModel):
@@ -572,7 +572,7 @@ def apply(
         if rule_error:
             logger.error("regola ufw non applicata: %.500s", rule_error)
             _revert_locked(runner, db, cfg, f"regola non applicata: {rule_error[:_MAX_LOG]}",
-                           ufw_dir)  # fmt: skip
+                           ufw_dir, at=now)  # fmt: skip
             raise ActionError(500, "regola non applicata: modifica annullata")
         return Pending(
             deadline=deadline,
@@ -617,6 +617,14 @@ def revert(
 
 
 MANUAL_REASON = "annullata a mano dalla dashboard"
+SNAPSHOT_MISSING = "copia delle regole mancante: la modifica potrebbe essere ancora attiva"
+SNAPSHOT_INVALID = "copia delle regole non valida: la modifica è ancora attiva"
+
+
+def _record_error(cfg: Config, data: dict, why: str, at: int) -> None:
+    """R26: ripristino impossibile. Esito "errore" (voce critica in "Da fare") finché una
+    modifica più recente non lo sostituisce."""
+    _record_last(cfg, f"{why}, controllare ufw ({data['description']})", "errore", at)
 
 
 def revert_now(
@@ -631,13 +639,12 @@ def revert_now(
         restored = _revert_locked(
             runner, db, cfg, MANUAL_REASON, ufw_dir, outcome="annullata_a_mano", at=now
         )
-        audit_id = int(data["audit_id"])
         if not restored:
-            return ActionResult(
-                ok=False,
-                message="copia delle regole mancante: modifica non annullata, controllare ufw",
-                audit_id=audit_id,
+            # mai un 200 con ok=False: la dashboard lo mostrerebbe come riuscito
+            raise ActionError(
+                500, "copia delle regole mancante: modifica non annullata, controllare ufw"
             )
+        audit_id = int(data["audit_id"])
         return ActionResult(ok=True, message="Modifica del firewall annullata", audit_id=audit_id)
 
 
@@ -651,7 +658,8 @@ def _revert_locked(
     at: int = 0,
 ) -> bool:
     """Ripristina la copia; True se le regole sono tornate come prima. `outcome` (se dato)
-    finisce in `last_change`: non lo si dà per una regola mai applicata."""
+    finisce in `last_change`: non lo si dà per una regola mai applicata. Se la copia manca
+    o non è valida l'esito è sempre "errore" (R26), su ogni percorso."""
     data = _read_pending(cfg)
     if data is None:
         return False
@@ -662,12 +670,14 @@ def _revert_locked(
         _try(runner, ["systemctl", "stop", TIMER])
         _clear_state(cfg)
         _update_audit(db, audit_id, "errore", f"{reason}; copia delle regole mancante")
+        _record_error(cfg, data, SNAPSHOT_MISSING, at)
         return False
     bad = [name for name in RULE_FILES if not _snapshot_ok(snap / name)]
     if bad:
         # non sovrascrivo /etc/ufw con una copia rovinata; pending resta
         logger.error("copia di sicurezza del firewall non valida: %s", ", ".join(bad))
         _update_audit(db, audit_id, "in_corso", f"{reason}; copia di sicurezza non valida")
+        _record_error(cfg, data, SNAPSHOT_INVALID, at)
         raise ActionError(500, "copia di sicurezza non valida: intervento manuale")
     try:
         for name in RULE_FILES:

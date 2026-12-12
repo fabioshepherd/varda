@@ -62,7 +62,8 @@ class FakeHostRunner:
             tuple(WHO): RunResult(0, _fx("who.txt"), ""),
             tuple(JOURNAL_SSH): RunResult(0, _fx("journal_ssh.json"), ""),
             tuple(IP_ADDR): RunResult(0, IP_OUT, ""),
-            ("ufw", "status", "numbered"): RunResult(0, _fx("ufw_status.txt"), ""),
+            # come `ufw_status.txt` (Pi reale) più la regola bloccata 443/tcp su tailscale0
+            ("ufw", "status", "numbered"): RunResult(0, _fx("ufw_status_pi.txt"), ""),
             tuple(APT_UPDATE): RunResult(0, "", ""),
             tuple(APT_SIM): RunResult(0, _fx("apt_sim.txt"), ""),
             ("lsblk", "-J", "-d", "-o", "NAME,TYPE"): RunResult(0, _fx("lsblk.json"), ""),
