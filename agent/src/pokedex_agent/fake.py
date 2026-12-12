@@ -106,6 +106,7 @@ class FakeHostRunner:
         if argv[:2] == ["journalctl", "-u"]:
             return RunResult(0, "Lettura degli elenchi dei pacchetti...\nFatto.\n", "")
         if argv[:2] == ["ufw", "--dry-run"]:
+            # uscita simulata (non di ufw): l'argv dopo --dry-run, per riconoscerlo nei test
             return RunResult(0, f"(simulazione) {shlex.join(argv[2:])}\n", "")
         if argv[:3] == ["smartctl", "-A", "-j"]:
             return RunResult(1, _fx("smartctl_mmcblk0.json"), "")

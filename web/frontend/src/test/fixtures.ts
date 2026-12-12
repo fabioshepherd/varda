@@ -67,6 +67,7 @@ export const magnetInvalidDetail = "richiesta non valida: magnet senza hash vali
  * {"op":"add","action":"allow","port":"8080","proto":"tcp","source":"lan"},
  * preview di {"op":"delete","rule":<regola 7, 445/tcp da 192.168.1.0/24>}, poi /confirm.
  * Le regole comprendono la 443/tcp bloccata su tailscale0 (v4 e v6), come sulla Pi.
+ * `dry_run_output` è simulato dall'agente finto ("(simulazione) " + argv dopo --dry-run).
  */
 export const fwPreviewAdd: FirewallPreview = {
   argv: ["ufw", "allow", "proto", "tcp", "from", "192.168.1.0/24", "to", "any", "port", "8080"],
@@ -74,7 +75,7 @@ export const fwPreviewAdd: FirewallPreview = {
 };
 export const fwPreviewDelete: FirewallPreview = {
   argv: ["ufw", "--force", "delete", "7"],
-  dry_run_output: "(simulazione) delete 7\n",
+  dry_run_output: "(simulazione) --force delete 7\n",
 };
 export const fwPending: FirewallPending = {
   deadline: 1797087284,

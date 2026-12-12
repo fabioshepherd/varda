@@ -26,8 +26,16 @@ class SubprocessRunner:
     """Esegue argv come lista: mai shell, mai stringhe di comando."""
 
     def run(self, argv: list[str], timeout: float = 30) -> RunResult:
+        # stdin vuoto: un comando che chiede conferma legge EOF invece di restare appeso
         try:
-            p = subprocess.run(argv, capture_output=True, text=True, timeout=timeout, check=False)
+            p = subprocess.run(
+                argv,
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                text=True,
+                timeout=timeout,
+                check=False,
+            )
         except FileNotFoundError as e:
             raise ToolMissing(argv[0]) from e
         except subprocess.TimeoutExpired as e:

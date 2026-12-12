@@ -352,7 +352,9 @@ def preview(runner: Runner, cfg: Config, spec: RuleSpec) -> Preview:
         assert spec.rule is not None
         n = _resolve_number(runner, cfg, spec.rule)
         argv = ["ufw", "--force", "delete", str(n)]
-        dry = ["ufw", "--dry-run", "delete", str(n)]
+        # senza --force ufw chiede (y|n) anche in simulazione; ufw legge --dry-run solo
+        # prima di --force (parser.parse_command di ufw 0.36): l'ordine conta
+        dry = ["ufw", "--dry-run", "--force", "delete", str(n)]
     try:
         res = runner.run(dry)
     except (ToolMissing, CommandTimeout) as e:

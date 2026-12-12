@@ -1,3 +1,5 @@
+import subprocess
+
 import pytest
 
 from pokedex_azioni.runner import (
@@ -13,6 +15,22 @@ def test_subprocess_runner_never_uses_shell():
     res = SubprocessRunner().run(["echo", "$HOME"])
     assert res.returncode == 0
     assert res.stdout == "$HOME\n"
+
+
+def test_subprocess_runner_never_waits_on_stdin(monkeypatch):
+    """Un comando che chiede conferma (es. `ufw delete`) legge EOF, non resta appeso
+    al terminale né eredita lo stdin del servizio."""
+    seen: dict = {}
+    real = subprocess.run
+
+    def spy(argv, **kw):
+        seen.update(kw)
+        return real(argv, **kw)
+
+    monkeypatch.setattr(subprocess, "run", spy)
+    res = SubprocessRunner().run(["cat"], timeout=5)
+    assert seen.get("stdin") is subprocess.DEVNULL
+    assert res.returncode == 0 and res.stdout == ""
 
 
 def test_missing_tool_raises_ToolMissing():

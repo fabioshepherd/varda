@@ -249,7 +249,9 @@ def test_preview_add_dry_run(cfg):
 def test_preview_delete_resolves_by_content(cfg):
     runner = make_runner({STATUS: RunResult(0, SHIFTED, "")})
     p = fw.preview(runner, cfg, delete(6))
-    assert runner.calls == [list(STATUS), ["ufw", "--dry-run", "delete", "7"]]
+    # senza --force ufw chiede (y|n) anche in simulazione: con stdin vuoto stampa "Aborted".
+    # --dry-run deve venire prima di --force: ufw legge i due flag solo in quest'ordine.
+    assert runner.calls == [list(STATUS), ["ufw", "--dry-run", "--force", "delete", "7"]]
     assert p.argv == ["ufw", "--force", "delete", "7"]
 
 
