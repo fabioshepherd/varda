@@ -1,0 +1,124 @@
+[
+  {
+    "id": 10,
+    "ts": 1797062400,
+    "action": "firewall_ack_error",
+    "params": {},
+    "outcome": "ok",
+    "log": "controllo manuale di ufw dichiarato dalla dashboard; era: copia delle regole mancante: la modifica potrebbe essere ancora attiva, controllare ufw (aggiunta: allow 8443/tcp da LAN 192.168.1.0/24)"
+  },
+  {
+    "id": 9,
+    "ts": 1797058800,
+    "action": "firewall",
+    "params": {
+      "op": "add",
+      "action": "allow",
+      "port": "8443",
+      "proto": "tcp",
+      "source": "lan",
+      "cidr": null,
+      "rule": null
+    },
+    "outcome": "errore",
+    "log": "nessuna conferma entro il tempo previsto; copia delle regole mancante"
+  },
+  {
+    "id": 8,
+    "ts": 1797051600,
+    "action": "add_magnet",
+    "params": {
+      "kind": "serie",
+      "hash": "0123456789abcdef0123456789abcdef01234567"
+    },
+    "outcome": "errore",
+    "log": "qBittorrent: autenticazione fallita"
+  },
+  {
+    "id": 7,
+    "ts": 1796997600,
+    "action": "images_update",
+    "params": {
+      "project": "emby"
+    },
+    "outcome": "errore",
+    "log": "emby Pulling\nError response from daemon: Get \"https://lscr.io/v2/\": net/http: TLS handshake timeout\n"
+  },
+  {
+    "id": 6,
+    "ts": 1796961600,
+    "action": "firewall",
+    "params": {
+      "op": "add",
+      "action": "allow",
+      "port": "8080",
+      "proto": "tcp",
+      "source": "tailscale",
+      "cidr": null,
+      "rule": null
+    },
+    "outcome": "annullato",
+    "log": "aggiunta: allow 8080/tcp da tailscale0: annullata (nessuna conferma entro il tempo previsto)"
+  },
+  {
+    "id": 5,
+    "ts": 1796882400,
+    "action": "firewall",
+    "params": {
+      "op": "add",
+      "action": "allow",
+      "port": "9000",
+      "proto": "tcp",
+      "source": "any",
+      "cidr": null,
+      "rule": null
+    },
+    "outcome": "annullato",
+    "log": "aggiunta: allow 9000/tcp da ovunque: annullata (annullata a mano dalla dashboard)"
+  },
+  {
+    "id": 4,
+    "ts": 1796785200,
+    "action": "add_magnet",
+    "params": {
+      "kind": "film",
+      "hash": "0123456789abcdef0123456789abcdef01234567"
+    },
+    "outcome": "ok",
+    "log": ""
+  },
+  {
+    "id": 3,
+    "ts": 1796706000,
+    "action": "restart_container",
+    "params": {
+      "container": "emby"
+    },
+    "outcome": "ok",
+    "log": "emby"
+  },
+  {
+    "id": 2,
+    "ts": 1796630400,
+    "action": "firewall",
+    "params": {
+      "op": "add",
+      "action": "allow",
+      "port": "8096",
+      "proto": "tcp",
+      "source": "lan",
+      "cidr": null,
+      "rule": null
+    },
+    "outcome": "ok",
+    "log": "confermata: aggiunta: allow 8096/tcp da LAN 192.168.1.0/24"
+  },
+  {
+    "id": 1,
+    "ts": 1796540400,
+    "action": "apt_upgrade",
+    "params": {},
+    "outcome": "ok",
+    "log": "Lettura degli elenchi dei pacchetti...\nCalcolo dell'aggiornamento...\nI seguenti pacchetti saranno aggiornati:\n  curl libcurl4t64 openssl\n3 aggiornati, 0 installati, 0 da rimuovere e 0 non aggiornati.\nFatto.\n"
+  }
+]

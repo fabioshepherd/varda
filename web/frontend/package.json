@@ -20,7 +20,8 @@
     "react": "^19.3.1",
     "react-aria": "^3.54.0",
     "react-aria-components": "^1.23.0",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "uplot": "^1.6.32"
   },
   "overrides": {
     "openapi-typescript": {

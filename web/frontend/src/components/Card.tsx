@@ -4,7 +4,18 @@ import type { Part } from "../api/queries";
 import { Unavailable } from "./Unavailable";
 
 /** Valori di `TodoItem.block` mandati dall'agente (`pokedex_azioni/todo.py`). */
-export type BlockId = "sistema" | "container" | "download" | "aggiornamenti" | "sicurezza" | "firewall" | "storico";
+export type BlockId =
+  | "sistema"
+  | "container"
+  | "download"
+  | "aggiornamenti"
+  | "sicurezza"
+  | "firewall"
+  // solo interfaccia (scheda Storico): grafici e registro
+  | "storico"
+  | "storico-dischi"
+  | "storico-spazio"
+  | "registro";
 
 export const blockElementId = (block: string) => `blocco-${block}`;
 export const blockHeadingId = (block: string) => `titolo-${block}`;

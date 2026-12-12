@@ -1,4 +1,5 @@
-import type { ActionResult, FirewallLastChange, FirewallPending, FirewallPreview, FirewallStatus, Job, Me, Overview, Throttled } from "../api/types";
+import type { ActionResult, AuditEntry, HistoryPoint, FirewallLastChange, FirewallPending, FirewallPreview, FirewallStatus, Job, Me, Overview, Throttled } from "../api/types";
+import auditJson from "./audit.json";
 import overviewJson from "./overview.json";
 
 /**
@@ -140,3 +141,17 @@ export function fwAckLastChange(at: number = overview.generated_at - 30): Firewa
 
 /** Voce "Da fare" dell'agente per una cartella di categoria non montata nel container di qBittorrent. */
 export const qbitMountTodo = { id: "qbit-mount:/docs", level: "avviso", text: "qBittorrent: cartella /docs non montata", block: "download" } as const;
+
+/** Registro dell'agente finto (`seed_demo` in `agent/src/pokedex_agent/fake.py`, adesso = 1797069600). */
+export const audit = auditJson as unknown as AuditEntry[];
+export const AUDIT_NOW_S = 1797069600;
+
+/** Metriche dello storico dell'agente finto (`GET /history`). */
+export const historyMetrics = ["disk_free_bytes", "disk_temp:sda", "soc_temp"];
+
+/** Punti brevi per i test: tre secchi da 5 min con valori diversi per metrica e intervallo. */
+export function historySeries(metric: string, range: string): HistoryPoint[] {
+  const base = metric === "disk_free_bytes" ? 900e9 : metric.startsWith("disk_temp:") ? 36 : range === "7d" ? 50 : 48;
+  const t0 = AUDIT_NOW_S - 900;
+  return [0, 1, 2].map((i) => [t0 + i * 300, base + i] as HistoryPoint);
+}

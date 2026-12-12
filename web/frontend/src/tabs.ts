@@ -20,6 +20,7 @@ export function isTabId(value: string): value is TabId {
 export function tabForBlock(block: string): TabId {
   if (block === "sicurezza") return "sicurezza";
   if (block === "firewall") return "firewall";
+  if (block === "registro" || block.startsWith("storico")) return "storico";
   return "panoramica";
 }
 

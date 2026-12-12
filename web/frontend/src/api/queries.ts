@@ -1,9 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ActionFailedError, ApiError, apiGet, apiPost } from "./client";
-import type { Job, Me, Overview, Settings, Unavailable } from "./types";
+import type { AuditEntry, HistoryPoint, Job, Me, Overview, Settings, Unavailable } from "./types";
 
 export const overviewKey = ["overview"] as const;
 export const meKey = ["me"] as const;
+export const auditKey = ["audit"] as const;
 
 /** Nessun nuovo tentativo quando ripetere non serve (accesso negato, richiesta errata). */
 export function shouldRetry(failureCount: number, error: unknown): boolean {
@@ -67,7 +68,10 @@ export function useApiMutation<TResult, TBody = Record<string, unknown>>(path: s
       if (isFailedResult(result)) throw new ActionFailedError(result.message || "azione non riuscita");
       return result;
     },
-    onSettled: () => client.invalidateQueries({ queryKey: overviewKey }),
+    onSettled: () => {
+      void client.invalidateQueries({ queryKey: auditKey }); // nuova voce nel registro
+      return client.invalidateQueries({ queryKey: overviewKey });
+    },
   });
 }
 
@@ -132,4 +136,43 @@ export function useOverviewPart<K extends PartKey>(key: K): Part<PartValue<K>> {
   if (q.data !== undefined) return toPart(q.data[key] as PartValue<K> | Unavailable | null | undefined);
   if (q.isError) return { kind: "error", error: q.error };
   return { kind: "loading" };
+}
+
+/** Intervalli dello storico accettati dall'agente (`GET /history/{metric}?range=`). */
+export type HistoryRange = "24h" | "7d" | "30d";
+
+/** Lo storico cambia al più ogni minuto (campioni della SoC): si rilegge ogni 60 s. */
+export const HISTORY_REFETCH_MS = 60_000;
+
+/** Nomi delle metriche con almeno un campione (`soc_temp`, `disk_free_bytes`, `disk_temp:sda`…). */
+export function useHistoryMetrics() {
+  return useQuery({
+    queryKey: ["history"],
+    queryFn: () => apiGet<string[]>("/history"),
+    refetchInterval: HISTORY_REFETCH_MS,
+  });
+}
+
+/** Opzioni della query di una metrica (anche per `useQueries`, una serie per disco). */
+export function historyQuery(metric: string, range: HistoryRange) {
+  return {
+    queryKey: ["history", metric, range],
+    queryFn: () => apiGet<HistoryPoint[]>(`/history/${encodeURIComponent(metric)}?range=${range}`),
+    refetchInterval: HISTORY_REFETCH_MS,
+  };
+}
+
+export function useHistory(metric: string, range: HistoryRange) {
+  return useQuery(historyQuery(metric, range));
+}
+
+/** Registro dei comandi (ultime `limit` voci, la più recente prima). */
+export const AUDIT_LIMIT = 100;
+
+export function useAudit(limit: number = AUDIT_LIMIT) {
+  return useQuery({
+    queryKey: [...auditKey, limit],
+    queryFn: () => apiGet<AuditEntry[]>(`/audit?limit=${limit}`),
+    refetchInterval: OVERVIEW_REFETCH_MS,
+  });
 }

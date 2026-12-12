@@ -1,10 +1,12 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import { fwPending, overviewWithPending } from "./test/fixtures";
 import { failOverview, serveOverview } from "./test/handlers";
 import { renderWithClient } from "./test/render";
+
+vi.mock("uplot", () => import("./test/uplotMock"));
 
 const blockNames = () =>
   screen
@@ -56,8 +58,8 @@ describe("App tabs", () => {
       window.location.hash = "#storico";
       window.dispatchEvent(new HashChangeEvent("hashchange"));
     });
-    expect(await screen.findByRole("region", { name: "Storico" })).toBeInTheDocument();
-    expect(screen.getByText("In arrivo")).toBeInTheDocument();
+    expect(await screen.findByRole("region", { name: "Temperatura SoC" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Registro dei comandi" })).toBeInTheDocument();
   });
 
   it("writes the selected tab to the hash", async () => {

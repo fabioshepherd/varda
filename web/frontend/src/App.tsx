@@ -2,6 +2,7 @@ import { Alert, Button, Chip, Tabs } from "@heroui/react";
 import { useCallback, useEffect, useState } from "react";
 import { describeError } from "./api/client";
 import { useOverview } from "./api/queries";
+import { AuditCard } from "./cards/AuditCard";
 import { ContainersCard } from "./cards/ContainersCard";
 import { DownloadsCard } from "./cards/DownloadsCard";
 import { FirewallCard } from "./cards/FirewallCard";
@@ -117,7 +118,10 @@ export function App() {
           <FirewallCard />
         </Tabs.Panel>
         <Tabs.Panel id="storico" className="tab-panel p-0">
-          <HistoryCard />
+          <div className="flex flex-col gap-6">
+            <HistoryCard />
+            <AuditCard />
+          </div>
         </Tabs.Panel>
       </Tabs>
     </div>

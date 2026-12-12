@@ -1,0 +1,114 @@
+import { Chip, Disclosure, Skeleton, Switch } from "@heroui/react";
+import { useState } from "react";
+import { describeError } from "../api/client";
+import { AUDIT_LIMIT, type Part, useAudit, useSettings } from "../api/queries";
+import type { AuditEntry, CategoryOption } from "../api/types";
+import { BlockCard, PartView } from "../components/Card";
+import { RelativeTime } from "../components/RelativeTime";
+import { ShowMore } from "../components/ShowMore";
+import { actionText, outcomeOf } from "./audit";
+
+/** Righe sempre visibili; le altre dietro "mostra tutti (N)". */
+const VISIBLE_ROWS = 12;
+
+const skeleton = [0, 1, 2, 3, 4].map((i) => (
+  <div key={i} className="grid grid-cols-[7rem_1fr_auto] items-center gap-4 py-1">
+    <Skeleton className="h-4 w-20 rounded-sm" />
+    <Skeleton className="h-4 w-56 rounded-sm" />
+    <Skeleton className="h-5 w-16 rounded-2xl" />
+  </div>
+));
+
+function paramValue(v: unknown): string {
+  return typeof v === "string" ? v : JSON.stringify(v);
+}
+
+function AuditRow({ entry, categories }: { entry: AuditEntry; categories: readonly CategoryOption[] | undefined }) {
+  const text = actionText(entry, categories);
+  const outcome = outcomeOf(entry);
+  const params = Object.entries(entry.params).filter(([, v]) => v !== null && v !== "");
+  return (
+    <li className="border-b border-separator last:border-b-0">
+      <Disclosure>
+        <div className="grid grid-cols-[7.5rem_minmax(0,1fr)] items-center gap-3 py-1">
+          <span className="text-sm text-muted tabular-nums">
+            <RelativeTime ms={entry.ts * 1000} />
+          </span>
+          <Disclosure.Heading>
+            <Disclosure.Trigger className="flex w-full items-center justify-between gap-3 rounded-2xl px-2 py-1.5 text-start outline-none hover:bg-default/60 focus-visible:focus-ring">
+              <span className="min-w-0 truncate text-sm text-foreground">{text}</span>
+              <span className="flex shrink-0 items-center gap-2">
+                <Chip size="sm" variant="soft" color={outcome.color}>
+                  {outcome.label}
+                </Chip>
+                <Disclosure.Indicator className="text-muted" />
+              </span>
+            </Disclosure.Trigger>
+          </Disclosure.Heading>
+        </div>
+        <Disclosure.Content>
+          <Disclosure.Body className="flex flex-col gap-3 pb-4 pl-[8.25rem] pr-2">
+            {params.length > 0 ? (
+              <dl aria-label={`Parametri: ${text}`} className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 font-mono text-xs">
+                {params.map(([k, v]) => (
+                  <div key={k} className="contents">
+                    <dt className="text-muted">{k}</dt>
+                    <dd className="break-all text-foreground">{paramValue(v)}</dd>
+                  </div>
+                ))}
+              </dl>
+            ) : (
+              <p className="text-xs text-muted">Nessun parametro.</p>
+            )}
+            {entry.log.trim() !== "" ? (
+              <pre aria-label={`Log: ${text}`} className="max-h-64 overflow-auto rounded-2xl bg-default/60 p-3 font-mono text-xs break-words whitespace-pre-wrap text-foreground">
+                {entry.log.trimEnd()}
+              </pre>
+            ) : (
+              <p className="text-xs text-muted">Nessun log.</p>
+            )}
+          </Disclosure.Body>
+        </Disclosure.Content>
+      </Disclosure>
+    </li>
+  );
+}
+
+/**
+ * Registro dei comandi (scheda Storico): ultime 100 voci dell'agente, la più recente prima.
+ * Ogni riga si apre per parametri e log; filtro "solo errori".
+ */
+export function AuditCard({ className }: { className?: string }) {
+  const q = useAudit();
+  const categories = useSettings()?.qbit_categories;
+  const [onlyErrors, setOnlyErrors] = useState(false);
+  const part: Part<AuditEntry[]> = q.data ? { kind: "ready", value: q.data } : q.isError ? { kind: "error", error: q.error } : { kind: "loading" };
+  const errors = q.data?.filter((e) => e.outcome === "errore").length ?? 0;
+  const shown = onlyErrors ? (q.data ?? []).filter((e) => e.outcome === "errore") : (q.data ?? []);
+
+  return (
+    <BlockCard block="registro" title="Registro dei comandi" description={`ultime ${AUDIT_LIMIT} voci`} busy={part.kind === "loading"} className={className}>
+      {part.kind === "error" ? (
+        <p className="text-sm text-muted">Registro non disponibile: {describeError(part.error).detail}.</p>
+      ) : (
+        <PartView part={part} skeleton={skeleton} isEmpty={(v) => v.length === 0} empty="Nessun comando eseguito finora.">
+          {() => (
+            <div className="flex flex-col gap-2">
+              <div className="flex justify-end">
+                <Switch size="sm" isSelected={onlyErrors} onChange={setOnlyErrors} isDisabled={errors === 0 && !onlyErrors}>
+                  <Switch.Content>
+                    <Switch.Control>
+                      <Switch.Thumb />
+                    </Switch.Control>
+                    <span className="text-sm text-muted">solo errori ({errors})</span>
+                  </Switch.Content>
+                </Switch>
+              </div>
+              <ShowMore key={String(onlyErrors)} items={shown} limit={VISIBLE_ROWS} render={(e) => <AuditRow key={e.id} entry={e} categories={categories} />} />
+            </div>
+          )}
+        </PartView>
+      )}
+    </BlockCard>
+  );
+}

@@ -110,3 +110,40 @@ export function formatCountdown(seconds: number): string {
   const s = Math.max(0, Math.floor(seconds));
   return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
 }
+
+/** Ogni quanto arrivano i campioni: 60 → "ogni minuto", 600 → "ogni 10 minuti", 3600 → "ogni ora". */
+export function formatEvery(seconds: number): string {
+  if (seconds % 3600 === 0) {
+    const h = seconds / 3600;
+    return h === 1 ? "ogni ora" : `ogni ${h} ore`;
+  }
+  const m = Math.round(seconds / 60);
+  return m === 1 ? "ogni minuto" : `ogni ${m} minuti`;
+}
+
+/** Valore di un grafico con la sua unità: (48.26, "°C") → "48 °C"; (48.26, "°C", 1) → "48,3 °C". */
+export function formatNumber(value: number, unitText: string, maxFraction = 0): string {
+  const n = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: maxFraction, useGrouping: false }).format(value);
+  return `${n} ${unitText}`;
+}
+
+/**
+ * Etichetta dell'asse dei tempi secondo l'intervallo mostrato (`spanS`, secondi): fino a due
+ * giorni l'ora ("11:05"), fino a dieci giorno della settimana e del mese ("lun 8"), oltre la data ("8 dic").
+ */
+export function formatAxisTime(ms: number, spanS: number): string {
+  if (spanS <= 2 * 86_400) return formatClock(ms);
+  if (spanS <= 10 * 86_400) {
+    const parts = new Intl.DateTimeFormat(LOCALE, { weekday: "short", day: "numeric" }).formatToParts(ms);
+    const weekday = parts.find((p) => p.type === "weekday")?.value ?? "";
+    const day = parts.find((p) => p.type === "day")?.value ?? "";
+    return `${weekday} ${day}`;
+  }
+  return new Intl.DateTimeFormat(LOCALE, { day: "numeric", month: "short" }).format(ms);
+}
+
+/** Ora esatta di un punto del grafico: "sabato 12 dicembre, 14:05". */
+export function formatPointTime(ms: number): string {
+  const day = new Intl.DateTimeFormat(LOCALE, { weekday: "long", day: "numeric", month: "long" }).format(ms);
+  return `${day}, ${formatClock(ms)}`;
+}

@@ -1,5 +1,5 @@
 // Alias dei tipi generati: l'unica fonte è `schema.d.ts` (`npm run gen:api`).
-import type { components } from "./schema";
+import type { components, operations } from "./schema";
 
 type S = components["schemas"];
 
@@ -32,6 +32,10 @@ export type FirewallPending = S["Pending"];
 export type FirewallLastChange = S["LastChange"];
 export type Settings = S["Settings"];
 export type CategoryOption = S["CategoryOption"];
+export type AuditEntry = S["AuditEntry"];
+export type AuditOutcome = AuditEntry["outcome"];
+/** Punti dello storico: `[ts in secondi, valore medio del secchio]` (`GET /history/{metric}`). */
+export type HistoryPoint = operations["history_history__metric__get"]["responses"][200]["content"]["application/json"][number];
 
 /** Risposta di `/api/me`: la fornisce il backend web, non l'agente, quindi non è nello schema. */
 export interface Me {

@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  formatAxisTime,
   formatBytes,
+  formatEvery,
+  formatNumber,
   formatCountdown,
   formatDuration,
   formatLoad,
@@ -64,5 +67,25 @@ describe("formatWindow", () => {
     expect(formatWindow(300)).toBe("5 minuti");
     expect(formatWindow(90)).toBe("90 secondi");
     expect(formatWindow(1)).toBe("1 secondo");
+  });
+
+  it("formats sampling intervals in words", () => {
+    expect(formatEvery(60)).toBe("ogni minuto");
+    expect(formatEvery(600)).toBe("ogni 10 minuti");
+    expect(formatEvery(3600)).toBe("ogni ora");
+    expect(formatEvery(7200)).toBe("ogni 2 ore");
+  });
+
+  it("formats numbers with a unit for the charts", () => {
+    expect(formatNumber(48.26, "°C")).toBe("48 °C");
+    expect(formatNumber(48.26, "°C", 1)).toBe("48,3 °C");
+    expect(formatNumber(1234.5, "GB")).toBe("1235 GB");
+  });
+
+  it("labels the time axis by the span shown", () => {
+    const t = new Date(2026, 11, 8, 11, 5).getTime();
+    expect(formatAxisTime(t, 86_400)).toBe("11:05");
+    expect(formatAxisTime(t, 7 * 86_400)).toBe("mar 8");
+    expect(formatAxisTime(t, 30 * 86_400)).toBe("8 dic");
   });
 });

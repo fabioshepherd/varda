@@ -1,11 +1,16 @@
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 import type { Overview } from "../api/types";
-import { me, overview } from "./fixtures";
+import { audit, historyMetrics, historySeries, me, overview } from "./fixtures";
 
 export const handlers = [
   http.get("/api/overview", () => HttpResponse.json(overview)),
   http.get("/api/me", () => HttpResponse.json(me)),
+  http.get("/api/audit", () => HttpResponse.json(audit)),
+  http.get("/api/history", () => HttpResponse.json(historyMetrics)),
+  http.get("/api/history/:metric", ({ params, request }) =>
+    HttpResponse.json(historySeries(String(params.metric), new URL(request.url).searchParams.get("range") ?? "24h")),
+  ),
 ];
 
 export const server = setupServer(...handlers);
@@ -55,6 +60,23 @@ export function serveJob(id: string, ...responses: unknown[]) {
       calls.n += 1;
       if (res instanceof HttpError) return HttpResponse.json({ detail: res.detail }, { status: res.status });
       return HttpResponse.json(res as object);
+    }),
+  );
+  return calls;
+}
+
+/**
+ * Registra le richieste a `/api/history/<metrica>` (`metric?range=`) e risponde con `body`
+ * (o con i punti finti di `historySeries`).
+ */
+export function recordHistory(body?: (metric: string, range: string) => unknown) {
+  const calls: string[] = [];
+  server.use(
+    http.get("/api/history/:metric", ({ params, request }) => {
+      const metric = String(params.metric);
+      const range = new URL(request.url).searchParams.get("range") ?? "24h";
+      calls.push(`${metric}?range=${range}`);
+      return HttpResponse.json((body ?? historySeries)(metric, range) as object);
     }),
   );
   return calls;

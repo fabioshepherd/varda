@@ -28,8 +28,8 @@ export default defineConfig(({ command }) => ({
     target: "es2023",
     reportCompressedSize: true,
     // Il limite vero è il budget di 300 KB compressi (piano, Global Constraints); il bundle
-    // minificato non compresso supera i 500 KB di default per via di React Aria.
-    chunkSizeWarningLimit: 800,
+    // minificato non compresso supera i 500 KB di default per via di React Aria (e uPlot, Task 16).
+    chunkSizeWarningLimit: 900,
   },
   test: {
     environment: "jsdom",
