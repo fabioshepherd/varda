@@ -3,7 +3,7 @@
 # Build dalla radice del repository: docker build -f web/Dockerfile .
 
 # --- frontend -------------------------------------------------------------------------
-FROM node:24-alpine AS frontend
+FROM node:25-alpine AS frontend
 WORKDIR /src
 COPY web/frontend/package.json web/frontend/package-lock.json ./
 RUN npm ci --no-audit --no-fund
