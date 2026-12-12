@@ -29,6 +29,9 @@ HEX40 = "0123456789abcdef0123456789abcdef01234567"
 def deps(tmp_path: Path, example_config_path: Path) -> Deps:
     d = build_fake_deps(load_config(example_config_path), tmp_path)
     d.clock = lambda: NOW
+    # tempo generoso: sotto carico (CI) una fonte lenta non deve diventare Unavailable;
+    # il test del tempo scaduto imposta il suo
+    d.collector_timeout_s = 60
     return d
 
 
@@ -75,6 +78,14 @@ def test_overview_shape(deps: Deps) -> None:
     assert body["apt"] is None and body["images"] is None  # cache non ancora calcolata
     ids = [t["id"] for t in body["todo"]]
     assert "container:filebrowser" in ids and "torrent:bloccato" in ids
+
+
+def test_overview_follows_the_test_clock_not_the_wall_clock(deps: Deps, monkeypatch) -> None:
+    """CI rossa alle 14:05 UTC: il qBittorrent finto usava l'ora reale (NOW + 4 h), così il
+    torrent fermo da 10 h risultava fermo da meno di 6 h e "torrent:bloccato" spariva."""
+    monkeypatch.setattr(time, "time", lambda: NOW + 5 * 3600)
+    ids = [t["id"] for t in call(deps, "GET", "/overview").json()["todo"]]
+    assert "torrent:bloccato" in ids
 
 
 def test_overview_survives_failing_collector(deps: Deps) -> None:
