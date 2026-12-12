@@ -66,3 +66,10 @@ def test_db_uses_wal_mode(tmp_path: Path) -> None:
     con = sqlite3.connect(tmp_path / "sub" / "h.db")
     assert con.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
     con.close()
+
+
+def test_has_seen_ips(tmp_path: Path) -> None:
+    db = make(tmp_path)
+    assert db.has_seen_ips() is False
+    db.seen_ip("1.2.3.4")
+    assert db.has_seen_ips() is True

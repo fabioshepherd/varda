@@ -1,0 +1,7 @@
+tcp   LISTEN 0      128          0.0.0.0:22         0.0.0.0:*    users:(("sshd",pid=812,fd=3))
+tcp   LISTEN 0      128             [::]:22            [::]:*    users:(("sshd",pid=812,fd=4))
+tcp   LISTEN 0      4096       127.0.0.1:8088       0.0.0.0:*    users:(("docker-proxy",pid=2201,fd=7))
+tcp   LISTEN 0      4096         0.0.0.0:32400      0.0.0.0:*    users:(("docker-proxy",pid=2310,fd=7),("docker-proxy",pid=2311,fd=7))
+tcp   LISTEN 0      511                *:445              *:*
+udp   UNCONN 0      0      127.0.0.53%lo:53         0.0.0.0:*    users:(("systemd-resolve",pid=401,fd=13))
+udp   UNCONN 0      0            0.0.0.0:41641      0.0.0.0:*    users:(("tailscaled",pid=700,fd=9))

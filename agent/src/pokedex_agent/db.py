@@ -122,6 +122,10 @@ class Db:
             )
             return cur.rowcount == 0
 
+    def has_seen_ips(self) -> bool:
+        with self._conn() as con:
+            return con.execute("SELECT 1 FROM seen_ips LIMIT 1").fetchone() is not None
+
     def prune(self, now: int, retention_days: int) -> int:
         cutoff = now - retention_days * DAY_S
         with self._conn() as con:
