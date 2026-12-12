@@ -20,3 +20,4 @@ Servizio systemd root sull'host; ascolta solo sul socket Unix. Contiene tutta la
 - `FakeRunner` con fixture in `tests/fixtures/` prese da output reali dei comandi, non inventati.
 - Nei test usare `fabio@example.com` come login.
 - Comandi: `cd agent && uv run pytest -q && uv run ruff check`
+- Job lunghi (`jobs.py`): unità `systemd-run` con id `pokedex-job-<ts>-<hex4>`, tenuti in memoria (dopo un riavvio dell'agente l'id è 404; il registro resta "in_corso"); l'id è validato con regex perché finisce in argv. `pokedex_azioni` non importa `pokedex_agent`: il registro è il Protocol `AuditLog` (`models.py`).

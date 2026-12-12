@@ -74,3 +74,13 @@ def test_ips_initialised_flag_persists(tmp_path: Path) -> None:
     db.mark_ips_initialised()
     assert db.ips_initialised() is True
     assert make(tmp_path).ips_initialised() is True
+
+
+def test_update_audit_rejects_invalid_outcome(tmp_path: Path) -> None:
+    import pytest
+
+    db = make(tmp_path)
+    i = db.audit("a", {}, "in_corso")
+    with pytest.raises(ValueError):
+        db.update_audit(i, "boh", "x")  # type: ignore[arg-type]
+    assert db.audit_list()[0].outcome == "in_corso"

@@ -6,11 +6,13 @@ import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
+from typing import get_args
 
 from pokedex_azioni.models import AuditEntry, Outcome
 
 LOG_MAX_BYTES = 64 * 1024
 DAY_S = 86400
+_OUTCOMES = frozenset(get_args(Outcome))
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS samples (
@@ -93,7 +95,9 @@ class Db:
             )
             return int(cur.lastrowid or 0)
 
-    def update_audit(self, id: int, outcome: str, log: str) -> None:
+    def update_audit(self, id: int, outcome: Outcome, log: str) -> None:
+        if outcome not in _OUTCOMES:
+            raise ValueError(f"esito non valido: {outcome!r}")
         with self._conn() as con:
             con.execute(
                 "UPDATE audit SET outcome = ?, log = ? WHERE id = ?",

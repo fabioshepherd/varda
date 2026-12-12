@@ -29,3 +29,25 @@ class SeenIpStore(Protocol):
     def ips_initialised(self) -> bool: ...
 
     def mark_ips_initialised(self) -> None: ...
+
+
+class ActionError(Exception):
+    """Azione rifiutata o fallita; `status` è il codice HTTP da restituire."""
+
+    def __init__(self, status: int, message: str) -> None:
+        super().__init__(message)
+        self.status = status
+
+
+class ActionResult(BaseModel):
+    ok: bool
+    message: str
+    audit_id: int
+
+
+class AuditLog(Protocol):
+    """Registro delle azioni (implementato da `Db` dell'agente)."""
+
+    def audit(self, action: str, params: dict, outcome: Outcome, log: str = "") -> int: ...
+
+    def update_audit(self, id: int, outcome: Outcome, log: str) -> None: ...
