@@ -68,8 +68,9 @@ def test_db_uses_wal_mode(tmp_path: Path) -> None:
     con.close()
 
 
-def test_has_seen_ips(tmp_path: Path) -> None:
+def test_ips_initialised_flag_persists(tmp_path: Path) -> None:
     db = make(tmp_path)
-    assert db.has_seen_ips() is False
-    db.seen_ip("1.2.3.4")
-    assert db.has_seen_ips() is True
+    assert db.ips_initialised() is False
+    db.mark_ips_initialised()
+    assert db.ips_initialised() is True
+    assert make(tmp_path).ips_initialised() is True

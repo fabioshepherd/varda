@@ -8,11 +8,14 @@ from pokedex_azioni.config import Config
 
 logger = logging.getLogger(__name__)
 
-_LINE_RE = re.compile(r"^\[\s*(\d+)\]\s+(?P<rest>.+?)\s*$")
-_COLS_RE = re.compile(r"\s{2,}")
+# ufw riempie la colonna To a 27 caratteri: dopo un To lungo non resta alcuno spazio
+# prima dell'azione, quindi si ancora l'espressione sulla parola chiave dell'azione.
+_LINE_RE = re.compile(
+    r"^\[\s*(?P<n>\d+)\]\s+(?P<to>.+?)\s*(?P<action>ALLOW|DENY|REJECT|LIMIT)"
+    r"(?:\s+(?P<dir>IN|OUT|FWD))?\s+(?P<src>\S.*?)\s*$"
+)
 _ON_RE = re.compile(r"\s+on\s+(\S+)$")
 _V6 = " (v6)"
-_DIRECTIONS = {"IN", "OUT", "FWD"}
 _ANYWHERE = {"Anywhere", "Anywhere (v6)"}
 
 
@@ -36,18 +39,12 @@ def _split_interface(text: str) -> tuple[str, str | None]:
     return text[: m.start()], m[1]
 
 
-def _parse_rule(number: int, rest: str) -> UfwRule:
-    cols = _COLS_RE.split(rest)
-    if len(cols) != 3:
-        raise ValueError("attese 3 colonne")
-    to, action_col, source = cols
-    action_words = action_col.split()
-    if not action_words:
-        raise ValueError("azione vuota")
-    direction = (
-        action_words[-1] if len(action_words) > 1 and action_words[-1] in _DIRECTIONS else "IN"
-    )
-    action = action_words[0]
+def _parse_rule(m: re.Match[str]) -> UfwRule:
+    number = int(m["n"])
+    to = m["to"].strip()
+    source = m["src"]
+    action = m["action"]
+    direction = m["dir"] or "IN"
 
     v6 = _V6 in to or source.endswith("(v6)")
     to_core, to_iface = _split_interface(to)
@@ -104,11 +101,14 @@ def parse_ufw_status(text: str, cfg: Config) -> tuple[bool, list[UfwRule]]:
         return False, []
     rules: list[UfwRule] = []
     for line in lines:
+        if not line.startswith("["):
+            continue
         m = _LINE_RE.match(line)
         if not m:
+            logger.warning("riga di ufw ignorata: %.200s", line)
             continue
         try:
-            rule = _parse_rule(int(m[1]), m["rest"])
+            rule = _parse_rule(m)
         except ValueError as e:
             logger.warning("riga di ufw ignorata (%s): %.200s", e, line)
             continue

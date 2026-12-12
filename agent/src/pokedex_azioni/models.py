@@ -1,4 +1,4 @@
-from typing import Any, Literal
+from typing import Any, Literal, Protocol
 
 from pydantic import BaseModel
 
@@ -19,3 +19,13 @@ class AuditEntry(BaseModel):
     params: dict[str, Any]
     outcome: Outcome
     log: str
+
+
+class SeenIpStore(Protocol):
+    """Archivio degli IP già visti negli accessi SSH (implementato da `Db` dell'agente)."""
+
+    def seen_ip(self, ip: str) -> bool: ...
+
+    def ips_initialised(self) -> bool: ...
+
+    def mark_ips_initialised(self) -> None: ...

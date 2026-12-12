@@ -5,8 +5,8 @@ from pathlib import Path
 
 from pydantic import BaseModel
 
-from pokedex_agent.db import Db
 from pokedex_azioni.config import Config
+from pokedex_azioni.models import SeenIpStore
 from pokedex_azioni.runner import CommandTimeout, Runner, ToolMissing
 
 logger = logging.getLogger(__name__)
@@ -198,7 +198,7 @@ def _privileged(etc_root: Path) -> list[str]:
 
 
 def read_security(
-    runner: Runner, db: Db, cfg: Config, now: int, etc_root: Path = Path("/")
+    runner: Runner, db: SeenIpStore, cfg: Config, now: int, etc_root: Path = Path("/")
 ) -> SecurityStatus:
     errors: list[str] = []
 
@@ -223,11 +223,13 @@ def read_security(
     )
     privileged = source("utenti privilegiati non leggibili", lambda: _privileged(etc_root), [])
 
-    first_run = not db.has_seen_ips()
+    first_run = not db.ips_initialised()
     new_ips: list[str] = []
     for e in events:
         if e.ok and not db.seen_ip(e.source_ip) and not first_run and e.source_ip not in new_ips:
             new_ips.append(e.source_ip)
+    if first_run:
+        db.mark_ips_initialised()
 
     return SecurityStatus(
         lan_ip=lan_ip,

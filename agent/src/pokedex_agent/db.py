@@ -31,6 +31,10 @@ CREATE TABLE IF NOT EXISTS seen_ips (
     ip TEXT PRIMARY KEY,
     first_seen INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS meta (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
 """
 
 
@@ -122,9 +126,14 @@ class Db:
             )
             return cur.rowcount == 0
 
-    def has_seen_ips(self) -> bool:
+    def ips_initialised(self) -> bool:
         with self._conn() as con:
-            return con.execute("SELECT 1 FROM seen_ips LIMIT 1").fetchone() is not None
+            row = con.execute("SELECT 1 FROM meta WHERE key = 'ips_initialised'").fetchone()
+            return row is not None
+
+    def mark_ips_initialised(self) -> None:
+        with self._conn() as con:
+            con.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('ips_initialised', '1')")
 
     def prune(self, now: int, retention_days: int) -> int:
         cutoff = now - retention_days * DAY_S

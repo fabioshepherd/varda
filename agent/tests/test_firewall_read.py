@@ -98,3 +98,26 @@ def test_is_locked_matching_details():
     assert is_locked(_rule(port="22", proto="tcp", source="192.168.1.0/24"), cfg)
     assert not is_locked(_rule(port="22", proto=None, source="Anywhere"), cfg)
     assert not is_locked(_rule(port="22", proto=None, source="10.0.0.0/8"), cfg)
+
+
+def test_long_to_column_has_one_or_zero_spaces_before_action(cfg):
+    text = (
+        "Status: active\n\n"
+        "[ 9] 443/tcp (v6) on tailscale0 ALLOW IN    Anywhere (v6)\n"
+        "[10] 32400/tcp (v6) on tailscale0ALLOW IN    Anywhere (v6)\n"
+        "[11] Anywhere on tailscale0       ALLOW IN    Anywhere\n"
+    )
+    _, rules = parse_ufw_status(text, cfg)
+    r = {x.number: x for x in rules}
+    assert sorted(r) == [9, 10, 11]
+    assert (r[9].port, r[9].proto, r[9].interface, r[9].v6) == ("443", "tcp", "tailscale0", True)
+    assert r[9].source == "Anywhere (v6)" and r[9].action == "ALLOW" and r[9].direction == "IN"
+    assert r[9].locked
+    assert (r[10].port, r[10].proto, r[10].interface, r[10].v6) == (
+        "32400",
+        "tcp",
+        "tailscale0",
+        True,
+    )
+    assert not r[10].locked
+    assert r[11].port == "Anywhere" and r[11].interface == "tailscale0" and not r[11].v6

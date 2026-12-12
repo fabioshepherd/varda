@@ -1,4 +1,5 @@
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -92,7 +93,8 @@ def test_tailnet_from_status_json(db, cfg, etc):
 
 
 def test_ssh_failed_count_and_new_ip(db, cfg, etc):
-    db.seen_ip("192.168.1.20")  # tabella non vuota: non è il primo avvio
+    db.mark_ips_initialised()
+    db.seen_ip("192.168.1.20")
     s = read_security(FakeRunner(responses()), db, cfg, NOW, etc)
     # 30 h fa ignorato; "Invalid user admin" + "Failed password invalid user admin" = 1
     assert s.ssh_failed_24h == 3
@@ -150,3 +152,19 @@ def test_every_source_failing(db, cfg, tmp_path):
     assert len(s.errors) == 6
     assert "tailscale non disponibile" in s.errors
     json.dumps(s.model_dump())
+
+
+def test_first_run_without_logins_still_initialises(db, cfg, etc):
+    r = responses()
+    r[tuple(JOURNAL_SSH)] = RunResult(0, "", "")
+    read_security(FakeRunner(r), db, cfg, NOW, etc)
+    assert db.ips_initialised()
+    s = read_security(FakeRunner(responses()), db, cfg, NOW, etc)
+    assert s.ssh_new_ips == ["192.168.1.20", "198.51.100.7"]
+
+
+def test_azioni_does_not_import_agent():
+    src = Path(__file__).parent.parent / "src" / "pokedex_azioni"
+    for f in src.glob("*.py"):
+        text = f.read_text()
+        assert not re.search(r"^\s*(from|import)\s+pokedex_agent", text, re.M), f.name
