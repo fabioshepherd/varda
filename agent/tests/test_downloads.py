@@ -232,6 +232,11 @@ def test_magnet_valid(uri):
     assert MagnetRequest(uri=uri, kind="film").uri == uri
 
 
+def test_magnet_valid_encoded_space_in_name():
+    uri = f"magnet:?xt=urn:btih:{HEX40}&dn=Film%20X&tr=udp%3A%2F%2Fx%2Fa%20b"
+    assert MagnetRequest(uri=uri, kind="film").uri == uri
+
+
 def test_magnet_valid_plus_and_utf8_in_name():
     uri = f"magnet:?xt=urn:btih:{HEX40}&dn=Un+Film%C3%A9&xt=urn:btih:{BASE32}"
     assert MagnetRequest(uri=uri, kind="film").uri == uri
@@ -256,7 +261,11 @@ def test_magnet_valid_plus_and_utf8_in_name():
         f"magnet:?xt=urn:btih:{HEX40}%0A",
         f"magnet:?xt=urn:btih:{HEX40}&dn=a%0Ahttp://evil.test/x",
         f"magnet:?xt=urn:btih:{HEX40}&dn=a%0Dx",
-        f"magnet:?xt=urn:btih:{HEX40}&dn=a%20b",
+        f"magnet:?xt=urn:btih:{HEX40}&dn=a%09b",
+        f"magnet:?xt=urn:btih:{HEX40}&dn=a%00b",
+        f"magnet:?xt=urn:btih:{HEX40}&dn=a%7Fb",
+        f"magnet:?xt=urn:btih:{HEX40}%20",
+        f"magnet:?xt=urn:btih:{HEX40.replace('a', '%20', 1)}",
         f"magnet:?xt=urn:btih:{HEX40}&dn=caf\u00e9",
         f"magnet:?xt=urn:btih:{HEX40}&xt=garbage",
         f"magnet:?xt=garbage&xt=urn:btih:{HEX40}",

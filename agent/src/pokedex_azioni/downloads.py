@@ -57,8 +57,8 @@ class MagnetRequest(BaseModel):
         for pair in uri[len("magnet:?") :].split("&"):
             key, _, value = pair.partition("=")
             decoded = unquote(value)
-            if any(c.isspace() or not c.isprintable() for c in decoded):
-                raise ValueError("magnet con caratteri di controllo o spazi")
+            if any(ord(c) < 0x20 or ord(c) == 0x7F for c in decoded):
+                raise ValueError("magnet con caratteri di controllo")
             if key == "xt":
                 xts.append(decoded)
         if not xts or not all(_BTIH_RE.fullmatch(x) or _BTMH_RE.fullmatch(x) for x in xts):
