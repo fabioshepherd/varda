@@ -1,6 +1,7 @@
 import json
+import logging
 import re
-from typing import Literal
+from typing import Literal, get_args
 
 from pydantic import BaseModel
 
@@ -8,17 +9,21 @@ from pokedex_azioni.config import Config
 from pokedex_azioni.runner import Runner
 
 DOCKER_PS = ["docker", "ps", "-a", "--no-trunc", "--format", "{{json .}}"]
+logger = logging.getLogger(__name__)
 MAX_RANGE = 100
 PROJECT_LABEL = "com.docker.compose.project"
 WORKDIR_LABEL = "com.docker.compose.project.working_dir"
 
 _HEALTH_RE = re.compile(r"\((healthy|unhealthy|health: starting)\)")
 _PORT_RE = re.compile(
-    r"^(?P<ip>\[[^\]]+\]|[^:\s]+):(?P<hp>\d+(?:-\d+)?)->(?P<cp>\d+(?:-\d+)?)/(?P<proto>\w+)$"
+    r"^(?P<ip>\[[^\]]+\]|::|[^:\s]+):(?P<hp>\d+(?:-\d+)?)->(?P<cp>\d+(?:-\d+)?)/(?P<proto>\w+)$"
 )
 
-State = Literal["running", "exited", "restarting", "paused", "created", "dead"]
+State = Literal[
+    "running", "exited", "restarting", "paused", "created", "dead", "removing", "unknown"
+]
 Health = Literal["healthy", "unhealthy", "starting"]
+_STATES = set(get_args(State))
 
 
 class PublishedPort(BaseModel):
@@ -100,23 +105,31 @@ def list_containers(runner: Runner, cfg: Config) -> list[Container]:
     for line in res.stdout.splitlines():
         if not line.strip():
             continue
-        row = json.loads(line)
-        labels = parse_labels(row.get("Labels", ""))
-        status = row.get("Status", "")
-        out.append(
-            Container(
-                name=row["Names"],
-                image=row["Image"],
-                state=row["State"],
-                health=_health(status),
-                status_text=status,
-                project=labels.get(PROJECT_LABEL),
-                project_dir=labels.get(WORKDIR_LABEL),
-                published=parse_ports(row.get("Ports", "")),
-                restartable=row["Names"] not in cfg.excluded_containers,
-            )
-        )
+        try:
+            out.append(_parse_row(line, cfg))
+        except (ValueError, KeyError, TypeError) as e:  # ValidationError e JSONDecodeError
+            logger.warning("riga di docker ps ignorata (%s): %.200s", e, line)
     return out
+
+
+def _parse_row(line: str, cfg: Config) -> Container:
+    row = json.loads(line)
+    labels = parse_labels(row.get("Labels", ""))
+    status = row.get("Status", "")
+    name = row["Names"]
+    project = labels.get(PROJECT_LABEL)
+    state = row["State"]
+    return Container(
+        name=name,
+        image=row["Image"],
+        state=state if state in _STATES else "unknown",
+        health=_health(status),
+        status_text=status,
+        project=project,
+        project_dir=labels.get(WORKDIR_LABEL),
+        published=parse_ports(row.get("Ports", "")),
+        restartable=name not in cfg.excluded_containers and project not in cfg.excluded_projects,
+    )
 
 
 def compose_projects(containers: list[Container], cfg: Config) -> dict[str, str]:

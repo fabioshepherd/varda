@@ -98,3 +98,45 @@ def test_runner_errors_propagate(cfg, exc):
     runner = FakeRunner({tuple(DOCKER_PS): exc})
     with pytest.raises(type(exc)):
         list_containers(runner, cfg)
+
+
+def _run(cfg, lines):
+    runner = FakeRunner({tuple(DOCKER_PS): RunResult(0, "\n".join(lines) + "\n", "")})
+    return {c.name: c for c in list_containers(runner, cfg)}
+
+
+def _row(name, **kw):
+    import json
+
+    base = {"Names": name, "Image": "x:1", "State": "running", "Status": "Up", "Ports": ""}
+    base.update(kw)
+    return json.dumps(base)
+
+
+def test_unknown_and_removing_states(cfg):
+    out = _run(cfg, [_row("a", State="removing"), _row("b", State="weird", Status="Weird 1s")])
+    assert out["a"].state == "removing"
+    assert out["b"].state == "unknown"
+    assert out["b"].status_text == "Weird 1s"
+
+
+def test_malformed_rows_skipped_and_logged(cfg, caplog):
+    import json
+
+    no_state = json.dumps({"Names": "bad", "Image": "x"})
+    with caplog.at_level("WARNING", logger="pokedex_azioni.containers"):
+        out = _run(cfg, [_row("ok1"), "non json {", no_state, _row("ok2")])
+    assert list(out) == ["ok1", "ok2"]
+    assert len(caplog.records) == 2
+
+
+def test_old_ipv6_form():
+    (p,) = parse_ports(":::5001->5001/tcp")
+    assert (p.host_ip, p.host_port, p.all_interfaces) == ("::", 5001, True)
+
+
+def test_restartable_respects_excluded_project(cfg):
+    labels = "com.docker.compose.project=pokedex"
+    out = _run(cfg, [_row("sidecar", Labels=labels), _row("other")])
+    assert out["sidecar"].restartable is False
+    assert out["other"].restartable is True
