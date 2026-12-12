@@ -1,5 +1,5 @@
 import { AlertDialog, Button, Input, Label, TextField } from "@heroui/react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 
 export interface ConfirmDialogProps {
   isOpen: boolean;
@@ -58,6 +58,8 @@ function ConfirmBody({
   onCancel: () => void;
 }) {
   const [typed, setTyped] = useState("");
+  // un doppio clic veloce (la finestra resta montata durante l'animazione) conferma una volta
+  const fired = useRef(false);
   const ready = requireText === undefined || typed === requireText;
   return (
     <>
@@ -78,7 +80,15 @@ function ConfirmBody({
         <Button variant="tertiary" autoFocus onPress={onCancel}>
           Annulla
         </Button>
-        <Button variant={tone === "danger" ? "danger" : "primary"} isDisabled={!ready} onPress={onConfirm}>
+        <Button
+          variant={tone === "danger" ? "danger" : "primary"}
+          isDisabled={!ready}
+          onPress={() => {
+            if (fired.current) return;
+            fired.current = true;
+            onConfirm();
+          }}
+        >
           {confirmLabel}
         </Button>
       </AlertDialog.Footer>

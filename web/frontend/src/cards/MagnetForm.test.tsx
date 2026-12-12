@@ -54,4 +54,16 @@ describe("MagnetForm", () => {
     renderWithClient(<MagnetForm />);
     expect(screen.getByRole("button", { name: "Aggiungi" })).toBeDisabled();
   });
+
+  it("Enter in the field opens the confirm without calling the API", async () => {
+    const calls = recordPost("/actions/magnet", magnetResult);
+    renderWithClient(<MagnetForm />);
+    const field = screen.getByRole("textbox", { name: "Magnet" });
+    await userEvent.click(field);
+    await userEvent.paste(URI);
+    await userEvent.keyboard("{Enter}");
+    expect(await screen.findByRole("alertdialog", { name: "Aggiungere il torrent in Film?" })).toBeInTheDocument();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(calls).toEqual([]);
+  });
 });

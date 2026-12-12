@@ -1,4 +1,4 @@
-import { Button, Chip, Modal, Spinner, toast } from "@heroui/react";
+import { Button, Chip, Modal, Spinner, Tooltip, toast } from "@heroui/react";
 import { useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ApiError } from "../api/client";
@@ -53,6 +53,8 @@ interface JobsContextValue {
   open: () => void;
   /** Titolo del job seguito ("Aggiornamento apt"). */
   title: string | null;
+  /** Perché le altre azioni sono ferme ("in corso: aggiornamento apt"), o `null`. */
+  busyReason: string | null;
 }
 
 const JobsContext = createContext<JobsContextValue | null>(null);
@@ -122,6 +124,7 @@ export function JobsProvider({ pollMs = JOB_POLL_MS, children }: { pollMs?: numb
       track,
       open: () => setOpen(true),
       title: tracked?.title ?? null,
+      busyReason: tracked !== null && !finished ? `in corso: ${tracked.title.charAt(0).toLowerCase()}${tracked.title.slice(1)}` : null,
     }),
     [tracked, finished, track],
   );
@@ -129,7 +132,13 @@ export function JobsProvider({ pollMs = JOB_POLL_MS, children }: { pollMs?: numb
   return (
     <JobsContext.Provider value={value}>
       {children}
-      {tracked && <JobLog title={tracked.title} job={job.data} isOpen={isOpen} onOpenChange={onOpenChange} />}
+      {tracked && <JobLog
+          title={tracked.title}
+          job={job.data}
+          waiting={job.isError && !finished}
+          isOpen={isOpen}
+          onOpenChange={onOpenChange}
+        />}
     </JobsContext.Provider>
   );
 }
@@ -138,7 +147,20 @@ export function JobsProvider({ pollMs = JOB_POLL_MS, children }: { pollMs?: numb
  * Log di un job: stato dal vivo (ogni 2 s), log monospazio che segue la coda finché
  * l'utente non scorre in su, esito finale. Chiudere non interrompe il job.
  */
-function JobLog({ title, job, isOpen, onOpenChange }: { title: string; job: Job | undefined; isOpen: boolean; onOpenChange: (open: boolean) => void }) {
+function JobLog({
+  title,
+  job,
+  waiting,
+  isOpen,
+  onOpenChange,
+}: {
+  title: string;
+  job: Job | undefined;
+  /** L'ultima lettura non è riuscita (agente o dashboard in riavvio): si riprova. */
+  waiting: boolean;
+  isOpen: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
   const outcome = OUTCOME[job?.state ?? "in_corso"];
   return (
     <Modal.Backdrop isOpen={isOpen} onOpenChange={onOpenChange}>
@@ -148,11 +170,14 @@ function JobLog({ title, job, isOpen, onOpenChange }: { title: string; job: Job 
           <Modal.Header className="gap-2">
             <Modal.Heading>{title}</Modal.Heading>
             <div className="flex flex-wrap items-center gap-2 text-sm text-muted">
-              <Chip size="sm" variant="soft" color={outcome.color}>
-                {job?.state === "in_corso" || job === undefined ? <Spinner size="sm" color="current" className="size-3" /> : null}
-                {outcome.label}
-              </Chip>
+              <span role="status">
+                <Chip size="sm" variant="soft" color={outcome.color}>
+                  {job?.state === "in_corso" || job === undefined ? <Spinner size="sm" color="current" className="size-3" aria-hidden="true" /> : null}
+                  {outcome.label}
+                </Chip>
+              </span>
               {job && <span className="tabular-nums">avviato alle {formatClock(job.started_at * 1000)}</span>}
+              {waiting && <span>in attesa dell'agente…</span>}
             </div>
           </Modal.Header>
           <Modal.Body>
@@ -227,13 +252,33 @@ export function JobButton({
     );
   }
   return (
-    <Button size={size} variant={variant} className={className} aria-label={ariaLabel} isPending={isPending} isDisabled={jobs.isRunning()} onPress={onPress}>
-      {({ isPending: pending }) => (
-        <>
-          {pending && <Spinner size="sm" color="current" />}
-          {label}
-        </>
-      )}
-    </Button>
+    <DisabledReason reason={jobs.busyReason}>
+      <Button size={size} variant={variant} className={className} aria-label={ariaLabel} isPending={isPending} isDisabled={jobs.isRunning()} onPress={onPress}>
+        {({ isPending: pending }) => (
+          <>
+            {pending && <Spinner size="sm" color="current" />}
+            {label}
+          </>
+        )}
+      </Button>
+    </DisabledReason>
+  );
+}
+
+/**
+ * Un pulsante disabilitato non riceve né puntatore né fuoco: il motivo sta in un Tooltip su
+ * un gruppo raggiungibile da tastiera che lo contiene (nome accessibile = motivo).
+ */
+export function DisabledReason({ reason, children }: { reason: string | null; children: ReactNode }) {
+  if (reason === null) return <>{children}</>;
+  return (
+    <Tooltip delay={200}>
+      <Tooltip.Trigger role="group" aria-label={reason} className="inline-flex rounded-2xl outline-none focus-visible:focus-ring">
+        {children}
+      </Tooltip.Trigger>
+      <Tooltip.Content>
+        <p>{reason.charAt(0).toUpperCase() + reason.slice(1)}</p>
+      </Tooltip.Content>
+    </Tooltip>
   );
 }

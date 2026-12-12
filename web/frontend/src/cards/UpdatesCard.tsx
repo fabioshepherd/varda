@@ -1,11 +1,11 @@
 import { Alert, Button, Chip, ScrollShadow, Skeleton, Spinner, Tooltip } from "@heroui/react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { type Part, useApiMutation, useOverviewPart } from "../api/queries";
 import type { ActionResult, AptPackage, AptStatus, Container, ImageStatus, ImagesUpdateRequest, Job } from "../api/types";
 import { showActionError, showResult } from "../components/ActionResult";
 import { BlockCard, PartView } from "../components/Card";
 import { ConfirmDialog } from "../components/ConfirmDialog";
-import { JobButton, useJobs } from "../components/JobLog";
+import { DisabledReason, JobButton, useJobs } from "../components/JobLog";
 import { RelativeTime } from "../components/RelativeTime";
 import { StatusDot } from "../components/StatusDot";
 
@@ -44,7 +44,9 @@ function AptAlert({ apt }: { apt: AptStatus }) {
           <RelativeTime ms={apt.checked_at * 1000} prefix="controllato" />
         </div>
       </Alert.Content>
-      <AptUpgradeButton apt={apt} />
+      <AlertAction>
+        <AptUpgradeButton apt={apt} />
+      </AlertAction>
     </Alert>
   );
 }
@@ -62,7 +64,16 @@ function updatableProjects(images: ImageStatus[], containers: Container[]): Map<
   return out;
 }
 
-function ImagesAlert({ images, containers }: { images: ImageStatus[]; containers: Container[] }) {
+/** Pulsante dentro un Alert: sempre centrato in verticale, qualunque sia l'altezza del testo. */
+function AlertAction({ children }: { children: ReactNode }) {
+  return <div className="flex shrink-0 items-center self-center">{children}</div>;
+}
+
+/**
+ * `containers` è `null` quando Docker non risponde: senza sapere a quale progetto compose
+ * appartiene un'immagine non si offre un pulsante, e l'Alert dice perché.
+ */
+function ImagesAlert({ images, containers, containersError }: { images: ImageStatus[]; containers: Container[]; containersError: string | null }) {
   const byImage = updatableProjects(images, containers);
   const updatable = [...byImage.keys()];
   const projects = [...new Set([...byImage.values()].flat())];
@@ -80,12 +91,23 @@ function ImagesAlert({ images, containers }: { images: ImageStatus[]; containers
           {names.join(" · ")}
           <span className="text-muted"> · {plural(images.length, "immagine controllata", "immagini controllate")}</span>
         </Alert.Description>
+        {projects.length === 0 && (
+          <div className="text-xs text-muted">
+            {containersError !== null
+              ? `${containersError}: non si sa a quale progetto appartiene, niente aggiornamento da qui.`
+              : "Progetto escluso o fuori da compose: da aggiornare a mano."}
+          </div>
+        )}
       </Alert.Content>
-      {projects.length === 1 ? (
-        <ImagesUpdateButton project={projects[0]} label="Aggiorna" count={updatable.length} />
-      ) : projects.length > 1 ? (
-        <ImagesUpdateButton label="Aggiorna tutte" count={updatable.length} />
-      ) : null}
+      {projects.length > 0 && (
+        <AlertAction>
+          {projects.length === 1 ? (
+            <ImagesUpdateButton project={projects[0]} label="Aggiorna" count={updatable.length} />
+          ) : (
+            <ImagesUpdateButton label="Aggiorna tutte" count={updatable.length} />
+          )}
+        </AlertAction>
+      )}
     </Alert>
   );
 }
@@ -250,22 +272,28 @@ function ImagesUpdateButton({ project, label, count }: { project?: string; label
 function RebootButton() {
   const [confirming, setConfirming] = useState(false);
   const reboot = useApiMutation<ActionResult, Record<string, never>>("/actions/reboot");
+  const jobs = useJobs();
   return (
     <>
-      <Button
-        size="sm"
-        variant="ghost"
-        className="ms-auto text-danger-soft-foreground data-[hovered=true]:bg-danger-soft"
-        isPending={reboot.isPending}
-        onPress={() => setConfirming(true)}
-      >
-        {({ isPending }) => (
-          <>
-            {isPending && <Spinner size="sm" color="current" />}
-            Riavvia la Pi
-          </>
-        )}
-      </Button>
+      <div className="ms-auto">
+        <DisabledReason reason={jobs.busyReason}>
+          <Button
+            size="sm"
+            variant="ghost"
+            className="text-danger-soft-foreground data-[hovered=true]:bg-danger-soft"
+            isPending={reboot.isPending}
+            isDisabled={jobs.isRunning()}
+            onPress={() => setConfirming(true)}
+          >
+            {({ isPending }) => (
+              <>
+                {isPending && <Spinner size="sm" color="current" />}
+                Riavvia la Pi
+              </>
+            )}
+          </Button>
+        </DisabledReason>
+      </div>
       <ConfirmDialog
         isOpen={confirming}
         onOpenChange={setConfirming}
@@ -293,6 +321,8 @@ export function UpdatesCard({ className }: { className?: string }) {
   const images = useOverviewPart("images");
   const containers = useOverviewPart("containers");
   const containerList = containers.kind === "ready" ? containers.value : [];
+  const containersError =
+    containers.kind === "unavailable" ? containers.error : containers.kind === "error" ? "Container non leggibili" : null;
   return (
     <BlockCard
       block="aggiornamenti"
@@ -313,7 +343,7 @@ export function UpdatesCard({ className }: { className?: string }) {
           pending="Primo controllo delle immagini in corso."
         >
           {(value) =>
-            value.some((i) => i.update_available && !i.error) ? <ImagesAlert images={value} containers={containerList} /> : null
+            value.some((i) => i.update_available && !i.error) ? <ImagesAlert images={value} containers={containerList} containersError={containersError} /> : null
           }
         </PartView>
         <CalmLine apt={apt} images={images} />

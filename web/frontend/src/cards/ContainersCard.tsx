@@ -52,6 +52,55 @@ export function initials(name: string): string {
   return text.toUpperCase();
 }
 
+const UNIT_IT: Record<string, [string, string]> = {
+  second: ["secondo", "secondi"],
+  minute: ["minuto", "minuti"],
+  hour: ["ora", "ore"],
+  day: ["giorno", "giorni"],
+  week: ["settimana", "settimane"],
+  month: ["mese", "mesi"],
+  year: ["anno", "anni"],
+};
+
+const ABOUT_IT: Record<string, string> = {
+  "less than a second": "meno di un secondo",
+  "about a minute": "circa un minuto",
+  "about an hour": "circa un'ora",
+  "a minute": "un minuto",
+  "an hour": "un'ora",
+};
+
+/** Durata di Docker ("3 days", "About an hour") in italiano; `null` se sconosciuta. */
+function durationIt(text: string): string | null {
+  const t = text.trim().toLowerCase();
+  if (ABOUT_IT[t]) return ABOUT_IT[t];
+  const m = /^(\d+) (second|minute|hour|day|week|month|year)s?$/.exec(t);
+  if (!m) return null;
+  const n = Number(m[1]);
+  const [one, many] = UNIT_IT[m[2] as string] as [string, string];
+  return `${n} ${n === 1 ? one : many}`;
+}
+
+/**
+ * Colonna STATUS di `docker ps` in italiano: "Up 3 days (healthy)" → "attivo da 3 giorni"
+ * (lo stato di salute è già nella tessera), "Exited (0) 2 weeks ago" → "uscito (codice 0)
+ * 2 settimane fa". Testi non riconosciuti restano com'erano.
+ */
+export function dockerStatusIt(text: string): string {
+  if (text === "Created") return "creato";
+  let m = /^Up (.+?)(?: \((?:healthy|unhealthy|health: starting)\))?( \(Paused\))?$/.exec(text);
+  if (m) {
+    const d = durationIt(m[1] as string);
+    if (d) return `${m[2] ? "in pausa, " : ""}attivo da ${d}`;
+  }
+  m = /^(Exited|Restarting) \((-?\d+)\) (.+) ago$/.exec(text);
+  if (m) {
+    const d = durationIt(m[3] as string);
+    if (d) return `${m[1] === "Exited" ? "uscito" : "in riavvio"} (codice ${m[2]}) ${d} fa`;
+  }
+  return text;
+}
+
 function RestartIcon() {
   return (
     <svg aria-hidden="true" viewBox="0 0 16 16" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.6">
@@ -78,8 +127,10 @@ function ContainerTile({ c, updatable }: { c: Container; updatable: boolean }) {
   // il progetto della dashboard e i container fuori da compose non si aggiornano da qui
   const project = c.restartable && c.project && c.project_dir ? c.project : null;
   const jobKind = project ? `images:${project}` : "";
-  const updating = project !== null && jobs.isRunning(jobKind);
-  const busy = restart.isPending || updating;
+  // anche "Aggiorna tutte" ricrea i container con un'immagine nuova
+  const updating = project !== null && (jobs.isRunning(jobKind) || (updatable && jobs.isRunning("images")));
+  const transient = restart.isPending ? "riavvio in corso" : updating ? "aggiornamento in corso" : null;
+  const busy = transient !== null;
   const stateText = restart.isPending ? "riavvio…" : updating ? "aggiornamento…" : updatable && status.tone === "success" ? "aggiornabile" : status.label;
   const jobTitle = `Aggiornamento di ${c.name}`;
 
@@ -92,7 +143,7 @@ function ContainerTile({ c, updatable }: { c: Container; updatable: boolean }) {
     <li className="flex">
       <Popover isOpen={open} onOpenChange={setOpen}>
         <AriaButton
-          aria-label={`${c.name}, ${status.label}${updatable ? ", aggiornabile" : ""}`}
+          aria-label={`${c.name}, ${status.label}${transient ? `, ${transient}` : ""}${updatable ? ", aggiornabile" : ""}`}
           data-tone={status.tone}
           className={cn(
             "flex w-full cursor-(--cursor-interactive) flex-col items-center justify-center gap-1.5 rounded-2xl border border-separator px-2 py-3 text-center outline-none",
@@ -123,7 +174,7 @@ function ContainerTile({ c, updatable }: { c: Container; updatable: boolean }) {
               <dt className="text-muted">Immagine</dt>
               <dd className="break-all">{c.image}</dd>
               <dt className="text-muted">Docker</dt>
-              <dd>{c.status_text}</dd>
+              <dd>{dockerStatusIt(c.status_text)}</dd>
               {c.project && (
                 <>
                   <dt className="text-muted">Progetto</dt>

@@ -1,5 +1,5 @@
 import { Button } from "@heroui/react";
-import { screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
@@ -59,6 +59,16 @@ describe("ConfirmDialog", () => {
     await userEvent.type(field, "RIAVVIA");
     expect(confirm).toBeEnabled();
     await userEvent.click(confirm);
+    expect(onConfirm).toHaveBeenCalledTimes(1);
+  });
+
+  it("a fast double click confirms only once", async () => {
+    // nel browser la finestra resta montata durante l'animazione d'uscita: qui resta aperta
+    const onConfirm = vi.fn();
+    renderWithClient(<ConfirmDialog isOpen onOpenChange={() => {}} title="Riavviare emby?" confirmLabel="Riavvia" onConfirm={onConfirm} />);
+    const confirm = await screen.findByRole("button", { name: "Riavvia" });
+    fireEvent.click(confirm);
+    fireEvent.click(confirm);
     expect(onConfirm).toHaveBeenCalledTimes(1);
   });
 });

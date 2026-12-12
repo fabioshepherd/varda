@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import type { AptStatus, ImageStatus } from "../api/types";
 import { aptJobRunning, imagesJobRunning, overview, overviewWith, rebootResult } from "../test/fixtures";
+import { JOB_STORAGE_KEY } from "../components/JobLog";
 import { recordPost, serveJob, serveOverview } from "../test/handlers";
 import { renderWithClient } from "../test/render";
 import { UpdatesCard } from "./UpdatesCard";
@@ -101,6 +102,7 @@ describe("UpdatesCard commands", () => {
     await screen.findByRole("alertdialog");
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+    await new Promise((r) => setTimeout(r, 50));
     expect(aptCalls).toEqual([]);
     expect(reboot).toEqual([]);
   });
@@ -158,5 +160,33 @@ describe("UpdatesCard commands", () => {
     await userEvent.click(within(dialog).getByRole("button", { name: "Aggiorna" }));
     await waitFor(() => expect(calls).toEqual([{}]));
     expect(await screen.findByRole("dialog", { name: "Aggiornamento delle immagini" })).toBeInTheDocument();
+  });
+
+  it("shows the 503 detail when the agent is busy", async () => {
+    recordPost("/actions/apt-upgrade", { detail: "agente occupato: riprovare tra poco" }, 503);
+    renderWithClient(<UpdatesCard />);
+    const c = await card();
+    await userEvent.click(await within(c).findByRole("button", { name: "Aggiorna apt" }));
+    await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Aggiorna" }));
+    expect(await screen.findByText("agente occupato: riprovare tra poco")).toBeInTheDocument();
+  });
+
+  it("the reboot is disabled while a followed job runs, and says why", async () => {
+    serveJob(aptJobRunning.id, aptJobRunning);
+    sessionStorage.setItem(JOB_STORAGE_KEY, JSON.stringify({ id: aptJobRunning.id, kind: "apt", title: "Aggiornamento apt" }));
+    renderWithClient(<UpdatesCard />);
+    const c = await card();
+    await waitFor(() => expect(within(c).getByRole("button", { name: "Riavvia la Pi" })).toBeDisabled());
+    const reason = within(c).getByRole("button", { name: "Riavvia la Pi" }).closest("[role=group]");
+    expect(reason).toHaveAccessibleName("in corso: aggiornamento apt");
+  });
+
+  it("explains a missing images button when containers are unavailable", async () => {
+    serveOverview(overviewWith({ containers: { error: "Docker non raggiungibile" } }));
+    renderWithClient(<UpdatesCard />);
+    const c = await card();
+    const imgAlert = alertOf(await within(c).findByText("1 immagine aggiornabile"));
+    expect(within(imgAlert).queryByRole("button")).not.toBeInTheDocument();
+    expect(imgAlert).toHaveTextContent("Docker non raggiungibile: non si sa a quale progetto appartiene, niente aggiornamento da qui.");
   });
 });

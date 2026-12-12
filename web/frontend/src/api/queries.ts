@@ -40,13 +40,21 @@ export const JOB_POLL_MS = 2_000;
 
 export const jobKey = (id: string) => ["job", id] as const;
 
-/** Stato e log di un job; smette di interrogare l'agente appena il job è finito. */
+/**
+ * Stato e log di un job. Continua a interrogare l'agente finché il job è in corso **o non se
+ * ne sa ancora niente** (un aggiornamento apt può riavviare Docker e con lui la dashboard:
+ * le prime letture falliscono); smette solo a job finito o con 404 (job sconosciuto).
+ */
 export function useJob(id: string | null, pollMs: number = JOB_POLL_MS) {
   return useQuery({
     queryKey: jobKey(id ?? ""),
     queryFn: () => apiGet<Job>(`/jobs/${encodeURIComponent(id ?? "")}`),
     enabled: id !== null,
-    refetchInterval: (query) => (query.state.data?.state === "in_corso" ? pollMs : false),
+    refetchInterval: (query) => {
+      const { data, error } = query.state;
+      if (error instanceof ApiError && error.status === 404) return false;
+      return data === undefined || data.state === "in_corso" ? pollMs : false;
+    },
     refetchIntervalInBackground: true,
     refetchOnWindowFocus: false,
   });

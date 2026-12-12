@@ -35,13 +35,25 @@ export function recordPost(path: string, body: unknown, status = 200) {
   return calls;
 }
 
-/** `/api/jobs/<id>` risponde con le risposte date, una per richiesta (l'ultima poi resta). */
+/** Risposta d'errore dell'API (`{"detail": ...}` con lo stato dato), per `serveJob`. */
+export class HttpError {
+  constructor(
+    readonly status: number,
+    readonly detail: string,
+  ) {}
+}
+
+/**
+ * `/api/jobs/<id>` risponde con le risposte date, una per richiesta (l'ultima poi resta);
+ * un `HttpError` risponde con quello stato.
+ */
 export function serveJob(id: string, ...responses: unknown[]) {
   const calls = { n: 0 };
   server.use(
     http.get(`/api/jobs/${id}`, () => {
       const res = responses[Math.min(calls.n, responses.length - 1)];
       calls.n += 1;
+      if (res instanceof HttpError) return HttpResponse.json({ detail: res.detail }, { status: res.status });
       return HttpResponse.json(res as object);
     }),
   );

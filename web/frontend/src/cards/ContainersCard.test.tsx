@@ -3,9 +3,11 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import type { Container, ImageStatus } from "../api/types";
 import { imagesJobRunning, overview, overviewWith, restartResult } from "../test/fixtures";
-import { recordPost, serveJob, serveOverview } from "../test/handlers";
+import { http, HttpResponse, delay } from "msw";
+import { JOB_STORAGE_KEY } from "../components/JobLog";
+import { recordPost, server, serveJob, serveOverview } from "../test/handlers";
 import { renderWithClient } from "../test/render";
-import { ContainersCard, initials } from "./ContainersCard";
+import { ContainersCard, dockerStatusIt, initials } from "./ContainersCard";
 
 /** Tessera di un container: un pulsante il cui nome comincia col nome del container. */
 const tile = (card: HTMLElement, name: string) => within(card).getByRole("button", { name: new RegExp(`^${name},`) });
@@ -126,6 +128,7 @@ describe("ContainersCard", () => {
     await userEvent.click(within(pop).getByRole("button", { name: "Riavvia" }));
     await userEvent.click(await screen.findByRole("button", { name: "Annulla" }));
     await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+    await new Promise((r) => setTimeout(r, 50));
     expect(calls).toEqual([]);
   });
 
@@ -138,5 +141,59 @@ describe("ContainersCard", () => {
     const pop = await screen.findByRole("dialog", { name: "emby" });
     await userEvent.tab();
     expect(within(pop).getByRole("button", { name: "Riavvia" })).toHaveFocus();
+  });
+
+  it("gives the focus back to the tile after the confirm", async () => {
+    renderWithClient(<ContainersCard />);
+    const pop = await openTile("emby");
+    await userEvent.click(within(pop).getByRole("button", { name: "Riavvia" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Annulla" }));
+    const card = screen.getByRole("region", { name: "Container" });
+    await waitFor(() => expect(tile(card, "emby")).toHaveFocus());
+  });
+
+  it("the tile says when it is restarting", async () => {
+    server.use(
+      http.post("/api/actions/container-restart", async () => {
+        await delay(300);
+        return HttpResponse.json(restartResult);
+      }),
+    );
+    renderWithClient(<ContainersCard />);
+    const pop = await openTile("emby");
+    await userEvent.click(within(pop).getByRole("button", { name: "Riavvia" }));
+    await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Riavvia" }));
+    const card = screen.getByRole("region", { name: "Container" });
+    await waitFor(() => expect(tile(card, "emby")).toHaveAccessibleName(/^emby, \w+, riavvio in corso/));
+  });
+
+  it("the tile shows the update during 'Aggiorna tutte' too", async () => {
+    serveJob(imagesJobRunning.id, imagesJobRunning);
+    sessionStorage.setItem(JOB_STORAGE_KEY, JSON.stringify({ id: imagesJobRunning.id, kind: "images", title: "Aggiornamento delle immagini" }));
+    renderWithClient(<ContainersCard />);
+    const card = await screen.findByRole("region", { name: "Container" });
+    await waitFor(() => expect(within(tile(card, "emby")).getByText("aggiornamento…")).toBeInTheDocument());
+    expect(tile(card, "emby")).toHaveAccessibleName(/aggiornamento in corso/);
+    expect(within(tile(card, "plex")).queryByText("aggiornamento…")).not.toBeInTheDocument();
+  });
+
+  it("the popover translates the Docker status", async () => {
+    renderWithClient(<ContainersCard />);
+    const pop = await openTile("emby");
+    expect(within(pop).queryByText(/^Up /)).not.toBeInTheDocument();
+    expect(within(pop).getByText(/^attivo da /)).toBeInTheDocument();
+  });
+
+  it("translates Docker status texts", () => {
+    expect(dockerStatusIt("Up 3 days (healthy)")).toBe("attivo da 3 giorni");
+    expect(dockerStatusIt("Up 1 hour (healthy)")).toBe("attivo da 1 ora");
+    expect(dockerStatusIt("Up 5 minutes (health: starting)")).toBe("attivo da 5 minuti");
+    expect(dockerStatusIt("Up About an hour")).toBe("attivo da circa un'ora");
+    expect(dockerStatusIt("Up Less than a second")).toBe("attivo da meno di un secondo");
+    expect(dockerStatusIt("Exited (0) 2 weeks ago")).toBe("uscito (codice 0) 2 settimane fa");
+    expect(dockerStatusIt("Restarting (1) 10 seconds ago")).toBe("in riavvio (codice 1) 10 secondi fa");
+    expect(dockerStatusIt("Up 2 days (Paused)")).toBe("in pausa, attivo da 2 giorni");
+    expect(dockerStatusIt("Created")).toBe("creato");
+    expect(dockerStatusIt("Removal In Progress")).toBe("Removal In Progress");
   });
 });
