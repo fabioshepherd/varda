@@ -99,24 +99,28 @@ Successo: in 5 secondi dall'apertura sa se c'è qualcosa da fare; ogni operazion
 - TanStack Query per i dati: aggiornamento automatico ogni 30 s, pulsante "aggiorna ora", ora dell'ultimo aggiornamento visibile.
 - Interfaccia con **HeroUI v3** (`@heroui/react`, basato su React Aria e Tailwind CSS v4) [F]; la qualità di UX e UI è un requisito [F]. Lo sviluppo usa le skill ufficiali `heroui-react`/`heroui-theming` e il server MCP `@heroui/react-mcp`. [F]
 - Grafici dello storico con una libreria leggera (uPlot o equivalente), con i colori del tema HeroUI. [C]
-- Desktop first, griglia di blocchi che vanno a capo; striscia "Da fare" in cima. Layout come nello schizzo approvato nei requisiti [F], qui riportato (la voce "1 import fallito" diventa "torrent in errore", vedi §6.2):
+- Desktop first. **Organizzazione rivista con Fabio dopo la prima versione (12/12/2026), che risultava "molto confusionaria"** [F]:
+  - **Schede in alto** [F]: `Panoramica` · `Sicurezza` · `Firewall` · `Storico`. L'intestazione (BadServer, utente, "aggiornato HH:MM", Aggiorna) e la striscia "Da fare" restano visibili sopra le schede, su tutte. Un elemento della striscia porta alla scheda e al blocco giusti. La scheda attiva sta nell'indirizzo (`#sicurezza`), così il tasto indietro e un segnalibro funzionano. [C]
+  - **Panoramica = tutto in una pagina** [F], con solo ciò che Fabio usa spesso [F]: stato della Pi, download e aggiunta magnet, container (riavvio e **aggiornamento dell'immagine del singolo container**), aggiornamenti apt e immagini, riavvio della Pi. Sicurezza e rete, firewall e storico/registro hanno la loro scheda.
+  - **Stile calmo e arioso** [F]: pochi numeri grandi e leggibili, molto spazio, colori solo per gli stati (verde/ambra/rosso), niente tabelle dense in Panoramica; i dettagli secondari (nome immagine, IP, versioni) in un `Tooltip` o in una riga espandibile. Ciò che funziona occupa poco (una riga), ciò che richiede attenzione si vede. [C]
+  - Niente buchi: i blocchi di una riga hanno altezza coerente; le liste lunghe mostrano i primi elementi e "mostra tutti". [C]
 
 ```
-┌ BadServer ──────────────────────────────── pi@ · aggiornato 12:43 ┐
-│ ⚠ DA FARE: 61 aggiornamenti apt (toccano Docker) · disco 87% · 1 torrent in errore │
-├───────────────┬───────────────┬───────────────┬──────────────────────┤
-│ Sistema       │ Container     │ Download      │ Aggiungi magnet      │
-│ SoC 52 °C     │ ● emby        │ Film X  64%   │ [magnet:?…        ]  │
-│ throttled ok  │ ● qbittorrent↻│ 2,1 MB/s      │ (•) Film ( ) Serie   │
-│ uptime 12 g   │ ○ altro    ↻  │               │ [Aggiungi]           │
-├───────────────┼───────────────┴───────────────┼──────────────────────┤
-│ Aggiornamenti │ Sicurezza e rete              │ Firewall             │
-│ apt: 61  [▶]  │ loggati: pi (Mac, ts)    │ 22/tcp  LAN  🔒       │
-│ immagini: 3   │ SSH falliti 24h: 0            │ tailscale0   🔒      │
-│ [Riavvia Pi]  │ porte in ascolto · tailnet    │ + nuova regola       │
-└───────────────┴───────────────────────────────┴──────────────────────┘
+┌ BadServer ─────────────────────────────────── fabio · aggiornato 12:43 [Aggiorna] ┐
+│ ⚠ Da fare: 61 aggiornamenti apt (toccano Docker) · disco 87% · 1 torrent in errore │
+│ [Panoramica]  Sicurezza   Firewall   Storico                                       │
+├───────────────────────────────────────────────────────────────────────────────────┤
+│  52 °C SoC      77 % disco (900 GB liberi)      alimentazione ok      su da 12 g   │
+├──────────────────────────────────────────┬────────────────────────────────────────┤
+│ Download                    ↓ 2,1 MB/s   │ Container                 6 su 8 ok    │
+│ [magnet:?…                ] Film|Serie [+]│ ● emby                  [↻] [⬆ aggiorna]│
+│ Film X        ██████░░░  64 %  30 min    │ ● qbittorrent  non sano  [↻]            │
+│ Serie Y       ██████████ in condivisione │ ○ filebrowser  fermo     [↻]            │
+├──────────────────────────────────────────┼────────────────────────────────────────┤
+│ Aggiornamenti                            │ Pi                                     │
+│ apt: 61 pacchetti (toccano Docker) [Aggiorna]  immagini: 3 [Aggiorna tutte] │ [Riavvia]│
+└──────────────────────────────────────────┴────────────────────────────────────────┘
 ```
-  Lo storico (§7) sta in una fila di blocchi sotto, o si apre dal blocco interessato. [C]
 
 ## 6. Funzioni
 
