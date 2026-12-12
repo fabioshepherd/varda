@@ -1,5 +1,5 @@
-import { useQuery } from "@tanstack/react-query";
-import { ApiError, apiGet } from "./client";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ApiError, apiGet, apiPost } from "./client";
 import type { Me, Overview, Unavailable } from "./types";
 
 export const overviewKey = ["overview"] as const;
@@ -11,12 +11,27 @@ export function shouldRetry(failureCount: number, error: unknown): boolean {
   return failureCount < 2;
 }
 
-export function useOverview() {
+/** Aggiornamento automatico della panoramica (piano: ogni 30 s). */
+export const OVERVIEW_REFETCH_MS = 30_000;
+
+export function useOverview(refetchInterval: number = OVERVIEW_REFETCH_MS) {
   return useQuery({
     queryKey: overviewKey,
     queryFn: () => apiGet<Overview>("/overview"),
-    refetchInterval: 30_000,
+    refetchInterval,
     refetchOnWindowFocus: true,
+  });
+}
+
+/**
+ * Azione che cambia qualcosa (Task 14–15): POST JSON a `/api<path>`, poi panoramica da
+ * rileggere, sia in caso di successo sia di errore (lo stato può essere cambiato comunque).
+ */
+export function useApiMutation<TResult, TBody = Record<string, unknown>>(path: string) {
+  const client = useQueryClient();
+  return useMutation<TResult, unknown, TBody>({
+    mutationFn: (body) => apiPost<TResult>(path, body),
+    onSettled: () => client.invalidateQueries({ queryKey: overviewKey }),
   });
 }
 

@@ -1,7 +1,8 @@
 import { Alert, Chip, Skeleton, Table, Tooltip } from "@heroui/react";
-import { useOverviewPart } from "../api/queries";
-import type { DockerBypass, UfwRule } from "../api/types";
+import { useOverview, useOverviewPart } from "../api/queries";
+import type { DockerBypass, FirewallStatus, UfwRule } from "../api/types";
 import { BlockCard, PartView, SectionTitle } from "../components/Card";
+import { useNow } from "../components/RelativeTime";
 
 const ACTION: Record<string, { label: string; color: "default" | "danger" | "warning" }> = {
   ALLOW: { label: "consenti", color: "default" },
@@ -23,6 +24,34 @@ function LockMark() {
   );
 }
 
+/** Chiave per contenuto: i numeri di ufw cambiano quando si aggiunge o toglie una regola. */
+function ruleKey(r: UfwRule): string {
+  return [r.action, r.direction, r.to, r.source, r.interface ?? "", r.v6 ? "v6" : "v4", r.comment ?? ""].join("|");
+}
+
+type Pending = NonNullable<FirewallStatus["pending"]>;
+
+/**
+ * Conto alla rovescia dal vivo: scadenza = `generated_at` + `seconds_left` (orologio della Pi
+ * quando ha risposto), aggiornata ogni secondo. A zero non mostra numeri vecchi.
+ */
+function PendingAlert({ pending, generatedAt }: { pending: Pending; generatedAt: number }) {
+  const now = useNow(1_000);
+  const deadlineMs = (generatedAt + pending.seconds_left) * 1000;
+  const left = Math.ceil((deadlineMs - now) / 1000);
+  return (
+    <Alert status="danger">
+      <Alert.Indicator />
+      <Alert.Content>
+        <Alert.Title>Modifica in attesa di conferma</Alert.Title>
+        <Alert.Description>
+          {pending.description}: {left > 0 ? `annullamento automatico tra ${left} s.` : "annullamento in corso…"}
+        </Alert.Description>
+      </Alert.Content>
+    </Alert>
+  );
+}
+
 function RulesTable({ rules }: { rules: UfwRule[] }) {
   return (
     <Table variant="secondary" className="table-root--compact">
@@ -40,7 +69,7 @@ function RulesTable({ rules }: { rules: UfwRule[] }) {
             {rules.map((r) => {
               const action = ACTION[r.action] ?? { label: r.action.toLowerCase(), color: "default" as const };
               return (
-                <Table.Row key={r.number} id={r.number}>
+                <Table.Row key={ruleKey(r)} id={ruleKey(r)}>
                   <Table.Cell className="text-muted tabular-nums">{r.number}</Table.Cell>
                   <Table.Cell>
                     <span className="font-medium">{r.to}</span>
@@ -127,6 +156,7 @@ const skeleton = (
 
 export function FirewallCard() {
   const part = useOverviewPart("firewall");
+  const generatedAt = useOverview().data?.generated_at ?? 0;
   return (
     <BlockCard
       block="firewall"
@@ -149,17 +179,7 @@ export function FirewallCard() {
       <PartView part={part} skeleton={skeleton}>
         {(fw) => (
           <>
-            {fw.pending && (
-              <Alert status="danger">
-                <Alert.Indicator />
-                <Alert.Content>
-                  <Alert.Title>Modifica in attesa di conferma</Alert.Title>
-                  <Alert.Description>
-                    {fw.pending.description}: annullamento automatico tra {fw.pending.seconds_left} s.
-                  </Alert.Description>
-                </Alert.Content>
-              </Alert>
-            )}
+            {fw.pending && <PendingAlert pending={fw.pending} generatedAt={generatedAt} />}
             <RulesTable rules={fw.rules} />
             <BypassTable items={fw.docker_bypass} />
           </>

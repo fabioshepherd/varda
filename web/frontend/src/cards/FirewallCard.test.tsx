@@ -1,5 +1,8 @@
-import { screen, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { act, screen, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { FirewallStatus } from "../api/types";
+import { overview, overviewWith } from "../test/fixtures";
+import { serveOverview } from "../test/handlers";
 import { renderWithClient } from "../test/render";
 import { FirewallCard } from "./FirewallCard";
 
@@ -18,5 +21,29 @@ describe("FirewallCard", () => {
     const bypass = within(card).getByRole("grid", { name: "Porte dei container (non governate da ufw)" });
     expect(within(bypass).getByText("dockge")).toBeInTheDocument();
     expect(within(bypass).getByText("5001/tcp")).toBeInTheDocument();
+  });
+});
+
+describe("FirewallCard pending change", () => {
+  afterEach(() => vi.useRealTimers());
+
+  it("counts down live and never shows a stale number", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const now = Date.UTC(2026, 11, 12, 12, 0, 0);
+    vi.setSystemTime(now);
+    const fw = overview.firewall as FirewallStatus;
+    serveOverview(
+      overviewWith({
+        generated_at: now / 1000,
+        firewall: { ...fw, pending: { deadline: now / 1000 + 5, audit_id: 7, description: "apri 8082/tcp", seconds_left: 5 } },
+      }),
+    );
+    renderWithClient(<FirewallCard />);
+    expect(await screen.findByText(/annullamento automatico tra 5 s/)).toBeInTheDocument();
+    await act(() => vi.advanceTimersByTimeAsync(2_000));
+    expect(screen.getByText(/annullamento automatico tra 3 s/)).toBeInTheDocument();
+    await act(() => vi.advanceTimersByTimeAsync(4_000));
+    expect(screen.getByText(/annullamento in corso…/)).toBeInTheDocument();
+    expect(screen.queryByText(/tra -?\d+ s/)).not.toBeInTheDocument();
   });
 });

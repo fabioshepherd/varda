@@ -43,3 +43,19 @@ describe("client", () => {
     expect(describeError(new ApiError(500, "boh"))).toEqual({ title: "Errore del server", detail: "boh" });
   });
 });
+
+describe("client success bodies", () => {
+  it("returns undefined for 204 and for an empty body", async () => {
+    server.use(http.post("/api/actions/a", () => new HttpResponse(null, { status: 204 })));
+    await expect(apiPost("/actions/a")).resolves.toBeUndefined();
+    server.use(http.post("/api/actions/b", () => new HttpResponse("", { status: 200 })));
+    await expect(apiPost("/actions/b")).resolves.toBeUndefined();
+  });
+
+  it("wraps a non-JSON success body in ApiError", async () => {
+    server.use(http.get("/api/overview", () => new HttpResponse("<html>proxy</html>", { status: 200 })));
+    const err = await apiGet("/overview").catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ApiError);
+    expect(err).toMatchObject({ status: 200, detail: "risposta non valida dal server" });
+  });
+});

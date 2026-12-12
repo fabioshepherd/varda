@@ -86,8 +86,8 @@ function Access({ sec }: { sec: SecurityStatus }) {
               <Table.Column className="w-24">Quando</Table.Column>
             </Table.Header>
             <Table.Body renderEmptyState={() => <p className="py-2 text-sm text-muted">Nessun accesso SSH recente.</p>}>
-              {sec.ssh_recent.map((e) => (
-                <Table.Row key={`${e.ts}-${e.source_ip}-${e.user}`} id={`${e.ts}-${e.source_ip}-${e.user}`}>
+              {sec.ssh_recent.map((e, i) => (
+                <Table.Row key={`${i}-${e.ts}-${e.source_ip}-${e.user}`} id={`${i}-${e.ts}-${e.source_ip}-${e.user}`}>
                   <Table.Cell>
                     <span className="block font-medium">{e.user}</span>
                     <span className="block text-xs text-muted tabular-nums">{e.source_ip}</span>

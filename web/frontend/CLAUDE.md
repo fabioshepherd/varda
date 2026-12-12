@@ -13,7 +13,9 @@ React 19 + Vite 8 + TypeScript, **HeroUI v3** (`@heroui/react` 3.2.x, React Aria
 ## Convenzioni
 - Testi dell'interfaccia in italiano; codice e identificatori in inglese. Numeri e tempi solo da `src/format.ts` (it-IT: "2,1 MB/s", "52 °C", "12 g 3 h").
 - Dati solo tramite gli hook di `src/api/queries.ts` (`useOverview`, `useMe`, `useOverviewPart`); chiamate solo con `apiGet`/`apiPost` di `src/api/client.ts` (errori → `ApiError(status, detail)`; 502/504 = "agente non disponibile", 403 = "accesso non consentito").
+- Azioni (Task 14–15): `useApiMutation(path)` in `queries.ts` (POST JSON, poi rilegge la panoramica); pulsanti nello slot `actions` di `BlockCard`. Intervallo di aggiornamento: `OVERVIEW_REFETCH_MS` / parametro di `useOverview`.
 - Tipi solo da `src/api/schema.d.ts`, generato (`npm run gen:api`, che esporta prima `agent/openapi.json`); alias in `src/api/types.ts`. Non modificare `schema.d.ts` a mano; rigenerarlo dopo ogni modifica alle rotte dell'agente e versionarlo.
+- Titoli: `h1` BadServer, `h2` blocchi (`Card.Title` reso come `h2`), `h3` sezioni (`SectionTitle`); niente livelli saltati (test in `App.test.tsx`).
 - Ogni blocco è un `BlockCard` (`src/components/Card.tsx`, regione `blocco-<block>`, titolo `titolo-<block>` con `tabIndex=-1`) e ogni parte passa da `PartView`: quattro stati obbligatori (caricamento con `Skeleton` a forma del contenuto, vuoto, errore, non disponibile con `Unavailable`) più `null` = "non ancora calcolato".
 - Valori di `block` (striscia "Da fare"): `sistema`, `container`, `download`, `aggiornamenti`, `sicurezza`, `firewall`.
 - Ordine dei blocchi come nello schizzo della spec §5.5; griglia `repeat(auto-fill, minmax(280px, 1fr))`.

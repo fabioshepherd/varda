@@ -16,6 +16,8 @@ interface BlockCardProps {
   description?: ReactNode;
   /** Almeno una parte sta ancora caricando. */
   busy?: boolean;
+  /** Pulsanti del blocco (Task 14–15), in fondo alla card. */
+  actions?: ReactNode;
   className?: string;
   children: ReactNode;
 }
@@ -24,7 +26,7 @@ interface BlockCardProps {
  * Cornice di un blocco della panoramica: regione con nome (il titolo), raggiungibile dalla
  * striscia "Da fare" tramite `blocco-<block>`; il titolo riceve il focus (`tabIndex=-1`).
  */
-export function BlockCard({ block, title, description, busy, className, children }: BlockCardProps) {
+export function BlockCard({ block, title, description, busy, actions, className, children }: BlockCardProps) {
   const headingId = blockHeadingId(block);
   return (
     <Card
@@ -38,12 +40,17 @@ export function BlockCard({ block, title, description, busy, className, children
       )}
     >
       <Card.Header>
-        <Card.Title id={headingId} tabIndex={-1} className="rounded-sm text-base font-semibold outline-none focus-visible:focus-ring">
+        <Card.Title
+          id={headingId}
+          tabIndex={-1}
+          render={(props) => <h2 {...props} />}
+          className="rounded-sm text-base font-semibold outline-none focus-visible:focus-ring">
           {title}
         </Card.Title>
         {description !== undefined && <Card.Description>{description}</Card.Description>}
       </Card.Header>
       <Card.Content className="flex min-w-0 flex-col gap-4">{children}</Card.Content>
+      {actions !== undefined && <Card.Footer className="flex flex-wrap gap-2">{actions}</Card.Footer>}
     </Card>
   );
 }
@@ -85,9 +92,9 @@ export function PartView<T>({ part, skeleton, isEmpty, empty, pending, children 
 /** Titolo di una sezione dentro un blocco. */
 export function SectionTitle({ id, children }: { id?: string; children: ReactNode }) {
   return (
-    <h4 id={id} className="text-xs font-medium tracking-wide text-muted uppercase">
+    <h3 id={id} className="text-xs font-medium tracking-wide text-muted uppercase">
       {children}
-    </h4>
+    </h3>
   );
 }
 

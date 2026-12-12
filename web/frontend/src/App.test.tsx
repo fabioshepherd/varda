@@ -30,3 +30,13 @@ describe("App", () => {
     expect(await within(await screen.findByRole("alert")).findByText("Accesso non consentito")).toBeInTheDocument();
   });
 });
+
+describe("App headings", () => {
+  it("never skips a heading level", async () => {
+    renderWithClient(<App />);
+    await screen.findByRole("grid", { name: "Container" });
+    const levels = [...document.querySelectorAll("h1,h2,h3,h4,h5,h6")].map((h) => Number(h.tagName[1]));
+    expect(levels[0]).toBe(1);
+    for (let i = 1; i < levels.length; i++) expect(levels[i]! - levels[i - 1]!).toBeLessThanOrEqual(1);
+  });
+});

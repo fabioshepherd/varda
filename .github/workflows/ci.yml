@@ -46,3 +46,9 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+      - name: Nessuna intestazione Tailscale nel bundle
+        run: |
+          if grep -r "Tailscale-User" dist; then
+            echo "Il bundle contiene intestazioni Tailscale: il proxy di sviluppo è finito nella build" >&2
+            exit 1
+          fi

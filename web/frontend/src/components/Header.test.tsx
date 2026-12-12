@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
 import { overview } from "../test/fixtures";
-import { server } from "../test/handlers";
+import { failOverview, server } from "../test/handlers";
 import { renderWithClient } from "../test/render";
 import { formatClock } from "../format";
 import { Header } from "./Header";
@@ -31,5 +31,11 @@ describe("Header", () => {
     await waitFor(() => expect(calls).toBe(1));
     await userEvent.click(screen.getByRole("button", { name: "Aggiorna" }));
     await waitFor(() => expect(calls).toBe(2));
+  });
+
+  it("says 'mai aggiornato' when the first load fails", async () => {
+    failOverview(502, "agente non raggiungibile");
+    renderWithClient(<Header />);
+    expect(await screen.findByText("mai aggiornato")).toBeInTheDocument();
   });
 });

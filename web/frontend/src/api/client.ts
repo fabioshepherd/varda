@@ -25,7 +25,14 @@ async function request<T>(method: "GET" | "POST", path: string, body?: unknown):
     throw new ApiError(0, "il server della dashboard non risponde");
   }
   if (!res.ok) throw new ApiError(res.status, await readDetail(res));
-  return (await res.json()) as T;
+  if (res.status === 204) return undefined as T;
+  const text = await res.text();
+  if (text.trim() === "") return undefined as T;
+  try {
+    return JSON.parse(text) as T;
+  } catch {
+    throw new ApiError(res.status, "risposta non valida dal server");
+  }
 }
 
 async function readDetail(res: Response): Promise<string> {

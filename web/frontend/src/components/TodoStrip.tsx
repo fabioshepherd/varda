@@ -4,10 +4,11 @@ import { useOverview } from "../api/queries";
 import type { TodoLevel } from "../api/types";
 import { blockElementId, blockHeadingId } from "./Card";
 
-const LEVEL: Record<TodoLevel, { color: "danger" | "warning" | "default"; label: string }> = {
-  critico: { color: "danger", label: "critico" },
-  avviso: { color: "warning", label: "avviso" },
-  info: { color: "default", label: "informazione" },
+/** Colore e segno visibile per livello: il colore da solo non basta. */
+const LEVEL: Record<TodoLevel, { color: "danger" | "warning" | "default"; label: string; mark: string }> = {
+  critico: { color: "danger", label: "critico", mark: "‼" },
+  avviso: { color: "warning", label: "avviso", mark: "!" },
+  info: { color: "default", label: "informazione", mark: "" },
 };
 
 const HIGHLIGHT_MS = 1600;
@@ -56,7 +57,12 @@ export function TodoStrip() {
                   onPress={() => goToBlock(item.block)}
                 >
                   <Chip color={LEVEL[item.level].color} variant="soft">
-                    {item.text}
+                    {LEVEL[item.level].mark && (
+                      <span aria-hidden="true" className="ps-0.5 font-bold">
+                        {LEVEL[item.level].mark}
+                      </span>
+                    )}
+                    <Chip.Label>{item.text}</Chip.Label>
                   </Chip>
                 </AriaButton>
               </li>
