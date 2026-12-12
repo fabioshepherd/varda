@@ -1,0 +1,182 @@
+# Dashboard di BadServer — design
+
+Data: 12/12/2026 · Fonte dei requisiti: "Dashboard di BadServer — requisiti (12/12/2026)", raccolti in chat con Fabio.
+Legenda: **[F]** deciso da Fabio · **[C]** scelta di Claude, correggibile.
+
+## 1. Perché
+
+Fabio vuole aprire una pagina e vedere subito lo stato di BadPi/BadServer (Raspberry Pi 4, 4 GB, con Emby e qBittorrent) e cosa richiede il suo intervento, e lanciare le operazioni di tutti i giorni (magnet, aggiornamenti, riavvii, firewall) senza passare da SSH o dalla chat con Claude. [F]
+
+Successo: in 5 secondi dall'apertura sa se c'è qualcosa da fare; ogni operazione ricorrente si fa in due clic con conferma; non può chiudersi fuori dal server.
+
+## 2. Obiettivi, non-obiettivi, anti-obiettivi
+
+**Obiettivi (prima versione)**
+- Stato di sistema, container, download, aggiornamenti, sicurezza e rete (sola lettura).
+- Striscia "Da fare" in cima con tutte le segnalazioni.
+- Comandi da elenco chiuso: aggiungi magnet, aggiornamenti apt e immagini, riavvio container e Pi, regole firewall.
+- Storico essenziale (90 giorni).
+- Installabile come pacchetto nello stack ("tipo Homepage"). [F]
+
+**Non-obiettivi** [F]: chat con LLM locale (dopo, ma il design non deve impedirla); notifiche di qualsiasi tipo; più utenti o ruoli; accesso da Internet.
+
+**Anti-obiettivi** (fallimento anche se "funziona")
+- Qualunque modo di eseguire comandi arbitrari dalla dashboard.
+- Codice con privilegi root raggiungibile dalla rete.
+- Fabio che si chiude fuori dal server per una regola firewall.
+- Dashboard che appesantisce la Pi al punto da disturbare Emby o le ricodifiche.
+- Azioni scritte due volte (una per la dashboard, una per il server MCP).
+
+## 3. Vincoli
+
+- Accesso solo tramite Tailscale, anche da casa: nessuna porta della dashboard aperta sulla LAN. [F: "se Tailscale può avere un senso di autenticazione ok usiamolo"]
+- Mai esposta su Internet: niente port forwarding, Funnel, tunnel pubblici. [F]
+- Un solo utente ammesso: il login Tailscale di Fabio. [F]
+- **Niente Radarr né Sonarr**: non ci sono e non vanno aggiunti. [F] Questo sostituisce il §6 dei requisiti sull'import via Radarr/Sonarr.
+- Segreti in `/etc/mcp-homeserver.env` (root, chmod 600), come per il server MCP.
+- La dashboard non modifica sé stessa; Claude Code resta il canale di sviluppo.
+- Frontend React. [F]
+- Hardware condiviso con Emby: budget indicativo [C] ≤ 100 MB RAM per il container web e ≤ 60 MB per l'agente, CPU trascurabile a riposo.
+
+## 4. Approcci considerati
+
+| | Strada | Pro | Contro |
+|---|---|---|---|
+| **A** | **Container web non privilegiato + agente root sull'host via socket Unix** | Niente root nella parte esposta; il container non ha né socket Docker né segreti; installabile con compose; l'agente è l'unico punto dove vivono le azioni, riusabile dal server MCP | Due pezzi da installare (immagine + servizio systemd) |
+| B | Tutto sull'host, utente normale + sudoers puntuali | Un solo processo, più leggero | Non è un pacchetto; il processo esposto può alzare i privilegi via sudo; sudoers con argomenti è fragile |
+| C | Container privilegiato o con socket Docker (anche con socket-proxy) | Un solo pezzo | È root mascherato; il socket Docker equivale a root sull'host |
+
+**Scelta: A.** [F] Ricerca a supporto: Tailscale Serve inietta l'identità e richiede che il servizio ascolti solo su localhost (docs Tailscale Serve); ufw non ha un'applicazione temporanea nativa e la pratica comune è un timer systemd programmato prima della modifica (bug Launchpad #1736127 e guide 2026), operazione che richiede root sull'host.
+
+## 5. Architettura
+
+```
+ Mac (Tailscale) ──HTTPS──► tailscale serve (host) ──► 127.0.0.1:8088
+                                                            │
+                                            ┌───────────────▼───────────────┐
+                                            │ container "badserver-dash"    │
+                                            │ utente non-root, nessun       │
+                                            │ socket Docker, nessun segreto │
+                                            │ FastAPI + React compilato     │
+                                            └───────────────┬───────────────┘
+                                                            │ /run/badserver-agent/agent.sock
+                                            ┌───────────────▼───────────────┐
+ server MCP (/home/pi/mcp-system) ────►│ badserver-agent (systemd,root)│──► ufw, apt, systemctl,
+                                            │ elenco chiuso di azioni       │    docker, vcgencmd,
+                                            │ storico in SQLite             │    journalctl, tailscale,
+                                            └───────────────────────────────┘    qBittorrent API
+```
+
+### 5.1 Ingresso e autenticazione
+- `tailscale serve` sull'host pubblica la dashboard sul nome della Pi nella tailnet in HTTPS e inoltra a `127.0.0.1:8088`. [C]
+- Il container pubblica la porta **solo** su `127.0.0.1` (Docker scavalca ufw sulle porte pubblicate su tutte le interfacce, quindi non va mai pubblicata su `0.0.0.0`).
+- Il backend accetta una richiesta solo se `Tailscale-User-Login` è uguale al login ammesso (configurato nel file env, non nel codice); altrimenti risponde 403. Serve scarta le intestazioni falsificate dall'esterno; dentro la Pi solo processi locali possono raggiungere `127.0.0.1:8088`, accettato come rischio residuo.
+- Limite noto: le intestazioni non ci sono per richieste da dispositivi con tag Tailscale; il Mac di Fabio non deve essere taggato.
+- Le richieste che cambiano qualcosa (POST) richiedono anche un controllo anti-CSRF (es. verifica di `Origin`/`Sec-Fetch-Site`). [C]
+
+### 5.2 Agente (`badserver-agent`)
+- Servizio systemd con privilegi root, in Python. Ascolta **solo** su un socket Unix `/run/badserver-agent/agent.sock`, gruppo dedicato `badserver`, permessi 660. Nessuna porta di rete.
+- Protocollo [C]: HTTP/JSON sul socket Unix (es. FastAPI/uvicorn con `--uds`), così container e server MCP usano lo stesso client. L'agente verifica il chiamante con `SO_PEERCRED` (uid/gid ammessi).
+- Espone un **elenco chiuso** di azioni, ciascuna con parametri validati (tipi e valori ammessi: nomi di container presi dalla lista reale, regole firewall con schema rigido, URI magnet con formato verificato). Nessun parametro finisce in una shell; i comandi si lanciano con lista di argomenti.
+- Legge i segreti (credenziali qBittorrent) da `/etc/mcp-homeserver.env`. Il container non vede nessun segreto.
+- Scrive il registro dei comandi e lo storico in SQLite in `/var/lib/badserver-agent/`.
+- Le operazioni lunghe (apt, pull immagini) girano come job: l'azione restituisce subito un id, il log e l'esito si leggono dopo. apt gira in un'unità transitoria `systemd-run` così sopravvive a un riavvio dell'agente o di Docker.
+
+### 5.3 Condivisione con il server MCP
+- Le azioni vivono in un solo pacchetto Python (nome di lavoro `badserver_azioni`) usato dall'agente.
+- Il server MCP esistente diventa un **client** dell'agente (stesso socket, stesso elenco di azioni) invece di avere una propria implementazione. Così le azioni root stanno in un posto solo e il server MCP smette di aver bisogno di privilegi propri per quelle operazioni.
+- **Prima di pianificare bisogna leggere** `/home/pi/mcp-system/` sulla Pi (linguaggio, azioni esistenti, come gira) e la bozza della sessione cloud precedente: non sono nel repo. La migrazione del server MCP a client è una fase separata, dopo la dashboard.
+
+### 5.4 Container web (`badserver-dash`)
+- Un'immagine sola: build multi-stage (Node per compilare il frontend, Python slim per il runtime), arm64. Gira come utente non root, filesystem in sola lettura, `cap_drop: ALL`, `no-new-privileges`. [C]
+- Backend FastAPI: autentica, fa da tramite verso l'agente, serve il frontend statico. Non ha logica privilegiata.
+- Monta il socket dell'agente; il gruppo del processo nel container coincide col gid `badserver` dell'host.
+- Lo spazio per la futura chat LLM: un nuovo router del backend e un nuovo blocco del frontend; nulla nel design lo impedisce.
+
+### 5.5 Frontend
+- Vite + React + TypeScript. [C]
+- TanStack Query per i dati: aggiornamento automatico ogni 30 s, pulsante "aggiorna ora", ora dell'ultimo aggiornamento visibile.
+- Grafici dello storico con una libreria leggera (uPlot o equivalente). [C]
+- Desktop first, griglia di blocchi che vanno a capo; striscia "Da fare" in cima. Layout come nello schizzo approvato nei requisiti [F], qui riportato (la voce "1 import fallito" diventa "torrent in errore", vedi §6.2):
+
+```
+┌ BadServer ──────────────────────────────── pi@ · aggiornato 12:43 ┐
+│ ⚠ DA FARE: 61 aggiornamenti apt (toccano Docker) · disco 87% · 1 torrent in errore │
+├───────────────┬───────────────┬───────────────┬──────────────────────┤
+│ Sistema       │ Container     │ Download      │ Aggiungi magnet      │
+│ SoC 52 °C     │ ● emby        │ Film X  64%   │ [magnet:?…        ]  │
+│ throttled ok  │ ● qbittorrent↻│ 2,1 MB/s      │ (•) Film ( ) Serie   │
+│ uptime 12 g   │ ○ altro    ↻  │               │ [Aggiungi]           │
+├───────────────┼───────────────┴───────────────┼──────────────────────┤
+│ Aggiornamenti │ Sicurezza e rete              │ Firewall             │
+│ apt: 61  [▶]  │ loggati: pi (Mac, ts)    │ 22/tcp  LAN  🔒       │
+│ immagini: 3   │ SSH falliti 24h: 0            │ tailscale0   🔒      │
+│ [Riavvia Pi]  │ porte in ascolto · tailnet    │ + nuova regola       │
+└───────────────┴───────────────────────────────┴──────────────────────┘
+```
+  Lo storico (§7) sta in una fila di blocchi sotto, o si apre dal blocco interessato. [C]
+
+## 6. Funzioni
+
+### 6.1 Sola lettura
+- **Sistema**: temperatura SoC, `get_throttled` decodificato (sottotensione/throttling ora e dall'avvio), uptime, carico, spazio su `/mnt/badhd`.
+- **Container**: tutti quelli in esecuzione sull'host, con stato (avviato, fermo, in errore, healthcheck).
+- **Download**: torrent di qBittorrent con nome, categoria, avanzamento, velocità, stato.
+- **Aggiornamenti**: pacchetti apt aggiornabili (simulazione, senza installare) con segnalazione se toccano Docker (`docker-ce`, `docker-ce-cli`, `containerd.io`, `docker-compose-plugin` o equivalenti); immagini dei container con una versione più recente nel registro (confronto del digest locale con quello remoto, senza scaricare). La lista apt si ricalcola al più ogni poche ore, non a ogni aggiornamento della pagina. [C]
+- **Sicurezza e rete**: regole ufw; porte in ascolto e processo che le apre; IP LAN e Tailscale; dispositivi della tailnet; utenti collegati ora; ultimi accessi SSH e tentativi falliti (24 h); utenti con uid 0 o nel gruppo sudo.
+
+### 6.2 "Da fare"
+Fonti e soglie [P dei requisiti, adattate]:
+- aggiornamenti apt in sospeso (evidenziando quelli che toccano Docker: "da fare tra un lotto di ricodifica e l'altro");
+- immagini aggiornabili;
+- container fermi, in errore o non sani;
+- disco `/mnt/badhd` ≥ 85% avviso, ≥ 95% critico;
+- throttling o sottotensione attivi o avvenuti dall'avvio;
+- SoC > 75 °C;
+- **torrent in errore o bloccati** (es. file mancanti, nessun avanzamento per molto tempo) — sostituisce "import fallito", che senza Radarr/Sonarr non esiste più;
+- accessi SSH falliti nelle ultime 24 h o accessi riusciti da IP mai visti;
+- modifica firewall in attesa di conferma (conto alla rovescia).
+
+### 6.3 Comandi
+Ogni comando che cambia qualcosa: conferma prima, esito e log dopo, voce nel registro.
+
+**Aggiungi magnet** [F]
+- Campo magnet incollato a mano + scelta Film / Serie.
+- L'agente aggiunge il torrent a qBittorrent con la categoria `film` o `serie`; le categorie hanno percorso di salvataggio `/mnt/badhd/movies` e `/mnt/badhd/tv`. [C]
+- Il download avviene in una cartella temporanea di qBittorrent (sul disco esterno, stesso filesystem) e qBittorrent lo sposta da solo nella cartella della categoria quando finisce. Il seed continua dalla posizione finale; nessuno rinomina o sposta i file dopo (rinominare romperebbe il seed). [C]
+- Limite noto: la cartella finale ha il nome del torrent; Emby di solito lo riconosce, ma per le serie l'organizzazione in cartelle `Serie/Stagione` non è garantita. Fuori dalla prima versione.
+- Le categorie e la cartella temporanea si configurano una volta in qBittorrent (via API all'installazione o a mano); l'agente controlla all'avvio che esistano e segnala in "Da fare" se mancano.
+- I torrent aggiunti in altro modo non vengono toccati.
+
+**Aggiornamenti**
+- apt: `apt-get update` + `upgrade` non interattivo, come job; avviso in conferma se tocca Docker.
+- Immagini: pull e ricreazione dei container dello stack con docker compose, per un singolo stack o tutti. Esclusi dashboard e agente (la dashboard non aggiorna sé stessa). [C]
+
+**Riavvii**
+- Un container fra quelli in esecuzione sull'host (escluso `badserver-dash`). [C]
+- La Pi intera, con doppia conferma. [C]
+
+**Firewall**
+- Vedere le regole; aggiungere ed eliminare regole con un modulo a schema fisso (azione allow/deny, porta o intervallo, protocollo, sorgente: LAN, tailscale0, IP/rete specifica). Niente testo libero.
+- **Regole bloccate**, non modificabili né eliminabili dalla dashboard: SSH dalla LAN, tutto il traffico in ingresso su `tailscale0` (da cui passa anche la dashboard). L'elenco è configurato nell'agente, non nel frontend.
+- **Anteprima**: prima di applicare, l'agente mostra le righe risultanti (`ufw --dry-run`).
+- **Annullamento automatico dopo 2 minuti**: l'agente salva una copia delle regole (`/etc/ufw/*.rules`), programma un timer systemd transitorio di 120 s che ripristina la copia e ricarica ufw, **poi** applica la modifica. "Tutto ok" dalla dashboard cancella il timer. Se l'agente o la Pi si riavviano nella finestra, all'avvio l'agente trova la modifica non confermata e ripristina. Una sola modifica in attesa alla volta.
+- Applicazioni, conferme e annullamenti automatici vanno nel registro.
+
+## 7. Storico
+- Raccolto dall'agente in SQLite [C]: temperatura SoC ogni minuto, spazio libero su `/mnt/badhd` ogni ora, temperatura dischi ogni 10 minuti quando disponibile (da `smartctl`; il blocco si nasconde se il dato non c'è).
+- Registro comandi: quando, cosa, parametri, esito, log (troncato).
+- Conservazione 90 giorni, pulizia giornaliera. Grafici: SoC 24 h / 7 g, disco 30 g, dischi 7 g.
+
+## 8. Pacchetto e installazione [C]
+- Repo con: `agent/` (pacchetto Python + unità systemd + script di installazione), `web/` (backend + frontend + Dockerfile), `compose.yaml` d'esempio, documentazione di installazione.
+- Immagine `badserver-dash` arm64 compilata da GitHub Actions e pubblicata su GHCR (si aggiunge allo stack come Homepage); in alternativa build locale sulla Pi.
+- Agente installato sull'host con uv in un ambiente dedicato; lo script crea gruppo, cartelle, unità systemd e configura `tailscale serve`.
+- Configurazione (login ammesso, soglie, regole bloccate, percorsi) in un file di configurazione dell'agente; segreti solo in `/etc/mcp-homeserver.env`.
+
+## 9. Lasciato a chi costruisce
+- Struttura interna dei pacchetti, nomi delle rotte, schema SQLite.
+- Libreria CSS/componenti e grafici, purché leggera.
+- Come si interroga il registro per i digest delle immagini.
+- Dettagli di decodifica di `get_throttled`, parsing di journalctl, ss, ufw.
+- Strategia di test: le azioni dell'agente vanno testate con i comandi di sistema simulati; il flusso firewall (applica → timer → ripristino) va testato a fondo, anche il caso di riavvio dell'agente nella finestra.
