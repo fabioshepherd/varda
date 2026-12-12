@@ -5,7 +5,7 @@ Legenda: **[F]** deciso da Fabio · **[C]** scelta di Claude, correggibile.
 
 ## 1. Perché
 
-Fabio vuole aprire una pagina e vedere subito lo stato di BadPi/BadServer (Raspberry Pi 4, 4 GB, con Emby e qBittorrent) e cosa richiede il suo intervento, e lanciare le operazioni di tutti i giorni (magnet, aggiornamenti, riavvii, firewall) senza passare da SSH o dalla chat con Claude. [F]
+Fabio vuole aprire una pagina e vedere subito lo stato di BadPi/BadServer (Raspberry Pi 4, 4 GB, Debian 13; oggi ci girano Emby, Plex, qBittorrent, Homepage, Dockge, Filebrowser) e cosa richiede il suo intervento, e lanciare le operazioni di tutti i giorni (magnet, aggiornamenti, riavvii, firewall) senza passare da SSH o dalla chat con Claude. [F]
 
 Successo: in 5 secondi dall'apertura sa se c'è qualcosa da fare; ogni operazione ricorrente si fa in due clic con conferma; non può chiudersi fuori dal server.
 
@@ -31,12 +31,12 @@ Successo: in 5 secondi dall'apertura sa se c'è qualcosa da fare; ogni operazion
 
 - Accesso solo tramite Tailscale, anche da casa: nessuna porta della dashboard aperta sulla LAN. [F: "se Tailscale può avere un senso di autenticazione ok usiamolo"]
 - Mai esposta su Internet: niente port forwarding, Funnel, tunnel pubblici. [F]
-- Un solo utente ammesso: il login Tailscale di Fabio. [F]
+- Un solo utente ammesso: il login Tailscale di Fabio (tutti i dispositivi della tailnet sono suoi; il login sta nella configurazione, non nel codice). [F]
 - **Niente Radarr né Sonarr**: non ci sono e non vanno aggiunti. [F] Questo sostituisce il §6 dei requisiti sull'import via Radarr/Sonarr.
-- Segreti in `/etc/mcp-homeserver.env` (root, chmod 600), come per il server MCP.
+- Segreti in `/etc/mcp-homeserver.env` (root, chmod 600), come previsto per il server MCP. Il file oggi non esiste sulla Pi: lo crea lo script di installazione dell'agente.
 - La dashboard non modifica sé stessa; Claude Code resta il canale di sviluppo.
 - Frontend React. [F]
-- Hardware condiviso con Emby: budget indicativo [C] ≤ 100 MB RAM per il container web e ≤ 60 MB per l'agente, CPU trascurabile a riposo.
+- Hardware condiviso con Emby e Plex: budget indicativo [C] ≤ 100 MB RAM per il container web e ≤ 60 MB per l'agente, CPU trascurabile a riposo.
 
 ## 4. Approcci considerati
 
@@ -85,7 +85,7 @@ Successo: in 5 secondi dall'apertura sa se c'è qualcosa da fare; ogni operazion
 ### 5.3 Condivisione con il server MCP
 - Le azioni vivono in un solo pacchetto Python (nome di lavoro `badserver_azioni`) usato dall'agente.
 - Il server MCP esistente diventa un **client** dell'agente (stesso socket, stesso elenco di azioni) invece di avere una propria implementazione. Così le azioni root stanno in un posto solo e il server MCP smette di aver bisogno di privilegi propri per quelle operazioni.
-- **Prima di pianificare bisogna leggere** `/home/pi/mcp-system/` sulla Pi (linguaggio, azioni esistenti, come gira) e la bozza della sessione cloud precedente: non sono nel repo. La migrazione del server MCP a client è una fase separata, dopo la dashboard.
+- Il codice del server MCP (`/home/pi/mcp-system/`) e la bozza della sessione precedente non sono disponibili qui; `/etc/mcp-homeserver.env` non esiste sulla Pi. Quindi l'agente nasce come **casa unica delle azioni** con un'API pensata per essere usata anche da un client MCP; il collegamento del server MCP all'agente è una fase separata, dopo la dashboard. [C]
 
 ### 5.4 Container web (`badserver-dash`)
 - Un'immagine sola: build multi-stage (Node per compilare il frontend, Python slim per il runtime), arm64. Gira come utente non root, filesystem in sola lettura, `cap_drop: ALL`, `no-new-privileges`. [C]
@@ -143,14 +143,15 @@ Ogni comando che cambia qualcosa: conferma prima, esito e log dopo, voce nel reg
 **Aggiungi magnet** [F]
 - Campo magnet incollato a mano + scelta Film / Serie.
 - L'agente aggiunge il torrent a qBittorrent con la categoria `film` o `serie`; le categorie hanno percorso di salvataggio `/mnt/badhd/movies` e `/mnt/badhd/tv`. [C]
-- Il download avviene in una cartella temporanea di qBittorrent (sul disco esterno, stesso filesystem) e qBittorrent lo sposta da solo nella cartella della categoria quando finisce. Il seed continua dalla posizione finale; nessuno rinomina o sposta i file dopo (rinominare romperebbe il seed). [C]
+- **Stato attuale della Pi**: il container `qbittorrent` (linuxserver, compose in `/home/pi/docker/qbittorrent`) monta solo `/mnt/badhd/download -> /downloads` (e la config). Va quindi modificato il suo compose aggiungendo `/mnt/badhd/movies -> /movies` e `/mnt/badhd/tv -> /tv`; i percorsi delle categorie sono quelli visti dal container (`/movies`, `/tv`). Lo spostamento a fine download tra due mount diversi diventa copia + cancellazione (stesso disco: qualche minuto per file grandi, serve spazio libero temporaneo pari al file). Alternativa scartata: un unico mount di `/mnt/badhd`, che darebbe a qBittorrent accesso anche alle configurazioni degli altri servizi. [C]
+- Il download avviene in una cartella temporanea di qBittorrent (`/downloads/incomplete`, sul disco esterno) e qBittorrent lo sposta da solo nella cartella della categoria quando finisce. Il seed continua dalla posizione finale; nessuno rinomina o sposta i file dopo (rinominare romperebbe il seed). [C]
 - Limite noto: la cartella finale ha il nome del torrent; Emby di solito lo riconosce, ma per le serie l'organizzazione in cartelle `Serie/Stagione` non è garantita. Fuori dalla prima versione.
 - Le categorie e la cartella temporanea si configurano una volta in qBittorrent (via API all'installazione o a mano); l'agente controlla all'avvio che esistano e segnala in "Da fare" se mancano.
 - I torrent aggiunti in altro modo non vengono toccati.
 
 **Aggiornamenti**
 - apt: `apt-get update` + `upgrade` non interattivo, come job; avviso in conferma se tocca Docker.
-- Immagini: pull e ricreazione dei container dello stack con docker compose, per un singolo stack o tutti. Esclusi dashboard e agente (la dashboard non aggiorna sé stessa). [C]
+- Immagini: pull e ricreazione con docker compose. Sulla Pi ogni servizio è un progetto compose in `/home/pi/docker/<nome>` (gestiti anche da Dockge): l'agente ricava i progetti dalle etichette compose dei container, aggiorna un progetto alla volta o tutti. Escluso il progetto della dashboard (la dashboard non aggiorna sé stessa). [C]
 
 **Riavvii**
 - Un container fra quelli in esecuzione sull'host (escluso `badserver-dash`). [C]
@@ -158,7 +159,8 @@ Ogni comando che cambia qualcosa: conferma prima, esito e log dopo, voce nel reg
 
 **Firewall**
 - Vedere le regole; aggiungere ed eliminare regole con un modulo a schema fisso (azione allow/deny, porta o intervallo, protocollo, sorgente: LAN, tailscale0, IP/rete specifica). Niente testo libero.
-- **Regole bloccate**, non modificabili né eliminabili dalla dashboard: SSH dalla LAN, tutto il traffico in ingresso su `tailscale0` (da cui passa anche la dashboard). L'elenco è configurato nell'agente, non nel frontend.
+- **Regole bloccate**, non modificabili né eliminabili dalla dashboard: le attuali `22 ALLOW IN 192.168.1.0/24` e `22 ALLOW IN 100.64.0.0/10` (SSH da LAN e da Tailscale). La dashboard non ha bisogno di regole ufw: `tailscale serve` riceve il traffico tramite tailscaled, non da una porta aperta. L'elenco è configurato nell'agente, non nel frontend; il confronto con le regole reali è sul contenuto, non sul numero (i numeri cambiano).
+- **Porte di Docker**: le porte pubblicate dai container su tutte le interfacce scavalcano ufw (Docker scrive le proprie regole iptables). Il blocco Firewall le mostra a parte, con l'avviso "non governata da ufw", così la vista non inganna. Le regole ufw esistenti per 32400 (Plex) e 8082 vanno lette con questo in mente.
 - **Anteprima**: prima di applicare, l'agente mostra le righe risultanti (`ufw --dry-run`).
 - **Annullamento automatico dopo 2 minuti**: l'agente salva una copia delle regole (`/etc/ufw/*.rules`), programma un timer systemd transitorio di 120 s che ripristina la copia e ricarica ufw, **poi** applica la modifica. "Tutto ok" dalla dashboard cancella il timer. Se l'agente o la Pi si riavviano nella finestra, all'avvio l'agente trova la modifica non confermata e ripristina. Una sola modifica in attesa alla volta.
 - Applicazioni, conferme e annullamenti automatici vanno nel registro.
@@ -170,8 +172,9 @@ Ogni comando che cambia qualcosa: conferma prima, esito e log dopo, voce nel reg
 
 ## 8. Pacchetto e installazione [C]
 - Repo con: `agent/` (pacchetto Python + unità systemd + script di installazione), `web/` (backend + frontend + Dockerfile), `compose.yaml` d'esempio, documentazione di installazione.
-- Immagine `badserver-dash` arm64 compilata da GitHub Actions e pubblicata su GHCR (si aggiunge allo stack come Homepage); in alternativa build locale sulla Pi.
-- Agente installato sull'host con uv in un ambiente dedicato; lo script crea gruppo, cartelle, unità systemd e configura `tailscale serve`.
+- Codice in questo repo (`fabioshepherd/project-pokedex`). [F]
+- Immagine `badserver-dash` arm64 compilata da GitHub Actions e pubblicata **pubblica** su GHCR, così la Pi la scarica senza token [F]; si aggiunge come progetto compose in `/home/pi/docker/badserver-dash`, come gli altri servizi.
+- Agente installato sull'host (Debian 13 trixie, aarch64, Python 3.13) con uv in un ambiente dedicato; lo script crea gruppo, cartelle, `/etc/mcp-homeserver.env`, unità systemd e configura `tailscale serve` (oggi nessuna configurazione serve attiva). Prerequisito da verificare: certificati HTTPS abilitati nella tailnet (console Tailscale, DNS → HTTPS); lo script lo controlla e si ferma con un messaggio chiaro se mancano.
 - Configurazione (login ammesso, soglie, regole bloccate, percorsi) in un file di configurazione dell'agente; segreti solo in `/etc/mcp-homeserver.env`.
 
 ## 9. Lasciato a chi costruisce
