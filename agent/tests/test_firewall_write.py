@@ -1009,3 +1009,30 @@ def test_ack_error_write_failure_is_500_and_keeps_error(cfg, ufw_dir, db, monkey
     assert e.value.status == 500
     assert fw.last_change(cfg).outcome == "errore"
     assert db.audit_list()[0].outcome == "errore"
+
+
+@pytest.mark.parametrize(
+    ("host_ip", "bypass"),
+    [
+        ("0.0.0.0", True),
+        ("::", True),
+        ("192.168.1.10", True),  # solo LAN, ma Docker scavalca comunque ufw
+        ("100.101.102.103", True),
+        ("fd7a:115c:a1e0::1", True),
+        ("127.0.0.1", False),
+        ("127.0.0.53", False),
+        ("::1", False),
+    ],
+)
+def test_docker_bypass_any_non_loopback_host_ip(cfg, host_ip: str, bypass: bool):
+    port = PublishedPort(
+        host_ip=host_ip, host_port=8096, container_port=8096, proto="tcp",
+        all_interfaces=host_ip in ("0.0.0.0", "::"),
+    )  # fmt: skip
+    c = Container(
+        name="emby", image="i", state="running", raw_state="running", health=None,
+        status_text="Up", project=None, project_dir=None, published=[port], restartable=True,
+    )  # fmt: skip
+    runner = make_runner({STATUS: RunResult(0, (FIXTURES / "ufw_status.txt").read_text(), "")})
+    st = fw.read_firewall(runner, cfg, [c], NOW)
+    assert bool(st.docker_bypass) is bypass

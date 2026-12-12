@@ -789,6 +789,15 @@ def recover_on_startup(
         logger.error("recupero firewall all'avvio non riuscito: %s", e)
 
 
+def bypasses_ufw(port: PublishedPort) -> bool:
+    """Una porta pubblicata da Docker su un indirizzo non di loopback scavalca ufw
+    (le regole di Docker in iptables vengono prima), non solo 0.0.0.0/::."""
+    try:
+        return not ipaddress.ip_address(port.host_ip).is_loopback
+    except ValueError:
+        return True  # indirizzo illeggibile: meglio segnalarlo
+
+
 def read_firewall(
     runner: Runner, cfg: Config, containers: list[Container], now: int
 ) -> FirewallStatus:
@@ -800,7 +809,7 @@ def read_firewall(
         DockerBypass(container=c.name, port=p)
         for c in containers
         for p in c.published
-        if p.all_interfaces
+        if bypasses_ufw(p)
     ]
     return FirewallStatus(
         active=active,
