@@ -6,11 +6,14 @@ import pytest
 from pokedex_azioni.config import Config, LockedRule
 from pokedex_azioni.containers import (
     DOCKER_PS,
+    Container,
     compose_projects,
     list_containers,
     parse_labels,
     parse_ports,
+    update_targets,
 )
+from pokedex_azioni.registry import ImageStatus
 from pokedex_azioni.runner import CommandTimeout, FakeRunner, RunResult, ToolMissing
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -151,3 +154,38 @@ def test_restartable_respects_excluded_project(cfg):
     out = _run(cfg, [_row("sidecar", Labels=labels), _row("other")])
     assert out["sidecar"].restartable is False
     assert out["other"].restartable is True
+
+
+def _img(image: str, update: bool = True, error: str | None = None) -> ImageStatus:
+    return ImageStatus(
+        image=image, local_digest=None, remote_digest=None,
+        update_available=update, error=error, checked_at=0,
+    )  # fmt: skip
+
+
+def test_update_targets_only_running_projects_with_updates(containers, cfg):
+    cfg = cfg.model_copy(update={"excluded_projects": ["pokedex"]})
+    images = [
+        _img("lscr.io/linuxserver/emby:latest"),
+        _img("filebrowser/filebrowser:latest"),  # progetto fermo: non si riaccende
+        _img("louislam/dockge:latest", update=False),
+        _img("lscr.io/linuxserver/plex:latest", error="registro non raggiungibile"),
+        _img("ghcr.io/example/pokedex:latest"),  # escluso
+        _img("alpine:3.20"),  # fuori da compose
+    ]
+    targets = update_targets(list(containers.values()), images, cfg)
+    assert targets == {"emby": "/home/pi/docker/emby"}
+
+
+def test_update_targets_project_running_through_another_container(cfg):
+    def c(name: str, image: str, state: str) -> Container:
+        return Container(
+            name=name, image=image, state=state, raw_state=state, health=None,
+            status_text="", project="media", project_dir="/srv/media", published=[],
+            restartable=True,
+        )  # fmt: skip
+
+    stopped_db = c("db", "postgres:16", "exited")
+    app = c("app", "example/app:1", "running")
+    assert update_targets([stopped_db, app], [_img("postgres:16")], cfg) == {"media": "/srv/media"}
+    assert update_targets([stopped_db], [_img("postgres:16")], cfg) == {}

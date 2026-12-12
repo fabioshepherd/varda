@@ -51,13 +51,18 @@ function AptAlert({ apt }: { apt: AptStatus }) {
   );
 }
 
-/** Progetti compose aggiornabili da qui (container `restartable` con progetto noto), per immagine. */
+/**
+ * Progetti compose aggiornabili da qui, per immagine: container `restartable` con progetto noto
+ * e almeno un container del progetto acceso (un progetto fermo apposta non si riaccende con
+ * `up -d`). Stessa regola dell'agente per "Aggiorna tutte" (`containers.update_targets`).
+ */
 function updatableProjects(images: ImageStatus[], containers: Container[]): Map<string, string[]> {
+  const running = new Set(containers.filter((c) => c.state === "running" && c.project).map((c) => c.project));
   const out = new Map<string, string[]>();
   for (const img of images) {
     if (!img.update_available || img.error) continue;
     const projects = containers
-      .filter((c) => c.image === img.image && c.restartable && c.project && c.project_dir)
+      .filter((c) => c.image === img.image && c.restartable && c.project && c.project_dir && running.has(c.project))
       .map((c) => c.project as string);
     out.set(img.image, [...new Set(projects)]);
   }
@@ -76,7 +81,7 @@ function AlertAction({ children }: { children: ReactNode }) {
 function ImagesAlert({ images, containers, containersError }: { images: ImageStatus[]; containers: Container[]; containersError: string | null }) {
   const byImage = updatableProjects(images, containers);
   const updatable = [...byImage.keys()];
-  const projects = [...new Set([...byImage.values()].flat())];
+  const projects = [...new Set([...byImage.values()].flat())].sort();
   // container che usano le immagini aggiornabili: più parlanti del nome dell'immagine
   const names = updatable.map((img) => {
     const users = containers.filter((c) => c.image === img).map((c) => c.name);
@@ -95,7 +100,7 @@ function ImagesAlert({ images, containers, containersError }: { images: ImageSta
           <div className="text-xs text-muted">
             {containersError !== null
               ? `${containersError}: non si sa a quale progetto appartiene, niente aggiornamento da qui.`
-              : "Progetto escluso o fuori da compose: da aggiornare a mano."}
+              : "Progetto fermo, escluso o fuori da compose: da aggiornare a mano."}
           </div>
         )}
       </Alert.Content>
@@ -104,7 +109,7 @@ function ImagesAlert({ images, containers, containersError }: { images: ImageSta
           {projects.length === 1 ? (
             <ImagesUpdateButton project={projects[0]} label="Aggiorna" count={updatable.length} />
           ) : (
-            <ImagesUpdateButton label="Aggiorna tutte" count={updatable.length} />
+            <ImagesUpdateButton label="Aggiorna tutte" count={updatable.length} projects={projects} />
           )}
         </AlertAction>
       )}
@@ -222,8 +227,21 @@ function AptUpgradeButton({ apt }: { apt: AptStatus }) {
   );
 }
 
-/** Aggiornamento delle immagini: di un progetto compose o di tutti (tranne la dashboard). */
-function ImagesUpdateButton({ project, label, count }: { project?: string; label: string; count: number }) {
+/**
+ * Aggiornamento delle immagini: di un progetto compose o di tutti quelli in `projects`
+ * (aggiornabili e accesi, gli stessi che sceglie l'agente; mai la dashboard).
+ */
+function ImagesUpdateButton({
+  project,
+  label,
+  count,
+  projects = [],
+}: {
+  project?: string;
+  label: string;
+  count: number;
+  projects?: string[];
+}) {
   const [confirming, setConfirming] = useState(false);
   const jobs = useJobs();
   const update = useApiMutation<Job, ImagesUpdateRequest>("/actions/images-update");
@@ -258,11 +276,20 @@ function ImagesUpdateButton({ project, label, count }: { project?: string; label
             </>
           ) : (
             <>
-              {plural(count, "immagine ha", "immagini hanno")} una versione nuova. Per ogni progetto compose: scarica le immagini
-              e ricrea i container, uno alla volta. La dashboard non aggiorna sé stessa.
+              {plural(count, "immagine ha", "immagini hanno")} una versione nuova. Per ogni progetto compose acceso: scarica le
+              immagini e ricrea i container, uno alla volta. I progetti fermi restano fermi e la dashboard non aggiorna sé stessa.
             </>
           )}
         </p>
+        {!project && (
+          <ul aria-label="Progetti da aggiornare" className="flex flex-wrap gap-x-3 gap-y-1">
+            {projects.map((p) => (
+              <li key={p} className="font-medium">
+                {p}
+              </li>
+            ))}
+          </ul>
+        )}
       </ConfirmDialog>
     </>
   );

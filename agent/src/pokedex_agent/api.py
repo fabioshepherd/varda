@@ -16,7 +16,12 @@ from pokedex_agent import loops
 from pokedex_agent.deps import QBIT_MISSING, Deps, QbitCredentialsMissing
 from pokedex_agent.overview import Overview, build_overview
 from pokedex_azioni import actions, firewall
-from pokedex_azioni.containers import Container, compose_projects, list_containers
+from pokedex_azioni.containers import (
+    Container,
+    compose_projects,
+    list_containers,
+    update_targets,
+)
 from pokedex_azioni.downloads import MagnetRequest
 from pokedex_azioni.firewall import Pending, Preview
 from pokedex_azioni.jobs import Job
@@ -174,7 +179,14 @@ def create_app(deps: Deps) -> FastAPI:
         project = req.project if req else None
 
         def run() -> Job:
-            projects = compose_projects(containers_or_503(), deps.cfg)
+            containers = containers_or_503()
+            if project is not None:
+                projects = compose_projects(containers, deps.cfg)
+            else:
+                images = deps.cache.images
+                if not isinstance(images, list):
+                    raise ActionError(409, "immagini non ancora controllate: riprova più tardi")
+                projects = update_targets(containers, images, deps.cfg)
             return actions.images_update(deps.jobs, deps.cfg, projects, project)
 
         return await locked(run)

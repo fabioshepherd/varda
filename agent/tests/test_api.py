@@ -17,6 +17,7 @@ from pokedex_agent.overview import MOUNTS_TTL_S
 from pokedex_azioni.config import load_config
 from pokedex_azioni.downloads import QbitClient, qbit_inspect_argv
 from pokedex_azioni.models import ActionError, Unavailable
+from pokedex_azioni.registry import ImageStatus
 from pokedex_azioni.runner import CommandTimeout, RunResult, ToolMissing
 from pokedex_azioni.updates import APT_UPDATE, AptPackage, AptStatus
 
@@ -326,7 +327,15 @@ def test_firewall_ack_error_route(deps: Deps) -> None:
     assert call(deps, "POST", "/actions/firewall/ack-error", json={}).status_code == 409
 
 
+def _image(image: str, update: bool = True) -> ImageStatus:
+    return ImageStatus(
+        image=image, local_digest=None, remote_digest=None,
+        update_available=update, error=None, checked_at=NOW,
+    )  # fmt: skip
+
+
 def test_empty_body_accepted_for_actions_without_params(deps: Deps) -> None:
+    deps.cache.images = [_image("lscr.io/linuxserver/emby:latest")]
     assert call(deps, "POST", "/actions/reboot").status_code == 200
     res = call(deps, "POST", "/actions/images-update", json={})
     assert res.status_code == 200 and res.json()["action"] == "images_update"
@@ -373,6 +382,7 @@ MUTATING = [
 
 @pytest.mark.parametrize(("path", "body"), MUTATING, ids=[p for p, _ in MUTATING])
 def test_mutating_route_takes_the_agent_lock(deps: Deps, path: str, body) -> None:
+    deps.cache.images = [_image("lscr.io/linuxserver/emby:latest")]
     deps.lock_wait_s = 0.1
     deps.lock.acquire()
     try:
@@ -537,3 +547,33 @@ def test_daily_prune_removes_old_job_files(deps: Deps) -> None:
     deps.clock = lambda: NOW
     loops.prune(deps)
     assert not list((deps.cfg.state_dir / "jobs").glob(f"{job.id}*"))
+
+
+def test_update_all_touches_only_running_projects_with_updates(deps: Deps) -> None:
+    deps.cache.images = [
+        _image("lscr.io/linuxserver/emby:latest"),
+        _image("filebrowser/filebrowser:latest"),  # progetto fermo apposta
+        _image("louislam/dockge:latest", update=False),
+        _image("ghcr.io/example/pokedex:latest"),  # escluso
+    ]
+    res = call(deps, "POST", "/actions/images-update", json={})
+    assert res.status_code == 200
+    start = next(c for c in deps.runner.calls if c[0] == "systemd-run")
+    assert start[start.index("run-compose-update") + 1 :] == ["/home/pi/docker/emby"]
+    audit = call(deps, "GET", "/audit?limit=1").json()[0]
+    assert audit["params"] == {"project": None, "projects": ["emby"]}
+
+
+def test_update_all_without_checked_images_is_409(deps: Deps) -> None:
+    deps.cache.images = None
+    res = call(deps, "POST", "/actions/images-update", json={})
+    assert res.status_code == 409 and "immagini" in res.json()["detail"]
+    deps.cache.images = Unavailable(error="registro giù")
+    assert call(deps, "POST", "/actions/images-update", json={}).status_code == 409
+
+
+def test_update_all_with_only_stopped_projects_is_404(deps: Deps) -> None:
+    deps.cache.images = [_image("filebrowser/filebrowser:latest")]
+    res = call(deps, "POST", "/actions/images-update", json={})
+    assert res.status_code == 404
+    assert not [c for c in deps.runner.calls if c[0] == "systemd-run"]

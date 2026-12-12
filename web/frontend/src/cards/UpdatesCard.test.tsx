@@ -169,9 +169,32 @@ describe("UpdatesCard commands", () => {
     expect(button).toHaveTextContent("Aggiorna tutte");
     await userEvent.click(button);
     const dialog = await screen.findByRole("alertdialog", { name: "Aggiornare tutte le immagini?" });
+    const list = within(dialog).getByRole("list", { name: "Progetti da aggiornare" });
+    expect(within(list).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["emby", "plex"]);
     await userEvent.click(within(dialog).getByRole("button", { name: "Aggiorna" }));
     await waitFor(() => expect(calls).toEqual([{}]));
     expect(await screen.findByRole("dialog", { name: "Aggiornamento delle immagini" })).toBeInTheDocument();
+  });
+
+  it("never offers to update a project that is stopped on purpose (the agent skips it too)", async () => {
+    const withStopped = images.map((i) => (i.image === "filebrowser/filebrowser:latest" ? { ...i, update_available: true } : i));
+    serveOverview(overviewWith({ images: withStopped }));
+    renderWithClient(<UpdatesCard />);
+    const c = await card();
+    const imgAlert = alertOf(await within(c).findByText("2 immagini aggiornabili"));
+    // solo emby è acceso: un pulsante per lui, niente "Aggiorna tutte" che riaccenderebbe filebrowser
+    expect(within(imgAlert).getByRole("button", { name: "Aggiorna l'immagine di emby" })).toBeInTheDocument();
+    expect(within(imgAlert).queryByRole("button", { name: "Aggiorna tutte le immagini" })).not.toBeInTheDocument();
+  });
+
+  it("explains a missing images button when the only updatable project is stopped", async () => {
+    const onlyStopped = noImageUpdates.map((i) => (i.image === "filebrowser/filebrowser:latest" ? { ...i, update_available: true } : i));
+    serveOverview(overviewWith({ images: onlyStopped }));
+    renderWithClient(<UpdatesCard />);
+    const c = await card();
+    const imgAlert = alertOf(await within(c).findByText("1 immagine aggiornabile"));
+    expect(within(imgAlert).queryByRole("button")).not.toBeInTheDocument();
+    expect(imgAlert).toHaveTextContent("Progetto fermo, escluso o fuori da compose: da aggiornare a mano.");
   });
 
   it("shows the 503 detail when the agent is busy", async () => {

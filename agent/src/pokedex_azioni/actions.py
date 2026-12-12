@@ -27,20 +27,23 @@ def _refuse_if_updating(jobs: JobRunner) -> None:
 def images_update(
     jobs: JobRunner, cfg: Config, projects: dict[str, str], project: str | None
 ) -> Job:
+    """`projects`: per un progetto, tutti quelli compose noti; per "tutte" (`project=None`)
+    solo i bersagli di `containers.update_targets` (aggiornabili e accesi)."""
     if project is not None and project in cfg.excluded_projects:
         raise ActionError(409, "questo progetto è escluso dagli aggiornamenti")
     _refuse_if_updating(jobs)
+    params: dict = {"project": project}
     if project is None:
-        if not projects:
+        chosen = {p: d for p, d in projects.items() if p not in cfg.excluded_projects}
+        if not chosen:
             raise ActionError(404, "nessun progetto da aggiornare")
-        dirs = [d for p, d in projects.items() if p not in cfg.excluded_projects]
+        dirs = list(chosen.values())
+        params["projects"] = list(chosen)
     else:
         if project not in projects:
             raise ActionError(404, "progetto sconosciuto o escluso")
         dirs = [projects[project]]
-    return jobs.start(
-        "images_update", {"project": project}, [AGENT_BIN, "run-compose-update", *dirs]
-    )
+    return jobs.start("images_update", params, [AGENT_BIN, "run-compose-update", *dirs])
 
 
 def restart_container(

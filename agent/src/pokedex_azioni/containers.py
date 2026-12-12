@@ -1,12 +1,15 @@
 import json
 import logging
 import re
-from typing import Literal, get_args
+from typing import TYPE_CHECKING, Literal, get_args
 
 from pydantic import BaseModel
 
 from pokedex_azioni.config import Config
 from pokedex_azioni.runner import Runner
+
+if TYPE_CHECKING:  # registry importa containers
+    from pokedex_azioni.registry import ImageStatus
 
 DOCKER_PS = ["docker", "ps", "-a", "--no-trunc", "--format", "{{json .}}"]
 logger = logging.getLogger(__name__)
@@ -142,3 +145,26 @@ def compose_projects(containers: list[Container], cfg: Config) -> dict[str, str]
         if c.project and c.project_dir and c.project not in cfg.excluded_projects:
             projects.setdefault(c.project, c.project_dir)
     return projects
+
+
+def update_targets(
+    containers: list[Container], images: "list[ImageStatus]", cfg: Config
+) -> dict[str, str]:
+    """Progetti di "Aggiorna tutte": un'immagine aggiornabile e almeno un container acceso.
+
+    Un progetto fermo apposta non si riaccende con `up -d`. Stessa regola del frontend
+    (`updatableProjects` in `UpdatesCard.tsx`)."""
+    updatable = {i.image for i in images if i.update_available and not i.error}
+    running = {c.project for c in containers if c.project and c.state == "running"}
+    targets: dict[str, str] = {}
+    for c in containers:
+        if (
+            c.image in updatable
+            and c.restartable
+            and c.project
+            and c.project_dir
+            and c.project not in cfg.excluded_projects
+            and c.project in running
+        ):
+            targets.setdefault(c.project, c.project_dir)
+    return dict(sorted(targets.items()))
