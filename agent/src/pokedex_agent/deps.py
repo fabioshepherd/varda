@@ -1,0 +1,110 @@
+"""Dipendenze del servizio (iniettabili nei test) e costruzione di quelle reali."""
+
+import logging
+import os
+import threading
+import time
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import httpx
+
+from pokedex_agent.db import Db
+from pokedex_azioni.config import Config, Secrets, load_secrets
+from pokedex_azioni.downloads import QbitClient
+from pokedex_azioni.firewall import UFW_DIR
+from pokedex_azioni.jobs import JobRunner
+from pokedex_azioni.models import ActionError, Unavailable
+from pokedex_azioni.registry import ImageStatus
+from pokedex_azioni.runner import Runner, SubprocessRunner
+from pokedex_azioni.system import SystemStatus, read_system
+from pokedex_azioni.updates import AptStatus
+
+logger = logging.getLogger(__name__)
+
+DB_NAME = "pokedex.db"
+LOCK_WAIT_S = 90.0
+QBIT_MISSING = "credenziali qBittorrent mancanti"
+
+
+class QbitCredentialsMissing(Exception):
+    """Il file dei segreti manca o è incompleto: qBittorrent non è interrogabile."""
+
+
+@dataclass
+class UpdatesCache:
+    """apt e immagini: calcolati in background, letti da `/overview` senza comandi."""
+
+    apt: AptStatus | Unavailable | None = None
+    images: list[ImageStatus] | Unavailable | None = None
+    last_started: float = 0.0
+    busy: threading.Lock = field(default_factory=threading.Lock)
+    seen_jobs: set[str] = field(default_factory=set)
+
+
+@dataclass
+class Deps:
+    runner: Runner
+    db: Db
+    cfg: Config
+    secrets: Secrets | None
+    qbit_factory: Callable[[], QbitClient] | None  # None = credenziali mancanti
+    http_client: httpx.Client  # per i registri delle immagini
+    clock: Callable[[], int] = lambda: int(time.time())
+    sys_root: Path = Path("/")
+    etc_root: Path = Path("/")
+    is_mount: Callable[[Path], bool] = os.path.ismount
+    statvfs: Callable[[Path], os.statvfs_result] = os.statvfs
+    ufw_dir: Path = UFW_DIR
+    background: bool = True  # cicli e lavori di avvio nel lifespan (spenti nei test)
+    collector_timeout_s: float = 5.0
+    lock: threading.Lock = field(default_factory=threading.Lock)
+    cache: UpdatesCache = field(default_factory=UpdatesCache)
+    jobs: JobRunner = field(init=False)
+
+    def __post_init__(self) -> None:
+        self.jobs = JobRunner(self.runner, self.db, state_dir=self.cfg.state_dir, clock=self.clock)
+
+    def read_system(self) -> SystemStatus:
+        return read_system(self.runner, self.cfg, self.sys_root, self.is_mount, self.statvfs)
+
+    def qbit(self) -> QbitClient:
+        """Un client nuovo per ogni panoramica o azione (non è thread-safe): chiuderlo."""
+        if self.qbit_factory is None:
+            raise QbitCredentialsMissing(QBIT_MISSING)
+        return self.qbit_factory()
+
+    @contextmanager
+    def locked(self) -> Iterator[None]:
+        """Il lucchetto unico dell'agente: azioni che cambiano qualcosa e riconciliazioni."""
+        if not self.lock.acquire(timeout=LOCK_WAIT_S):
+            raise ActionError(503, "agente occupato: riprovare tra poco")
+        try:
+            yield
+        finally:
+            self.lock.release()
+
+
+def build_real_deps(cfg: Config, secrets_path: Path) -> Deps:
+    try:
+        secrets: Secrets | None = load_secrets(secrets_path)
+    except (OSError, ValueError) as e:
+        logger.warning("segreti non leggibili (%s): qBittorrent non disponibile", e)
+        secrets = None
+    qbit_factory = None
+    if secrets is not None:
+        s = secrets
+
+        def qbit_factory() -> QbitClient:
+            return QbitClient(cfg.qbit_url, s.qbit_user, s.qbit_pass)
+
+    return Deps(
+        runner=SubprocessRunner(),
+        db=Db(cfg.state_dir / DB_NAME),
+        cfg=cfg,
+        secrets=secrets,
+        qbit_factory=qbit_factory,
+        http_client=httpx.Client(),
+    )

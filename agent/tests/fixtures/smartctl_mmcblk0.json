@@ -1,0 +1,11 @@
+{
+  "json_format_version": [1, 0],
+  "smartctl": {
+    "version": [7, 4],
+    "argv": ["smartctl", "-A", "-j", "/dev/mmcblk0"],
+    "messages": [
+      {"string": "/dev/mmcblk0: Unable to detect device type", "severity": "error"}
+    ],
+    "exit_status": 1
+  }
+}

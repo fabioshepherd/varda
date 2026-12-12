@@ -1,0 +1,315 @@
+import asyncio
+import os
+import stat
+import threading
+import time
+from pathlib import Path
+
+import httpx
+import pytest
+
+from pokedex_agent import loops
+from pokedex_agent.api import create_app
+from pokedex_agent.cli import make_server
+from pokedex_agent.deps import Deps
+from pokedex_agent.fake import build_fake_deps
+from pokedex_azioni.config import load_config
+from pokedex_azioni.downloads import QbitClient
+from pokedex_azioni.models import Unavailable
+from pokedex_azioni.runner import CommandTimeout, RunResult, ToolMissing
+from pokedex_azioni.updates import AptPackage, AptStatus
+
+NOW = 1797069600  # 2026-12-12T10:00:00Z
+HEX40 = "0123456789abcdef0123456789abcdef01234567"
+
+
+@pytest.fixture
+def deps(tmp_path: Path, example_config_path: Path) -> Deps:
+    d = build_fake_deps(load_config(example_config_path), tmp_path)
+    d.clock = lambda: NOW
+    return d
+
+
+def call(deps: Deps, method: str, path: str, **kw) -> httpx.Response:
+    async def go() -> httpx.Response:
+        transport = httpx.ASGITransport(app=create_app(deps))
+        async with httpx.AsyncClient(transport=transport, base_url="http://agent") as c:
+            return await c.request(method, path, **kw)
+
+    return asyncio.run(go())
+
+
+def failing_qbit() -> QbitClient:
+    def handler(req: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("connessione rifiutata", request=req)
+
+    return QbitClient("http://qbit.test", "u", "p", transport=httpx.MockTransport(handler))
+
+
+# --- panoramica ----------------------------------------------------------------------
+
+
+def test_overview_shape(deps: Deps) -> None:
+    res = call(deps, "GET", "/overview")
+    assert res.status_code == 200
+    body = res.json()
+    assert set(body) == {
+        "generated_at", "system", "containers", "downloads", "qbit_setup",
+        "apt", "images", "security", "firewall", "todo",
+    }  # fmt: skip
+    assert body["generated_at"] == NOW
+    assert body["system"]["soc_temp_c"] == pytest.approx(48.312)
+    assert body["system"]["disk"]["path"] == "/mnt/badhd"
+    assert {c["name"] for c in body["containers"]} >= {"emby", "pokedex"}
+    assert len(body["downloads"]) == 3
+    assert body["qbit_setup"] == []
+    assert body["security"]["lan_ip"] == "192.168.1.10"
+    assert len(body["firewall"]["rules"]) == 8
+    assert {b["container"] for b in body["firewall"]["docker_bypass"]} >= {"dockge"}
+    assert body["apt"] is None and body["images"] is None  # cache non ancora calcolata
+    ids = [t["id"] for t in body["todo"]]
+    assert "container:filebrowser" in ids and "torrent:bloccato" in ids
+
+
+def test_overview_survives_failing_collector(deps: Deps) -> None:
+    deps.qbit_factory = failing_qbit
+    deps.runner.responses[("vcgencmd", "get_throttled")] = ToolMissing("vcgencmd")
+    res = call(deps, "GET", "/overview")
+    assert res.status_code == 200
+    body = res.json()
+    assert body["downloads"] == {"error": "non raggiungibile"}
+    assert body["qbit_setup"] == {"error": "non raggiungibile"}
+    assert "qBittorrent non raggiungibile" in [t["text"] for t in body["todo"]]
+    assert body["system"]["soc_temp_c"] is not None and body["system"]["throttled"] is None
+    for part in ("containers", "security", "firewall"):
+        assert "error" not in body[part] if isinstance(body[part], dict) else True
+    assert isinstance(body["containers"], list)
+
+
+def test_overview_unreadable_proc_and_docker_down(deps: Deps, tmp_path: Path) -> None:
+    deps.sys_root = tmp_path / "vuoto"  # /proc illeggibile: read_system solleva
+    deps.runner.responses[("docker", "ps", "-a", "--no-trunc", "--format", "{{json .}}")] = (
+        RunResult(1, "", "Cannot connect to the Docker daemon")
+    )
+    body = call(deps, "GET", "/overview").json()
+    assert body["system"] == {"error": "lettura non riuscita"}
+    assert body["containers"]["error"].startswith("docker ps fallito")
+    assert body["firewall"]["docker_bypass"] == []
+    texts = [t["text"] for t in body["todo"]]
+    assert "Docker non raggiungibile" in texts and "Sistema non disponibile" in texts
+    assert isinstance(body["downloads"], list)
+
+
+def test_overview_collector_timeout(deps: Deps) -> None:
+    deps.collector_timeout_s = 0.2
+    real_run = deps.runner.run
+
+    def slow_run(argv, timeout=30):
+        if argv[:2] == ["ufw", "status"]:
+            time.sleep(0.6)
+        return real_run(argv, timeout)
+
+    deps.runner.run = slow_run  # type: ignore[method-assign]
+    body = call(deps, "GET", "/overview").json()
+    assert body["firewall"] == {"error": "nessuna risposta entro 0.2 s"}
+    assert isinstance(body["containers"], list)
+
+
+def test_overview_missing_credentials(deps: Deps) -> None:
+    deps.qbit_factory = None
+    body = call(deps, "GET", "/overview").json()
+    assert body["downloads"] == {"error": "credenziali qBittorrent mancanti"}
+
+
+def test_overview_uses_cached_updates(deps: Deps) -> None:
+    registry_calls: list[httpx.Request] = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        registry_calls.append(req)
+        return httpx.Response(500)
+
+    deps.http_client = httpx.Client(transport=httpx.MockTransport(handler))
+    deps.cache.apt = AptStatus(
+        checked_at=NOW, packages=[AptPackage(name="libc6", current="1", candidate="2")],
+        touches_docker=[],
+    )  # fmt: skip
+    deps.cache.images = Unavailable(error="registro lento")
+    body = call(deps, "GET", "/overview").json()
+    assert body["apt"]["packages"][0]["name"] == "libc6"
+    assert body["images"] == {"error": "registro lento"}
+    assert registry_calls == []
+    assert not [c for c in deps.runner.calls if c[0] == "apt-get" or c[:2] == ["docker", "image"]]
+
+
+def test_refresh_updates_fills_cache(deps: Deps) -> None:
+    assert loops.refresh_updates(deps)
+    assert isinstance(deps.cache.apt, AptStatus)
+    assert deps.cache.apt.touches_docker == ["docker-ce"]
+    images = {i.image: i for i in deps.cache.images}  # type: ignore[union-attr]
+    assert images["lscr.io/linuxserver/emby:latest"].update_available
+    assert not images["louislam/dockge:latest"].update_available
+    assert all(i.error is None for i in images.values())
+
+
+def test_refresh_failure_becomes_unavailable(deps: Deps) -> None:
+    deps.runner.responses[("apt-get", "update", "-q")] = CommandTimeout("apt-get")
+    loops.refresh_updates(deps)
+    assert deps.cache.apt == Unavailable(error="il comando apt-get non ha risposto in tempo")
+    assert isinstance(deps.cache.images, list)
+
+
+# --- errori e rotte ------------------------------------------------------------------
+
+
+def test_action_error_maps_to_status(deps: Deps) -> None:
+    res = call(deps, "POST", "/actions/container-restart", json={"name": "pokedex"})
+    assert res.status_code == 409
+    assert res.json() == {"detail": "questo container non si può riavviare da qui"}
+    res = call(deps, "POST", "/actions/container-restart", json={"name": "nessuno"})
+    assert res.status_code == 404 and res.json()["detail"] == "container sconosciuto"
+    res = call(deps, "POST", "/actions/firewall/confirm")
+    assert res.status_code == 409
+    assert call(deps, "GET", "/jobs/pokedex-job-1-abcd").status_code == 404
+
+
+def test_unknown_route_404(deps: Deps) -> None:
+    res = call(deps, "GET", "/nulla")
+    assert res.status_code == 404 and res.json() == {"detail": "non trovato"}
+    assert call(deps, "DELETE", "/overview").status_code == 405
+
+
+def test_validation_errors_are_400_in_italian(deps: Deps) -> None:
+    res = call(deps, "POST", "/actions/magnet", json={"uri": "http://x", "kind": "film"})
+    assert res.status_code == 400
+    assert res.json()["detail"] == "richiesta non valida: non è un magnet link"
+    res = call(deps, "POST", "/actions/container-restart", json={})
+    assert res.status_code == 400 and "'name' mancante" in res.json()["detail"]
+    res = call(deps, "POST", "/actions/images-update", json={"project": "x", "altro": 1})
+    assert res.status_code == 400 and "'altro' non ammesso" in res.json()["detail"]
+    assert call(deps, "GET", "/history/soc_temp?range=1y").status_code == 400
+    assert call(deps, "GET", "/history/Soc%20Temp").status_code == 400
+    assert call(deps, "GET", "/audit?limit=0").status_code == 400
+
+
+def test_firewall_invalid_spec_is_400(deps: Deps) -> None:
+    res = call(deps, "POST", "/actions/firewall/preview", json={"op": "add", "port": "22"})
+    assert res.status_code == 400 and res.json()["detail"].startswith("regola non valida")
+    res = call(deps, "POST", "/actions/firewall/apply", content=b"[1]",
+               headers={"content-type": "application/json"})  # fmt: skip
+    assert res.status_code == 400
+
+
+def test_firewall_preview_apply_confirm(deps: Deps) -> None:
+    spec = {"op": "add", "action": "allow", "port": "8096", "proto": "tcp", "source": "lan"}
+    res = call(deps, "POST", "/actions/firewall/preview", json=spec)
+    assert res.status_code == 200 and res.json()["argv"][:2] == ["ufw", "allow"]
+    res = call(deps, "POST", "/actions/firewall/apply", json=spec)
+    assert res.status_code == 200 and res.json()["seconds_left"] == 120
+    assert call(deps, "POST", "/actions/firewall/apply", json=spec).status_code == 409
+    body = call(deps, "GET", "/overview").json()
+    assert body["firewall"]["pending"]["deadline"] == NOW + 120
+    assert call(deps, "POST", "/actions/firewall/confirm", content=b"").status_code == 200
+
+
+def test_empty_body_accepted_for_actions_without_params(deps: Deps) -> None:
+    assert call(deps, "POST", "/actions/reboot").status_code == 200
+    res = call(deps, "POST", "/actions/images-update", json={})
+    assert res.status_code == 200 and res.json()["action"] == "images_update"
+    job_id = res.json()["id"]
+    job = call(deps, "GET", f"/jobs/{job_id}").json()
+    assert job["state"] == "ok"
+    assert call(deps, "POST", "/actions/apt-upgrade", content=b"").status_code == 200
+
+
+def test_magnet_action(deps: Deps) -> None:
+    uri = f"magnet:?xt=urn:btih:{HEX40}&dn=x"
+    res = call(deps, "POST", "/actions/magnet", json={"uri": uri, "kind": "film"})
+    assert res.status_code == 200 and res.json()["ok"] is True
+    deps.qbit_factory = None
+    res = call(deps, "POST", "/actions/magnet", json={"uri": uri, "kind": "film"})
+    assert res.status_code == 503
+    audit = call(deps, "GET", "/audit?limit=5").json()
+    assert audit[0]["action"] == "add_magnet" and audit[0]["params"]["hash"] == HEX40
+
+
+def test_actions_wait_for_the_agent_lock(deps: Deps) -> None:
+    deps.lock.acquire()
+    released = threading.Timer(0.3, deps.lock.release)
+    released.start()
+    started = time.monotonic()
+    assert call(deps, "POST", "/actions/reboot").status_code == 200
+    assert time.monotonic() - started >= 0.25
+
+
+def test_history_bucket_for_7d(deps: Deps) -> None:
+    for ts, v in [(NOW - 3600, 40.0), (NOW - 3600 + 60, 42.0), (NOW - 8 * 86400, 99.0)]:
+        deps.db.add_sample("soc_temp", ts, v)
+    deps.db.add_sample("disk_temp:sda", NOW, 37.0)
+    res = call(deps, "GET", "/history/soc_temp?range=7d")
+    assert res.status_code == 200
+    bucket = (NOW - 3600) // 1800 * 1800
+    assert res.json() == [[bucket, 41.0]]
+    assert call(deps, "GET", "/history").json() == ["disk_temp:sda", "soc_temp"]
+    assert call(deps, "GET", "/history/nessuna").json() == []
+
+
+def test_finished_update_job_requests_refresh(deps: Deps, monkeypatch) -> None:
+    calls: list[str] = []
+    monkeypatch.setattr(loops, "request_refresh", lambda d: calls.append("x"))
+    deps.background = True
+    job = deps.jobs.start("apt_upgrade", {}, ["true"])
+    app = create_app(deps)  # senza lifespan: nessun ciclo parte
+
+    async def go() -> None:
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://a") as c:
+            assert (await c.get(f"/jobs/{job.id}")).json()["state"] == "ok"
+            await c.get(f"/jobs/{job.id}")
+
+    asyncio.run(go())
+    assert calls == ["x"]
+
+
+def test_reconcile_closes_jobs_and_reverts_overdue_firewall(deps: Deps) -> None:
+    spec = {"op": "add", "action": "allow", "port": "8096", "source": "lan"}
+    assert call(deps, "POST", "/actions/firewall/apply", json=spec).status_code == 200
+    deps.clock = lambda: NOW + 200
+    deps.cache.last_started = time.monotonic()  # nessun ricalcolo in questo test
+    loops.reconcile(deps)
+    assert call(deps, "GET", "/overview").json()["firewall"]["pending"] is None
+    assert ["ufw", "reload"] in deps.runner.calls
+
+
+def test_openapi_lists_routes(deps: Deps) -> None:
+    schema = create_app(deps).openapi()
+    assert "/actions/firewall/apply" in schema["paths"]
+    assert "RuleSpec" in schema["components"]["schemas"]
+    assert "Overview" in schema["components"]["schemas"]
+
+
+# --- socket --------------------------------------------------------------------------
+
+
+def test_socket_created_with_group_perms(deps: Deps, tmp_path: Path) -> None:
+    path = tmp_path / "agent.sock"
+    old = os.umask(0o007)
+    try:
+        server, sock = make_server(create_app(deps), path)
+    finally:
+        os.umask(old)
+    thread = threading.Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True)
+    thread.start()
+    try:
+        for _ in range(100):
+            if server.started:
+                break
+            time.sleep(0.05)
+        assert server.started
+        assert stat.S_ISSOCK(path.stat().st_mode)
+        assert stat.S_IMODE(path.stat().st_mode) == 0o660
+        with httpx.Client(transport=httpx.HTTPTransport(uds=str(path))) as c:
+            assert c.get("http://agent/history").status_code == 200
+    finally:
+        server.should_exit = True
+        thread.join(5)
+        sock.close()

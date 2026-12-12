@@ -81,6 +81,11 @@ class Db:
             ).fetchall()
         return [(int(b), float(v)) for b, v in rows]
 
+    def metrics(self) -> list[str]:
+        with self._conn() as con:
+            rows = con.execute("SELECT DISTINCT metric FROM samples ORDER BY metric").fetchall()
+        return [r[0] for r in rows]
+
     def audit(self, action: str, params: dict, outcome: Outcome, log: str = "") -> int:
         with self._conn() as con:
             cur = con.execute(

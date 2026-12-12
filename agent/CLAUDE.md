@@ -4,7 +4,7 @@ Servizio systemd root sull'host; ascolta solo sul socket Unix. Contiene tutta la
 
 ## Pacchetti
 - `src/pokedex_azioni/`: logica riusabile, senza FastAPI (config, runner, modelli, collector, azioni). Riusabile dal futuro client MCP.
-- `src/pokedex_agent/`: il servizio (db, sampler, api, cli).
+- `src/pokedex_agent/`: il servizio. `api.py` rotte (`create_app(deps)`), `deps.py` `Deps` iniettabili e dipendenze reali, `overview.py` assemblaggio della panoramica, `loops.py` avvio/riconciliazione/cicli/cache aggiornamenti, `sampler.py` campioni dello storico, `cli.py` sottocomandi, `fake.py` agente finto (`serve --fake`, anche nei test API), `db.py`.
 
 ## Convenzioni
 - Ogni comando di sistema passa da `Runner` (`runner.py`) con argv a lista fissa nel codice; mai `shell=True`, mai stringhe di comando.
@@ -15,6 +15,9 @@ Servizio systemd root sull'host; ascolta solo sul socket Unix. Contiene tutta la
 - `AGENT_BIN` (`config.py`) è il percorso dell'eseguibile installato sull'host.
 - Parametri validati da modelli pydantic.
 - `Db` (`pokedex_agent/db.py`): una connessione SQLite per operazione (WAL), orologio iniettabile `clock`; log del registro troncato a 64 KiB.
+- Servizio: un solo lucchetto (`Deps.locked()`, attesa max 90 s poi 503) serializza ogni azione che cambia qualcosa (magnet, apt, immagini, riavvii, firewall apply/confirm) e le riconciliazioni (`jobs.reconcile` + `reconcile_firewall`, ogni 60 s); l'anteprima firewall e le letture no. `now` per il firewall si legge dentro il lucchetto.
+- `/overview` legge le fonti in parallelo (thread, 5 s ciascuna): ogni eccezione o timeout diventa `Unavailable` con messaggio italiano (`overview.unavailable`); apt e immagini vengono solo dalla cache (`UpdatesCache`, ricalcolata all'avvio, ogni 6 h e a fine job di aggiornamento). `QbitClient` nuovo per ogni panoramica/azione, poi chiuso.
+- Errori HTTP sempre `{"detail": str}` in italiano; validazione → 400 (mai 422). Il socket è creato dall'agente con 0660 (uvicorn con `uds=` lo farebbe 0666).
 
 ## Test
 - `FakeRunner` con fixture in `tests/fixtures/` prese da output reali dei comandi, non inventati.

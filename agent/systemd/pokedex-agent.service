@@ -1,0 +1,24 @@
+[Unit]
+Description=pokedex-agent: agente della dashboard di BadServer (solo socket Unix)
+After=network-online.target ufw.service docker.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=root
+Group=pokedex
+# socket /run/pokedex-agent/agent.sock: root:pokedex 0660 (l'agente lo imposta anche esplicitamente)
+UMask=0007
+RuntimeDirectory=pokedex-agent
+RuntimeDirectoryMode=0750
+StateDirectory=pokedex-agent
+ExecStart=/opt/pokedex-agent/bin/pokedex-agent serve
+Restart=on-failure
+RestartSec=5
+MemoryMax=80M
+Nice=10
+ProtectHome=read-only
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

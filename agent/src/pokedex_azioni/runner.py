@@ -46,3 +46,13 @@ class FakeRunner:
         if isinstance(response, Exception):
             raise response
         return response
+
+
+def run_streaming(argv: list[str], env: dict[str, str] | None = None) -> int:
+    """Esegue argv lasciando l'output sul terminale/journal (per i job `run-*`).
+
+    Mai shell. Eseguibile assente → 127, come una shell."""
+    try:
+        return subprocess.run(argv, env=env, check=False).returncode
+    except FileNotFoundError:
+        return 127

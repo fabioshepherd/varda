@@ -1,0 +1,14 @@
+{
+   "blockdevices": [
+      {
+         "name": "sda",
+         "type": "disk"
+      },{
+         "name": "mmcblk0",
+         "type": "disk"
+      },{
+         "name": "zram0",
+         "type": "disk"
+      }
+   ]
+}
