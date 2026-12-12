@@ -77,7 +77,7 @@ Successo: in 5 secondi dall'apertura sa se c'è qualcosa da fare; ogni operazion
 
 ### 5.2 Agente (`pokedex-agent`)
 - Servizio systemd con privilegi root, in Python. Ascolta **solo** su un socket Unix `/run/pokedex-agent/agent.sock`, gruppo dedicato `pokedex`, permessi 660. Nessuna porta di rete.
-- Protocollo [C]: HTTP/JSON sul socket Unix (es. FastAPI/uvicorn con `--uds`), così container e server MCP usano lo stesso client. L'agente verifica il chiamante con `SO_PEERCRED` (uid/gid ammessi).
+- Protocollo [C]: HTTP/JSON sul socket Unix (es. FastAPI/uvicorn con `--uds`), così container e server MCP usano lo stesso client. Il controllo d'accesso è il filesystem: cartella `/run/pokedex-agent` `0750 root:pokedex` e socket `0660 root:pokedex`, cioè solo root e i processi col gruppo `pokedex` (il container lo riceve con `group_add`) possono collegarsi; l'agente non verifica altro. Verificare il chiamante con `SO_PEERCRED` (uid/gid ammessi) è un passo futuro, da fare quando il server MCP diventa client dell'agente (§5.3). [C, rivisto nella revisione finale]
 - Espone un **elenco chiuso** di azioni, ciascuna con parametri validati (tipi e valori ammessi: nomi di container presi dalla lista reale, regole firewall con schema rigido, URI magnet con formato verificato). Nessun parametro finisce in una shell; i comandi si lanciano con lista di argomenti.
 - Legge i segreti (credenziali qBittorrent) da `/etc/mcp-homeserver.env`. Il container non vede nessun segreto.
 - Scrive il registro dei comandi e lo storico in SQLite in `/var/lib/pokedex-agent/`.
