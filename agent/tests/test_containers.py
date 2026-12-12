@@ -1,0 +1,100 @@
+from pathlib import Path
+
+import pytest
+
+from pokedex_azioni.config import Config, LockedRule
+from pokedex_azioni.containers import (
+    DOCKER_PS,
+    compose_projects,
+    list_containers,
+    parse_labels,
+    parse_ports,
+)
+from pokedex_azioni.runner import CommandTimeout, FakeRunner, RunResult, ToolMissing
+
+FIXTURES = Path(__file__).parent / "fixtures"
+
+
+@pytest.fixture
+def cfg() -> Config:
+    return Config(allowed_login="fabio@example.com", locked_rules=[LockedRule(port="22")])
+
+
+@pytest.fixture
+def containers(cfg):
+    out = (FIXTURES / "docker_ps.jsonl").read_text()
+    runner = FakeRunner({tuple(DOCKER_PS): RunResult(0, out, "")})
+    return {c.name: c for c in list_containers(runner, cfg)}
+
+
+def test_parses_state_and_health(containers):
+    assert containers["dockge"].state == "running"
+    assert containers["dockge"].health == "healthy"
+    assert containers["qbittorrent"].health == "unhealthy"
+    assert containers["plex"].health == "starting"
+    assert containers["emby"].health is None
+    assert containers["filebrowser"].state == "exited"
+    assert containers["adhoc"].state == "created"
+    assert containers["adhoc"].project is None
+    assert containers["dockge"].project == "dockge"
+    assert containers["dockge"].project_dir == "/home/pi/docker/dockge"
+    assert containers["dockge"].status_text == "Up 3 days (healthy)"
+
+
+def test_published_ports_all_interfaces(containers):
+    ports = containers["dockge"].published
+    assert [(p.host_ip, p.host_port, p.all_interfaces) for p in ports] == [
+        ("0.0.0.0", 5001, True),
+        ("::", 5001, True),
+    ]
+    (p,) = containers["pokedex"].published
+    assert (p.host_ip, p.host_port, p.container_port, p.proto) == ("127.0.0.1", 8088, 8080, "tcp")
+    assert p.all_interfaces is False
+
+
+def test_host_network_has_no_ports(containers):
+    assert containers["emby"].published == []
+
+
+def test_port_ranges_expand_and_loopback(containers):
+    ports = containers["qbittorrent"].published
+    tcp = [p for p in ports if p.proto == "tcp" and p.host_ip == "0.0.0.0"]
+    assert [(p.host_port, p.container_port) for p in tcp] == [(6881, 6881), (6882, 6882)]
+    assert any(p.proto == "udp" for p in ports)
+    assert any(p.host_ip == "127.0.0.1" and not p.all_interfaces for p in ports)
+
+
+def test_port_range_capped_and_exposed_only_ignored():
+    ports = parse_ports("0.0.0.0:1000-5000->1000-5000/tcp, 9000/tcp")
+    assert len(ports) == 100
+    assert parse_ports("8080/tcp") == []
+
+
+def test_pokedex_not_restartable(containers):
+    assert containers["pokedex"].restartable is False
+    assert containers["dockge"].restartable is True
+
+
+def test_compose_projects_excludes_pokedex(containers, cfg):
+    projects = compose_projects(list(containers.values()), cfg)
+    assert "pokedex" not in projects
+    assert projects["emby"] == "/home/pi/docker/emby"
+    assert len(projects) == 6
+
+
+def test_labels_with_commas_in_value():
+    labels = parse_labels("a=1,desc=un testo, con virgola,b=2")
+    assert labels == {"a": "1", "desc": "un testo, con virgola", "b": "2"}
+
+
+def test_nonzero_returncode_raises(cfg):
+    runner = FakeRunner({tuple(DOCKER_PS): RunResult(1, "", "Cannot connect\n")})
+    with pytest.raises(RuntimeError, match="docker ps fallito: Cannot connect"):
+        list_containers(runner, cfg)
+
+
+@pytest.mark.parametrize("exc", [ToolMissing("docker"), CommandTimeout("docker")])
+def test_runner_errors_propagate(cfg, exc):
+    runner = FakeRunner({tuple(DOCKER_PS): exc})
+    with pytest.raises(type(exc)):
+        list_containers(runner, cfg)
