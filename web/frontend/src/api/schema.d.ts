@@ -225,6 +225,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/actions/firewall/revert": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Firewall Revert */
+        post: operations["firewall_revert_actions_firewall_revert_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -330,6 +347,7 @@ export interface components {
             /** Docker Bypass */
             docker_bypass: components["schemas"]["DockerBypass"][];
             pending: components["schemas"]["Pending"] | null;
+            last_change?: components["schemas"]["LastChange"] | null;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -373,6 +391,21 @@ export interface components {
             log: string;
             /** Audit Id */
             audit_id: number;
+        };
+        /**
+         * LastChange
+         * @description Esito dell'ultima modifica uscita dall'attesa (conferma o annullamento).
+         */
+        LastChange: {
+            /** Description */
+            description: string;
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "confermata" | "annullata_auto" | "annullata_a_mano";
+            /** At */
+            at: number;
         };
         /** Listener */
         Listener: {
@@ -1003,6 +1036,26 @@ export interface operations {
         };
     };
     firewall_confirm_actions_firewall_confirm_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActionResult"];
+                };
+            };
+        };
+    };
+    firewall_revert_actions_firewall_revert_post: {
         parameters: {
             query?: never;
             header?: never;

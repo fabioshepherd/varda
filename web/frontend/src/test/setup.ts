@@ -31,6 +31,7 @@ afterEach(() => {
   cleanup();
   window.location.hash = "";
   sessionStorage.clear(); // ultimo job seguito (JobLog)
+  localStorage.clear(); // avvisi chiusi (esito del firewall)
   toast.clear();
   server.resetHandlers();
 });

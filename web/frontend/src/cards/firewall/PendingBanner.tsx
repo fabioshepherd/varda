@@ -1,73 +1,120 @@
 import { Alert, Button, Spinner } from "@heroui/react";
 import { useQueryClient } from "@tanstack/react-query";
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import { overviewKey, useApiMutation } from "../../api/queries";
 import type { ActionResult, FirewallPending, Overview } from "../../api/types";
-import { showActionError, showResult } from "../../components/ActionResult";
+import { showActionError } from "../../components/ActionResult";
 import { useNow } from "../../components/RelativeTime";
 import { formatCountdown } from "../../format";
 
 export const PENDING_TITLE = "Modifica del firewall da confermare";
+export const PENDING_TITLE_ID = "firewall-pending-title";
+/** Secondi rimasti a cui si avvisa chi usa un lettore di schermo (mai a ogni secondo). */
+export const ANNOUNCE_AT = [60, 30, 10] as const;
 
-/** Toglie la modifica in attesa dalla panoramica in cache (dopo una conferma riuscita). */
+/** Toglie la modifica in attesa dalla panoramica in cache (dopo conferma o annullamento riusciti). */
 function clearPending(old: Overview | undefined): Overview | undefined {
   const fw = old?.firewall;
   if (!old || !fw || "error" in fw) return old;
   return { ...old, firewall: { ...fw, pending: null }, todo: old.todo.filter((t) => t.id !== "firewall-pending") };
 }
 
+interface PendingBannerProps {
+  pending: FirewallPending;
+  receivedAt: number;
+  /** Messaggio per la regione live cortese del blocco (`role="status"`). */
+  announce: (text: string) => void;
+  /** Cresce dopo un apply riuscito da qui: il fuoco va sul titolo del banner. */
+  focusRequest: number;
+}
+
 /**
- * Modifica del firewall in attesa: descrizione, conto alla rovescia grande e "Tutto ok,
- * mantieni" (conferma diretta, senza seconda domanda: confermare è la strada sicura).
+ * Modifica del firewall in attesa: descrizione, conto alla rovescia grande, "Tutto ok,
+ * mantieni" e "Annulla ora". Nessuna seconda domanda per nessuno dei due: sono le strade
+ * sicure. Un solo invio alla volta (ref + pulsanti disabilitati finché una risposta manca).
  *
  * Scadenza = arrivo della risposta (`receivedAt`, orologio del browser) + `seconds_left`: mai
- * l'orologio della Pi, che può differire. A zero mostra "annullamento in corso…" finché il
- * prossimo aggiornamento non dice com'è andata. L'agente non ha un "annulla ora": si aspetta.
+ * l'orologio della Pi. A zero "annullamento in corso…" finché il prossimo aggiornamento non
+ * porta l'esito (`last_change`, mostrato da `FirewallCard`).
  *
- * Non è una regione live: il numero cambia ogni secondo (`role="timer"` non viene letto).
+ * Non è una regione live: il numero cambia ogni secondo (`role="timer"` non viene letto);
+ * gli annunci passano da `announce`, solo a 60, 30 e 10 s.
  */
-export function PendingBanner({ pending, receivedAt, onConfirmed }: { pending: FirewallPending; receivedAt: number; onConfirmed: (auditId: number) => void }) {
+export function PendingBanner({ pending, receivedAt, announce, focusRequest }: PendingBannerProps) {
   const now = useNow(1_000);
   const left = Math.ceil((receivedAt + pending.seconds_left * 1000 - now) / 1000);
   const client = useQueryClient();
   const confirm = useApiMutation<ActionResult>("/actions/firewall/confirm");
-  // un doppio clic (o un secondo clic prima della risposta) conferma una volta sola
+  const revert = useApiMutation<ActionResult>("/actions/firewall/revert");
+  const busy = confirm.isPending || revert.isPending;
+  // un doppio clic, o l'altro pulsante prima della risposta, non manda una seconda richiesta
   const sent = useRef(false);
+  const heading = useRef<HTMLHeadingElement>(null);
 
-  const onPress = () => {
+  useEffect(() => {
+    if (focusRequest > 0) heading.current?.focus();
+  }, [focusRequest]);
+
+  // annunci quando si attraversa una soglia mentre il banner è visibile
+  const prevLeft = useRef(left);
+  useEffect(() => {
+    const prev = prevLeft.current;
+    prevLeft.current = left;
+    const crossed = ANNOUNCE_AT.find((t) => prev > t && left <= t && left > 0);
+    if (crossed !== undefined) announce(`Restano ${crossed} secondi per confermare la modifica del firewall.`);
+  }, [left, announce]);
+
+  const run = (mutation: typeof confirm, failTitle: string) => {
     if (sent.current) return;
     sent.current = true;
-    confirm.mutate(
+    mutation.mutate(
       {},
       {
         onSuccess: (result) => {
-          onConfirmed(pending.audit_id);
           client.setQueryData<Overview>(overviewKey, clearPending);
-          showResult(result);
+          announce(result.message);
         },
         onError: (err) => {
           sent.current = false;
-          showActionError("Modifica non confermata", err);
+          showActionError(failTitle, err);
         },
       },
     );
   };
 
   return (
-    <Alert status="warning" role="region" aria-label={PENDING_TITLE} className="items-center gap-4 border border-warning/40">
+    <Alert status="warning" role="region" aria-labelledby={PENDING_TITLE_ID} className="items-center gap-4 border border-warning/40">
       <Alert.Indicator />
       <Alert.Content className="gap-1">
-        <Alert.Title>{PENDING_TITLE}</Alert.Title>
+        <Alert.Title
+          id={PENDING_TITLE_ID}
+          ref={heading}
+          tabIndex={-1}
+          render={(props) => <h3 {...props} />}
+          className="rounded-sm outline-none focus-visible:focus-ring"
+        >
+          {PENDING_TITLE}
+        </Alert.Title>
         <Alert.Description className="font-medium text-foreground">{pending.description}</Alert.Description>
-        <Alert.Description>Se la dashboard e SSH funzionano ancora, conferma. Altrimenti non fare niente: allo scadere la modifica si annulla da sola.</Alert.Description>
+        <Alert.Description>
+          Se la dashboard e SSH funzionano ancora, conferma. Se qualcosa non va, annulla ora o non fare niente: allo scadere la modifica si annulla da sola.
+        </Alert.Description>
       </Alert.Content>
-      <div className="flex shrink-0 flex-wrap items-center gap-4 self-center">
+      <div className="flex shrink-0 flex-wrap items-center gap-3 self-center">
         {left > 0 ? (
           <>
-            <span role="timer" aria-label="Tempo per confermare" className="text-3xl font-semibold text-warning-soft-foreground tabular-nums">
+            <span role="timer" aria-label="Tempo per confermare" className="me-1 text-3xl font-semibold text-warning-soft-foreground tabular-nums">
               {formatCountdown(left)}
             </span>
-            <Button variant="primary" isPending={confirm.isPending} onPress={onPress}>
+            <Button variant="secondary" isDisabled={busy} isPending={revert.isPending} onPress={() => run(revert, "Modifica non annullata")}>
+              {({ isPending }) => (
+                <>
+                  {isPending && <Spinner size="sm" color="current" />}
+                  Annulla ora
+                </>
+              )}
+            </Button>
+            <Button variant="primary" isDisabled={busy} isPending={confirm.isPending} onPress={() => run(confirm, "Modifica non confermata")}>
               {({ isPending }) => (
                 <>
                   {isPending && <Spinner size="sm" color="current" />}

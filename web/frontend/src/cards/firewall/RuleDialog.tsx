@@ -1,4 +1,4 @@
-import { Alert, Button, Modal, Spinner } from "@heroui/react";
+import { Alert, Button, Modal, Spinner, toast } from "@heroui/react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { ApiError, apiPost } from "../../api/client";
@@ -13,6 +13,7 @@ import { type RuleDraft, buildAddSpec, buildDeleteSpec, draftErrors, draftSummar
 /** Cosa si sta modificando: una regola nuova o l'eliminazione di una esistente. */
 export type RuleTarget = { op: "add" } | { op: "delete"; rule: UfwRule };
 
+export const UNCERTAIN_TITLE = "Esito incerto: controlla la scheda";
 export const REVERT_TEXT = "Se non confermi entro 2 minuti, la modifica si annulla da sola.";
 const FORM_ID = "fw-rule-form";
 
@@ -35,19 +36,24 @@ function withPending(pending: FirewallPending) {
  * dell'agente) → Applica/Elimina → `ConfirmDialog` con l'annullamento automatico → apply.
  * Ogni rifiuto dell'agente resta qui dentro, col suo testo.
  */
-export function RuleDialog({ target, onClose }: { target: RuleTarget | null; onClose: () => void }) {
+export function RuleDialog({ target, onClose, onApplied }: { target: RuleTarget | null; onClose: () => void; onApplied: () => void }) {
   return (
     <Modal.Backdrop isOpen={target !== null} onOpenChange={(open) => !open && onClose()}>
       <Modal.Container size="lg" scroll="inside">
         <Modal.Dialog>
-          {target && <RuleDialogBody target={target} onClose={onClose} />}
+          {target && <RuleDialogBody target={target} onClose={onClose} onApplied={onApplied} />}
         </Modal.Dialog>
       </Modal.Container>
     </Modal.Backdrop>
   );
 }
 
-function RuleDialogBody({ target, onClose }: { target: RuleTarget; onClose: () => void }) {
+/** 5xx o rete: l'agente potrebbe aver applicato comunque. */
+function isUncertain(err: unknown): boolean {
+  return !(err instanceof ApiError) || err.status === 0 || err.status >= 500;
+}
+
+function RuleDialogBody({ target, onClose, onApplied }: { target: RuleTarget; onClose: () => void; onApplied: () => void }) {
   const isDelete = target.op === "delete";
   const [draft, setDraft] = useState<RuleDraft>(emptyDraft);
   const [showErrors, setShowErrors] = useState(false);
@@ -90,8 +96,17 @@ function RuleDialogBody({ target, onClose }: { target: RuleTarget; onClose: () =
       onSuccess: (pending) => {
         client.setQueryData<Overview>(overviewKey, withPending(pending));
         onClose();
+        onApplied();
       },
-      onError: (err) => setError({ title: "Modifica non applicata", detail: actionErrorText(err) }),
+      onError: (err) => {
+        if (isUncertain(err)) {
+          // la panoramica viene riletta (useApiMutation): se la modifica è in attesa, il banner la mostra
+          toast.danger(UNCERTAIN_TITLE, { description: actionErrorText(err), timeout: 10_000 });
+          onClose();
+        } else {
+          setError({ title: "Modifica non applicata", detail: actionErrorText(err) });
+        }
+      },
     });
   };
 

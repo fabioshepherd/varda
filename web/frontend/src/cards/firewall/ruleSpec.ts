@@ -24,7 +24,10 @@ export const emptyDraft: RuleDraft = { action: "allow", port: "", proto: "tcp", 
 export const ACTION_LABEL: Record<Action, string> = { allow: "Consenti", deny: "Blocca" };
 export const SOURCE_LABEL: Record<Source, string> = { lan: "LAN", tailscale: "Tailscale", any: "ovunque", cidr: "rete specifica" };
 
-/** Porte 22 (SSH) e 443 (`tailscale serve`): l'agente non le fa toccare (regole bloccate). */
+/**
+ * Porte 22 (SSH) e 443 (`tailscale serve`): l'agente non le fa toccare. Rispecchia
+ * `cfg.locked_rules` dell'agente (più la 22, sempre protetta): tenerle allineate.
+ */
 export const ACCESS_PORTS = [22, 443] as const;
 
 // solo cifre ASCII, come `_PORT_RE` dell'agente (niente \d: accetterebbe cifre Unicode)
@@ -134,10 +137,21 @@ export function portsOf(port: string): Set<number> | null {
   return out;
 }
 
+/** Prefisso più corto di /8 (anche /0: 0.0.0.0/0, ::/0): una "rete specifica" grande come internet. */
+export const WIDE_PREFIX = 8;
+
+export function isWideCidr(cidr: string): boolean {
+  const value = cidr.trim();
+  if (cidrError(value) !== null) return false;
+  const slash = value.indexOf("/");
+  return slash >= 0 && Number(value.slice(slash + 1)) < WIDE_PREFIX;
+}
+
 /** Avvisi che non bloccano: decide l'agente. */
 export function draftWarnings(d: RuleDraft): string[] {
   const out: string[] = [];
-  if (d.action === "allow" && d.source === "any") out.push("Apre la porta a chiunque su internet, non solo alla LAN o a Tailscale.");
+  const anywhere = d.source === "any" || (d.source === "cidr" && isWideCidr(d.cidr));
+  if (d.action === "allow" && anywhere) out.push("Apre la porta a chiunque su internet, non solo alla LAN o a Tailscale.");
   const ports = portError(d.port) === null ? portsOf(d.port) : null;
   if (ports && ACCESS_PORTS.some((p) => ports.has(p))) {
     out.push("Le porte 22 (SSH) e 443 (dashboard) tengono aperto l'accesso alla Pi: l'agente non le lascia modificare da qui.");

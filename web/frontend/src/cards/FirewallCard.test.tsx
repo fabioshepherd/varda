@@ -6,6 +6,9 @@ import type { FirewallStatus, Overview } from "../api/types";
 import {
   fwBadPortDetail,
   fwConfirmResult,
+  fwLastChange,
+  fwNothingPendingDetail,
+  fwRevertResult,
   fwLockedPortDetail,
   fwPending,
   fwPendingConflictDetail,
@@ -207,6 +210,11 @@ describe("apply", () => {
     expect(within(banner).getByText(fwPending.description)).toBeInTheDocument();
     expect(within(banner).getByRole("timer", { name: "Tempo per confermare" })).toHaveTextContent(/0[12]:\d\d/);
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    // il fuoco va sul titolo del banner e un solo annuncio, cortese
+    await waitFor(() => expect(within(banner).getByRole("heading", { name: "Modifica del firewall da confermare" })).toHaveFocus());
+    const status = screen.getByRole("status", { name: "Avvisi del firewall" });
+    expect(status).toHaveAttribute("aria-live", "polite");
+    expect(status).toHaveTextContent("Modifica applicata: conferma entro 2 minuti");
   });
 
   it("cancelling the confirm never calls apply", async () => {
@@ -234,6 +242,68 @@ describe("apply", () => {
     await userEvent.click(await within(dialog).findByRole("button", { name: "Applica" }));
     await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Applica" }));
     expect(await within(dialog).findByText(fwPendingConflictDetail)).toBeInTheDocument();
+  });
+
+  it.each([
+    [500, "regola non applicata: modifica annullata"],
+    [504, "l'agente non ha risposto in tempo"],
+  ])("an apply %i is an uncertain outcome: closes the dialog and points to the tab", async (status, detail) => {
+    recordPost("/actions/firewall/preview", fwPreviewAdd);
+    recordPost("/actions/firewall/apply", { detail }, status);
+    const live = liveOverview(overview);
+    renderWithClient(<FirewallCard />);
+    const dialog = await openForm();
+    await typePort(dialog, "8080");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Anteprima" }));
+    await userEvent.click(await within(dialog).findByRole("button", { name: "Applica" }));
+    // l'agente potrebbe aver applicato: se c'è una modifica in attesa, la mostra il banner
+    live.current = overviewWithPending(fwPending);
+    await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Applica" }));
+    expect(await screen.findByText("Esito incerto: controlla la scheda")).toBeInTheDocument();
+    expect(screen.getByText(detail)).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(await screen.findByRole("region", { name: "Modifica del firewall da confermare" })).toBeInTheDocument();
+  });
+
+  it("network failure on apply is uncertain too", async () => {
+    recordPost("/actions/firewall/preview", fwPreviewAdd);
+    server.use(http.post("/api/actions/firewall/apply", () => HttpResponse.error()));
+    renderWithClient(<FirewallCard />);
+    const dialog = await openForm();
+    await typePort(dialog, "8080");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Anteprima" }));
+    await userEvent.click(await within(dialog).findByRole("button", { name: "Applica" }));
+    await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Applica" }));
+    expect(await screen.findByText("Esito incerto: controlla la scheda")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  it("Enter in Porta only previews, never applies", async () => {
+    const previewed = recordPost("/actions/firewall/preview", fwPreviewAdd);
+    const applied = recordPost("/actions/firewall/apply", fwPending);
+    renderWithClient(<FirewallCard />);
+    const dialog = await openForm();
+    await typePort(dialog, "8080");
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() => expect(previewed).toHaveLength(1));
+    expect(await within(dialog).findByText("ufw allow proto tcp from 192.168.1.0/24 to any port 8080")).toBeInTheDocument();
+    // un altro Invio non applica: serve "Applica" e poi la conferma
+    await userEvent.keyboard("{Enter}");
+    await new Promise((r) => setTimeout(r, 50));
+    expect(applied).toEqual([]);
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+  });
+
+  it("a delete refused with 409 shows the agent's message", async () => {
+    recordPost("/actions/firewall/preview", { detail: "regola non trovata o ambigua" }, 409);
+    const applied = recordPost("/actions/firewall/apply", fwPending);
+    renderWithClient(<FirewallCard />);
+    const table = await within(await card()).findByRole("grid", { name: "Regole ufw" });
+    await userEvent.click(within(table).getByRole("button", { name: "Elimina 445/tcp da 192.168.1.0/24" }));
+    const dialog = await screen.findByRole("dialog", { name: "Eliminare la regola?" });
+    expect(await within(dialog).findByText("regola non trovata o ambigua")).toBeInTheDocument();
+    expect(within(dialog).queryByRole("button", { name: "Elimina" })).not.toBeInTheDocument();
+    expect(applied).toEqual([]);
   });
 
   it("delete sends the exact rule object, through preview and confirm", async () => {
@@ -294,13 +364,13 @@ describe("PendingBanner", () => {
     expect(within(banner).queryByRole("button", { name: "Tutto ok, mantieni" })).not.toBeInTheDocument();
   });
 
-  it("confirm clears banner, without a second confirmation", async () => {
+  it("confirm clears banner, without a second confirmation, and shows the agent's outcome", async () => {
     const live = liveOverview(overviewWithPending(fwPending));
     const confirmed: unknown[] = [];
     server.use(
       http.post("/api/actions/firewall/confirm", async ({ request }) => {
         confirmed.push(await request.json());
-        live.current = overviewWithPending(null);
+        live.current = overviewWithPending(null, fwLastChange("confermata"));
         return HttpResponse.json(fwConfirmResult);
       }),
     );
@@ -310,29 +380,59 @@ describe("PendingBanner", () => {
     // un solo clic basta: nessuna seconda domanda prima della chiamata
     await waitFor(() => expect(confirmed).toEqual([{}]));
     await waitFor(() => expect(screen.queryByRole("region", { name: "Modifica del firewall da confermare" })).not.toBeInTheDocument());
-    expect(await screen.findByText("Modifica del firewall confermata")).toBeInTheDocument();
-    // confermata da qui: nessun avviso di annullamento
-    expect(screen.queryByText("Modifica annullata automaticamente")).not.toBeInTheDocument();
+    expect(await screen.findByRole("region", { name: "Modifica confermata" })).toBeInTheDocument();
+    expect(screen.queryByText(/annullata/)).not.toBeInTheDocument();
+    expect(screen.getByRole("status", { name: "Avvisi del firewall" })).toHaveTextContent("Modifica del firewall confermata");
   });
 
-  it("'Tutto ok' ignores a double press", async () => {
-    serveOverview(overviewWithPending(fwPending));
-    const confirmed: unknown[] = [];
+  it("'Annulla ora' reverts at once, without a dialog, and shows 'Modifica annullata'", async () => {
+    const live = liveOverview(overviewWithPending(fwPending));
+    const reverted: unknown[] = [];
     server.use(
-      http.post("/api/actions/firewall/confirm", async ({ request }) => {
-        confirmed.push(await request.json());
-        await new Promise((r) => setTimeout(r, 100));
-        return HttpResponse.json(fwConfirmResult);
+      http.post("/api/actions/firewall/revert", async ({ request }) => {
+        reverted.push(await request.json());
+        live.current = overviewWithPending(null, fwLastChange("annullata_a_mano"));
+        return HttpResponse.json(fwRevertResult);
       }),
     );
     renderWithClient(<FirewallCard />);
-    const button = await screen.findByRole("button", { name: "Tutto ok, mantieni" });
-    await userEvent.dblClick(button);
-    await userEvent.click(button);
-    await new Promise((r) => setTimeout(r, 200));
-    expect(confirmed).toHaveLength(1);
+    const banner = await screen.findByRole("region", { name: "Modifica del firewall da confermare" });
+    await userEvent.click(within(banner).getByRole("button", { name: "Annulla ora" }));
+    await waitFor(() => expect(reverted).toEqual([{}]));
+    const notice = await screen.findByRole("region", { name: "Modifica annullata" });
+    expect(within(notice).getByText(fwPending.description)).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Modifica del firewall da confermare" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
   });
 
+  it("a refused 'Annulla ora' shows the agent's message", async () => {
+    serveOverview(overviewWithPending(fwPending));
+    recordPost("/actions/firewall/revert", { detail: fwNothingPendingDetail }, 409);
+    renderWithClient(<FirewallCard />);
+    await userEvent.click(await screen.findByRole("button", { name: "Annulla ora" }));
+    expect(await screen.findByText(fwNothingPendingDetail)).toBeInTheDocument();
+  });
+
+  it("'Tutto ok' and 'Annulla ora' ignore double presses and disable each other", async () => {
+    serveOverview(overviewWithPending(fwPending));
+    const posts: string[] = [];
+    const slow = (name: string) =>
+      http.post(`/api/actions/firewall/${name}`, async () => {
+        posts.push(name);
+        await new Promise((r) => setTimeout(r, 150));
+        return HttpResponse.json(name === "confirm" ? fwConfirmResult : fwRevertResult);
+      });
+    server.use(slow("confirm"), slow("revert"));
+    renderWithClient(<FirewallCard />);
+    const ok = await screen.findByRole("button", { name: "Tutto ok, mantieni" });
+    const revert = screen.getByRole("button", { name: "Annulla ora" });
+    await userEvent.dblClick(ok);
+    await waitFor(() => expect(revert).toBeDisabled());
+    expect(ok).toBeDisabled();
+    await userEvent.click(revert);
+    await new Promise((r) => setTimeout(r, 250));
+    expect(posts).toEqual(["confirm"]);
+  });
   it("a refused confirm shows the agent's message", async () => {
     serveOverview(overviewWithPending(fwPending));
     recordPost("/actions/firewall/confirm", { detail: "tempo scaduto: la modifica verrà annullata" }, 409);
@@ -358,7 +458,7 @@ describe("PendingBanner", () => {
     expect(live.gets).toBe(after);
   });
 
-  it("after expiry says 'Modifica annullata automaticamente', dismissable", async () => {
+  it("after expiry the agent's outcome says 'Modifica annullata automaticamente', dismissable", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     vi.setSystemTime(Date.UTC(2026, 11, 12, 12, 0, 0));
     const live = liveOverview(overviewWithPending({ ...fwPending, seconds_left: 2 }));
@@ -366,7 +466,7 @@ describe("PendingBanner", () => {
     await screen.findByRole("timer");
     await act(() => vi.advanceTimersByTimeAsync(3_000));
     expect(screen.getByText("annullamento in corso…")).toBeInTheDocument();
-    live.current = overviewWithPending(null);
+    live.current = overviewWithPending(null, fwLastChange("annullata_auto"));
     await act(() => vi.advanceTimersByTimeAsync(5_100));
     const notice = await screen.findByRole("region", { name: "Modifica annullata automaticamente" });
     expect(within(notice).getByText(fwPending.description)).toBeInTheDocument();
@@ -375,6 +475,74 @@ describe("PendingBanner", () => {
     expect(screen.queryByText("Modifica annullata automaticamente")).not.toBeInTheDocument();
   });
 
+  it("confirmed from another device: pending disappears, no 'annullata' notice", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const live = liveOverview(overviewWithPending({ ...fwPending, seconds_left: 2 }));
+    renderWithClient(<FirewallCard />);
+    await screen.findByRole("timer");
+    // anche a tempo scaduto nel browser: conta l'esito dell'agente, non una stima
+    await act(() => vi.advanceTimersByTimeAsync(3_000));
+    live.current = overviewWithPending(null, fwLastChange("confermata"));
+    await act(() => vi.advanceTimersByTimeAsync(5_100));
+    expect(await screen.findByRole("region", { name: "Modifica confermata" })).toBeInTheDocument();
+    expect(screen.queryByText(/annullata/)).not.toBeInTheDocument();
+  });
+
+  it("pending gone without any outcome from the agent: no notice at all", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const live = liveOverview(overviewWithPending({ ...fwPending, seconds_left: 2 }));
+    renderWithClient(<FirewallCard />);
+    await screen.findByRole("timer");
+    await act(() => vi.advanceTimersByTimeAsync(3_000));
+    live.current = overviewWithPending(null, null);
+    await act(() => vi.advanceTimersByTimeAsync(5_100));
+    await waitFor(() => expect(screen.queryByRole("timer")).not.toBeInTheDocument());
+    expect(screen.queryByText(/Modifica (annullata|confermata)/)).not.toBeInTheDocument();
+  });
+
+  it("the outcome shows after a reload too, until dismissed (remembered in localStorage)", async () => {
+    const at = overview.generated_at - 300;
+    serveOverview(overviewWithPending(null, fwLastChange("annullata_auto", at)));
+    const first = renderWithClient(<FirewallCard />);
+    const notice = await screen.findByRole("region", { name: "Modifica annullata automaticamente" });
+    await userEvent.click(within(notice).getByRole("button", { name: "Chiudi l'avviso" }));
+    first.unmount();
+    // ricarica: lo stesso esito, già chiuso, non torna
+    const second = renderWithClient(<FirewallCard />);
+    await within(await card()).findByRole("grid", { name: "Regole ufw" });
+    expect(screen.queryByText("Modifica annullata automaticamente")).not.toBeInTheDocument();
+    second.unmount();
+    // un esito più recente sì
+    serveOverview(overviewWithPending(null, fwLastChange("annullata_a_mano", at + 60)));
+    renderWithClient(<FirewallCard />);
+    expect(await screen.findByRole("region", { name: "Modifica annullata" })).toBeInTheDocument();
+  });
+
+  it("an outcome older than 24 h is not shown", async () => {
+    serveOverview(overviewWithPending(null, fwLastChange("annullata_auto", overview.generated_at - 25 * 3600)));
+    renderWithClient(<FirewallCard />);
+    await within(await card()).findByRole("grid", { name: "Regole ufw" });
+    expect(screen.queryByText("Modifica annullata automaticamente")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    [62, "Restano 60 secondi per confermare la modifica del firewall."],
+    [32, "Restano 30 secondi per confermare la modifica del firewall."],
+    [12, "Restano 10 secondi per confermare la modifica del firewall."],
+  ])("announces politely at %i s left, not every second", async (secondsLeft, text) => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(Date.UTC(2026, 11, 12, 12, 0, 0));
+    serveOverview(overviewWithPending({ ...fwPending, seconds_left: secondsLeft }));
+    renderWithClient(<FirewallCard />);
+    await screen.findByRole("timer");
+    const status = screen.getByRole("status", { name: "Avvisi del firewall" });
+    expect(status).toHaveAttribute("aria-live", "polite");
+    expect(status).toHaveTextContent("");
+    await act(() => vi.advanceTimersByTimeAsync(1_000));
+    expect(status).toHaveTextContent(""); // niente a ogni secondo
+    await act(() => vi.advanceTimersByTimeAsync(2_000));
+    expect(status).toHaveTextContent(text);
+  });
   it("disables Nuova regola and Elimina while a change is pending, saying why", async () => {
     serveOverview(overviewWithPending(fwPending));
     renderWithClient(<FirewallCard />);

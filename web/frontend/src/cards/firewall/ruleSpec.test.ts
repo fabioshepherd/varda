@@ -76,6 +76,15 @@ describe("draft", () => {
     expect(draftWarnings({ ...emptyDraft, port: "8080", source: "any" })).toEqual([
       "Apre la porta a chiunque su internet, non solo alla LAN o a Tailscale.",
     ]);
+    // una rete specifica larga quanto internet vale come "ovunque"
+    const anywhere = "Apre la porta a chiunque su internet, non solo alla LAN o a Tailscale.";
+    for (const cidr of ["0.0.0.0/0", "::/0", "10.0.0.0/7", "2000::/3"]) {
+      expect(draftWarnings({ ...emptyDraft, port: "8080", source: "cidr", cidr })).toEqual([anywhere]);
+    }
+    for (const cidr of ["10.0.0.0/8", "192.168.1.7", "fd7a:115c:a1e0::/48", ""]) {
+      expect(draftWarnings({ ...emptyDraft, port: "8080", source: "cidr", cidr })).toEqual([]);
+    }
+    expect(draftWarnings({ ...emptyDraft, action: "deny", port: "8080", source: "cidr", cidr: "0.0.0.0/0" })).toEqual([]);
     // bloccare da ovunque non apre niente
     expect(draftWarnings({ ...emptyDraft, action: "deny", port: "8080", source: "any" })).toEqual([]);
     const access = "Le porte 22 (SSH) e 443 (dashboard) tengono aperto l'accesso alla Pi: l'agente non le lascia modificare da qui.";

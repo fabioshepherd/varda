@@ -1,9 +1,10 @@
 import { Alert, Button, Chip, CloseButton, Skeleton, Table, Tooltip } from "@heroui/react";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { useOverview, useOverviewPart } from "../api/queries";
-import type { DockerBypass, FirewallPending, UfwRule } from "../api/types";
+import type { DockerBypass, FirewallLastChange, UfwRule } from "../api/types";
 import { BlockCard, PartView, SectionTitle } from "../components/Card";
 import { DisabledReason } from "../components/JobLog";
+import { formatClock } from "../format";
 import { PendingBanner } from "./firewall/PendingBanner";
 import { RuleDialog, type RuleTarget } from "./firewall/RuleDialog";
 import { canDelete, ruleSummary } from "./firewall/ruleSpec";
@@ -90,7 +91,7 @@ function RulesTable({ rules, busyReason, onDelete }: { rules: UfwRule[]; busyRea
                         <Button
                           size="sm"
                           variant="ghost"
-                          className="-my-1.5 h-7 text-muted data-[hovered=true]:text-danger"
+                          className="-my-1.5 h-7 text-foreground/70 data-[hovered=true]:text-danger data-[disabled=true]:text-muted data-[disabled=true]:opacity-40"
                           aria-label={`Elimina ${ruleSummary(r)}`}
                           isDisabled={busyReason !== null}
                           onPress={() => onDelete(r)}
@@ -173,58 +174,70 @@ const skeleton = (
   </>
 );
 
-/** Tolleranza sulla scadenza stimata nel browser (arrotondamenti, latenza della risposta). */
-const EXPIRY_SLACK_MS = 2_000;
+/** Avvisi dell'esito più vecchi di così non si mostrano (orologio della Pi: `at` e `generated_at`). */
+const NOTICE_MAX_AGE_S = 24 * 3600;
+/** `at` dell'ultimo esito chiuso dall'utente, per non riproporlo (anche dopo una ricarica). */
+export const DISMISSED_KEY = "pokedex.firewall.lastChangeDismissed";
 
-/**
- * "Modifica annullata automaticamente": la modifica in attesa è sparita dalla panoramica
- * senza una conferma da questa scheda, a tempo scaduto (stima del browser). Sparita prima
- * della scadenza = confermata altrove (o annullata dall'agente per un errore, che lo scrive
- * nel registro): nessun avviso, per non affermare cosa non si sa.
- */
-function useExpiredNotice(pending: FirewallPending | null | undefined, receivedAt: number, confirmed: Set<number>) {
-  const last = useRef<{ pending: FirewallPending; deadlineMs: number } | null>(null);
-  const [expired, setExpired] = useState<string | null>(null);
-  useEffect(() => {
-    if (pending === undefined) return; // parte non disponibile: non si sa niente
-    if (pending) {
-      last.current = { pending, deadlineMs: receivedAt + pending.seconds_left * 1000 };
-      setExpired(null);
-      return;
-    }
-    const prev = last.current;
-    last.current = null;
-    if (prev && !confirmed.has(prev.pending.audit_id) && Date.now() >= prev.deadlineMs - EXPIRY_SLACK_MS) {
-      setExpired(prev.pending.description);
-    }
-  }, [pending, receivedAt, confirmed]);
-  return [expired, () => setExpired(null)] as const;
+function readDismissed(): number {
+  try {
+    const v = Number(localStorage.getItem(DISMISSED_KEY));
+    return Number.isFinite(v) ? v : 0;
+  } catch {
+    return 0; // localStorage non disponibile: si mostra di nuovo, niente di grave
+  }
 }
 
-const EXPIRED_TITLE = "Modifica annullata automaticamente";
+const OUTCOME: Record<FirewallLastChange["outcome"], { title: string; text: string; status: "success" | "accent" }> = {
+  confermata: { title: "Modifica confermata", text: "Resta applicata.", status: "success" },
+  annullata_auto: {
+    title: "Modifica annullata automaticamente",
+    text: "Non è arrivata la conferma entro 2 minuti: le regole sono tornate come prima.",
+    status: "accent",
+  },
+  annullata_a_mano: { title: "Modifica annullata", text: "Annullata dalla dashboard: le regole sono tornate come prima.", status: "accent" },
+};
 
-function ExpiredNotice({ description, onDismiss }: { description: string; onDismiss: () => void }) {
+/**
+ * Esito dell'ultima modifica, detto dall'agente (`firewall.last_change`), quindi valido da
+ * qualsiasi scheda, dopo una ricarica o da un altro dispositivo. Si vede se non c'è una
+ * modifica in attesa, se è di meno di 24 h e se non è già stato chiuso.
+ */
+function LastChangeNotice({ last, generatedAt }: { last: FirewallLastChange; generatedAt: number }) {
+  const [dismissed, setDismissed] = useState(readDismissed);
+  if (last.at <= dismissed || generatedAt - last.at > NOTICE_MAX_AGE_S) return null;
+  const o = OUTCOME[last.outcome];
+  const dismiss = () => {
+    try {
+      localStorage.setItem(DISMISSED_KEY, String(last.at));
+    } catch {
+      // resta chiuso fino alla ricarica
+    }
+    setDismissed(last.at);
+  };
   return (
-    <Alert status="accent" role="region" aria-label={EXPIRED_TITLE}>
+    <Alert status={o.status} role="region" aria-label={o.title}>
       <Alert.Indicator />
       <Alert.Content>
-        <Alert.Title>{EXPIRED_TITLE}</Alert.Title>
-        <Alert.Description>{description}</Alert.Description>
-        <Alert.Description>Non è arrivata la conferma entro 2 minuti: le regole sono tornate come prima.</Alert.Description>
+        <Alert.Title>{o.title}</Alert.Title>
+        <Alert.Description>{last.description}</Alert.Description>
+        <Alert.Description>
+          {o.text} <span className="tabular-nums">Alle {formatClock(last.at * 1000)}.</span>
+        </Alert.Description>
       </Alert.Content>
-      <CloseButton aria-label="Chiudi l'avviso" onPress={onDismiss} />
+      <CloseButton aria-label="Chiudi l'avviso" onPress={dismiss} />
     </Alert>
   );
 }
 
 export function FirewallCard({ className }: { className?: string }) {
   const part = useOverviewPart("firewall");
-  const receivedAt = useOverview().dataUpdatedAt;
+  const overview = useOverview();
+  const receivedAt = overview.dataUpdatedAt;
   const [target, setTarget] = useState<RuleTarget | null>(null);
-  // modifiche confermate da questa scheda (per audit_id): sparire dopo una conferma non è un annullamento
-  const confirmed = useRef(new Set<number>()).current;
+  const [announcement, setAnnouncement] = useState("");
+  const [focusRequest, setFocusRequest] = useState(0);
   const pending = part.kind === "ready" ? part.value.pending : undefined;
-  const [expired, dismissExpired] = useExpiredNotice(pending, receivedAt, confirmed);
   const busyReason = pending ? PENDING_REASON : null;
 
   return (
@@ -247,11 +260,15 @@ export function FirewallCard({ className }: { className?: string }) {
         ) : undefined
       }
     >
+      {/* sempre montata: una regione live inserita insieme al testo spesso non viene letta */}
+      <div role="status" aria-live="polite" aria-label="Avvisi del firewall" className="sr-only">
+        {announcement}
+      </div>
       <PartView part={part} skeleton={skeleton}>
         {(fw) => (
           <>
-            {fw.pending && <PendingBanner pending={fw.pending} receivedAt={receivedAt} onConfirmed={(id) => confirmed.add(id)} />}
-            {!fw.pending && expired && <ExpiredNotice description={expired} onDismiss={dismissExpired} />}
+            {fw.pending && <PendingBanner pending={fw.pending} receivedAt={receivedAt} announce={setAnnouncement} focusRequest={focusRequest} />}
+            {!fw.pending && fw.last_change && <LastChangeNotice key={fw.last_change.at} last={fw.last_change} generatedAt={overview.data?.generated_at ?? 0} />}
             <div className="grid items-start gap-10 lg:grid-cols-[3fr_2fr]">
               <section className="flex min-w-0 flex-col gap-2" aria-labelledby="firewall-regole">
                 <div className="flex items-center justify-between gap-3">
@@ -272,7 +289,14 @@ export function FirewallCard({ className }: { className?: string }) {
           </>
         )}
       </PartView>
-      <RuleDialog target={target} onClose={() => setTarget(null)} />
+      <RuleDialog
+        target={target}
+        onClose={() => setTarget(null)}
+        onApplied={() => {
+          setAnnouncement("Modifica applicata: conferma entro 2 minuti");
+          setFocusRequest((n) => n + 1);
+        }}
+      />
     </BlockCard>
   );
 }

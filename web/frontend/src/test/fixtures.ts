@@ -1,4 +1,4 @@
-import type { ActionResult, FirewallPending, FirewallPreview, FirewallStatus, Job, Me, Overview, Throttled } from "../api/types";
+import type { ActionResult, FirewallLastChange, FirewallPending, FirewallPreview, FirewallStatus, Job, Me, Overview, Throttled } from "../api/types";
 import overviewJson from "./overview.json";
 
 /**
@@ -81,6 +81,13 @@ export const fwPending: FirewallPending = {
   seconds_left: 120,
 };
 export const fwConfirmResult: ActionResult = { ok: true, message: "Modifica del firewall confermata", audit_id: 1 };
+/** POST /actions/firewall/revert ("Annulla ora") con una modifica in attesa; senza → 409. */
+export const fwRevertResult: ActionResult = { ok: true, message: "Modifica del firewall annullata", audit_id: 1 };
+export const fwNothingPendingDetail = "nessuna modifica del firewall in attesa";
+/** `firewall.last_change` dopo "Annulla ora" (stessa forma per "confermata" e "annullata_auto"). */
+export function fwLastChange(outcome: FirewallLastChange["outcome"], at: number = overview.generated_at - 60): FirewallLastChange {
+  return { description: "aggiunta: allow 8080/tcp da LAN 192.168.1.0/24", outcome, at };
+}
 /** 409: porta 22 o porta di una regola bloccata (anche dentro un intervallo, es. 400:500). */
 export const fwLockedPortDetail = "la porta 22 e le porte delle regole bloccate non si toccano";
 /** 400: porta con cifre non ASCII ("８０"). */
@@ -91,10 +98,10 @@ export const fwPendingConflictDetail = "c'è già una modifica del firewall in a
 export const fwPendingTodo = { id: "firewall-pending", level: "critico", text: "modifica firewall da confermare", block: "firewall" } as const;
 
 /** Panoramica con (o senza) una modifica del firewall in attesa, e la sua voce "Da fare". */
-export function overviewWithPending(pending: FirewallPending | null): Overview {
+export function overviewWithPending(pending: FirewallPending | null, lastChange: FirewallLastChange | null = null): Overview {
   const fw = overview.firewall as FirewallStatus;
   return overviewWith({
-    firewall: { ...fw, pending },
+    firewall: { ...fw, pending, last_change: lastChange },
     todo: pending ? [fwPendingTodo, ...overview.todo] : overview.todo,
   });
 }

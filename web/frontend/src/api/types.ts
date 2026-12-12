@@ -29,6 +29,7 @@ export type RestartRequest = S["RestartRequest"];
 export type RuleSpec = S["RuleSpec"];
 export type FirewallPreview = S["Preview"];
 export type FirewallPending = S["Pending"];
+export type FirewallLastChange = S["LastChange"];
 
 /** Risposta di `/api/me`: la fornisce il backend web, non l'agente, quindi non è nello schema. */
 export interface Me {
