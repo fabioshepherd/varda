@@ -86,10 +86,10 @@ function SocCard({ className }: { className?: string }) {
             </Tabs.Tab>
           </Tabs.List>
         </Tabs.ListContainer>
-        <Tabs.Panel id="24h" className="p-0">
+        <Tabs.Panel id="24h" className="rounded-2xl p-0 outline-none focus-visible:focus-ring">
           <SocChart range="24h" />
         </Tabs.Panel>
-        <Tabs.Panel id="7d" className="p-0">
+        <Tabs.Panel id="7d" className="rounded-2xl p-0 outline-none focus-visible:focus-ring">
           <SocChart range="7d" />
         </Tabs.Panel>
       </Tabs>

@@ -108,16 +108,16 @@ export function App() {
             ))}
           </Tabs.List>
         </Tabs.ListContainer>
-        <Tabs.Panel id="panoramica" className="tab-panel p-0">
+        <Tabs.Panel id="panoramica" className="tab-panel rounded-3xl p-0 outline-none focus-visible:focus-ring">
           <Overview />
         </Tabs.Panel>
-        <Tabs.Panel id="sicurezza" className="tab-panel p-0">
+        <Tabs.Panel id="sicurezza" className="tab-panel rounded-3xl p-0 outline-none focus-visible:focus-ring">
           <SecurityCard />
         </Tabs.Panel>
-        <Tabs.Panel id="firewall" className="tab-panel p-0">
+        <Tabs.Panel id="firewall" className="tab-panel rounded-3xl p-0 outline-none focus-visible:focus-ring">
           <FirewallCard />
         </Tabs.Panel>
-        <Tabs.Panel id="storico" className="tab-panel p-0">
+        <Tabs.Panel id="storico" className="tab-panel rounded-3xl p-0 outline-none focus-visible:focus-ring">
           <div className="flex flex-col gap-6">
             <HistoryCard />
             <AuditCard />

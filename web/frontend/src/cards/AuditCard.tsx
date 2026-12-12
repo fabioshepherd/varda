@@ -4,9 +4,9 @@ import { describeError } from "../api/client";
 import { AUDIT_LIMIT, type Part, useAudit, useSettings } from "../api/queries";
 import type { AuditEntry, CategoryOption } from "../api/types";
 import { BlockCard, PartView } from "../components/Card";
-import { RelativeTime, useNow } from "../components/RelativeTime";
+import { useNow } from "../components/RelativeTime";
 import { ShowMore } from "../components/ShowMore";
-import { formatRelative } from "../format";
+import { formatDateTime, formatRelative } from "../format";
 import { actionText, outcomeOf } from "./audit";
 
 /** Righe sempre visibili; le altre dietro "mostra tutti (N)". */
@@ -33,7 +33,8 @@ function Chevron({ open }: { open: boolean }) {
 }
 
 /**
- * Una voce: ora (relativa, assoluta nel Tooltip) e un pulsante semplice con `aria-expanded`
+ * Una voce: ora relativa (testo semplice: un tooltip sarebbe una seconda fermata del Tab per
+ * ognuna delle 100 voci; l'ora esatta sta nella voce aperta) e un pulsante semplice con `aria-expanded`
  * (niente intestazione per riga: fino a 100 voci). Il nome del pulsante dice ora, azione ed esito.
  */
 function AuditRow({ entry, categories }: { entry: AuditEntry; categories: readonly CategoryOption[] | undefined }) {
@@ -46,9 +47,9 @@ function AuditRow({ entry, categories }: { entry: AuditEntry; categories: readon
   return (
     <li className="border-b border-separator last:border-b-0">
       <div className="grid grid-cols-[7.5rem_minmax(0,1fr)] items-center gap-3 py-1">
-        <span className="text-sm text-muted tabular-nums">
-          <RelativeTime ms={entry.ts * 1000} />
-        </span>
+        <time dateTime={new Date(entry.ts * 1000).toISOString()} className="text-sm text-muted tabular-nums">
+          {formatRelative(entry.ts * 1000, now)}
+        </time>
         <button
           type="button"
           aria-expanded={open}
@@ -69,6 +70,7 @@ function AuditRow({ entry, categories }: { entry: AuditEntry; categories: readon
       <div id={panelId} hidden={!open} className="flex flex-col gap-3 pb-4 pl-[8.25rem] pr-2">
         {open && (
           <>
+            <p className="text-xs text-muted">Quando: {formatDateTime(entry.ts * 1000)}</p>
             {params.length > 0 ? (
               <dl aria-label={`Parametri: ${text}`} className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 font-mono text-xs">
                 {params.map(([k, v]) => (

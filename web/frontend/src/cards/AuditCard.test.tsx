@@ -26,6 +26,17 @@ describe("AuditCard", () => {
     expect(within(region).getByRole("button", { name: /controllo manuale di ufw/ })).toHaveTextContent("verificata a mano");
   });
 
+  it("one tab stop per entry: the time is plain text, the exact time is in the opened entry", async () => {
+    renderWithClient(<AuditCard />);
+    const region = screen.getByRole("region", { name: "Registro dei comandi" });
+    const row = await within(region).findByRole("button", { name: /Aggiornamento immagini: emby/ });
+    const entry = row.closest("li")!;
+    expect(within(entry).getAllByRole("button")).toEqual([row]);
+    await userEvent.click(row);
+    const when = new Intl.DateTimeFormat("it-IT", { dateStyle: "full", timeStyle: "medium" }).format(audit.find((e) => e.action === "images_update")!.ts * 1000);
+    expect(within(entry).getByText(`Quando: ${when}`)).toBeInTheDocument();
+  });
+
   it("audit expands log", async () => {
     renderWithClient(<AuditCard />);
     const row = await screen.findByRole("button", { name: /Aggiornamento immagini: emby/ });
