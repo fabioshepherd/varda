@@ -526,3 +526,14 @@ def test_socket_created_with_group_perms(deps: Deps, tmp_path: Path) -> None:
         server.should_exit = True
         thread.join(5)
         sock.close()
+
+
+def test_daily_prune_removes_old_job_files(deps: Deps) -> None:
+    old = NOW - 91 * 86400
+    deps.clock = lambda: old
+    deps.jobs._clock = lambda: old
+    job = deps.jobs.start("apt_upgrade", {}, ["true"])
+    assert deps.jobs.get(job.id).state == "ok"
+    deps.clock = lambda: NOW
+    loops.prune(deps)
+    assert not list((deps.cfg.state_dir / "jobs").glob(f"{job.id}*"))

@@ -5,7 +5,7 @@ import pytest
 from pokedex_agent.db import Db
 from pokedex_azioni.jobs import INTERRUPTED, JobRunner, write_job_result
 from pokedex_azioni.models import ActionError
-from pokedex_azioni.runner import FakeRunner, RunResult
+from pokedex_azioni.runner import CommandTimeout, FakeRunner, RunResult
 
 OK = RunResult(0, "", "")
 
@@ -50,6 +50,7 @@ def test_job_start_uses_systemd_run_with_list_argv(tmp_path: Path) -> None:
             "systemd-run",
             f"--unit={job.id}",
             "--collect",
+            "--no-block",
             "--property=Type=oneshot",
             "--setenv=DEBIAN_FRONTEND=noninteractive",
             f"--setenv=POKEDEX_JOB_ID={job.id}",
@@ -167,3 +168,94 @@ def test_start_failure_audited_and_raised(tmp_path: Path) -> None:
     entries = db.audit_list()
     assert len(entries) == 1 and entries[0].outcome == "errore"
     assert jobs.reconcile() == 0
+
+
+def test_start_does_not_wait_for_the_oneshot_unit(tmp_path: Path) -> None:
+    """Senza --no-block systemd-run aspetta la fine dell'unità oneshot (minuti per apt)."""
+    jobs, runner, _ = make(tmp_path)
+    jobs.start("apt_upgrade", {}, ["/bin/x"])
+    argv = runner.calls[0]
+    assert "--no-block" in argv and argv.index("--no-block") < argv.index("--")
+
+
+def test_slow_systemd_run_keeps_the_job_open(tmp_path: Path) -> None:
+    """Un systemd-run lento non cancella lo stato: il job può essere partito davvero."""
+    jobs, runner, db = make(tmp_path)
+
+    class Slow(dict):
+        def __missing__(self, key):
+            if key[0] == "systemd-run":
+                return CommandTimeout("systemd-run")
+            raise KeyError(key)
+
+    runner.responses = Slow()
+    job = jobs.start("apt_upgrade", {}, ["/bin/x"])
+    assert job.state == "in_corso"
+    assert (tmp_path / "state" / "jobs" / f"{job.id}.json").exists()
+    assert db.audit_list()[0].outcome == "in_corso"
+    set_unit(runner, job.id, "active")
+    assert jobs.running("apt_upgrade")
+    # l'unità non è mai partita: la riconciliazione chiude il job come errore
+    set_unit(runner, job.id, "inactive", "not-found")
+    assert jobs.reconcile() == 1
+    assert db.audit_list()[0].outcome == "errore"
+
+
+def test_running_skips_closed_jobs_without_commands(tmp_path: Path) -> None:
+    jobs, runner, _ = make(tmp_path)
+    job = jobs.start("apt_upgrade", {}, ["/bin/x"])
+    write_job_result(tmp_path / "state", job.id, 0)
+    set_unit(runner, job.id, "inactive", "not-found")
+    assert jobs.get(job.id).state == "ok"
+    runner.calls.clear()
+    assert not jobs.running()
+    assert runner.calls == []
+
+
+def test_running_does_not_read_the_journal(tmp_path: Path) -> None:
+    jobs, runner, _ = make(tmp_path)
+    job = jobs.start("apt_upgrade", {}, ["/bin/x"])
+    set_unit(runner, job.id, "active")
+    runner.calls.clear()
+    assert jobs.running("apt_upgrade")
+    assert [c[0] for c in runner.calls] == ["systemctl"]
+
+
+def test_running_closes_a_finished_job_once(tmp_path: Path) -> None:
+    jobs, runner, db = make(tmp_path)
+    job = jobs.start("apt_upgrade", {}, ["/bin/x"])
+    write_job_result(tmp_path / "state", job.id, 0)
+    set_unit(runner, job.id, "inactive", "not-found", "fatto")
+    assert not jobs.running()
+    assert db.audit_list()[0].outcome == "ok"
+    runner.calls.clear()
+    assert not jobs.running()
+    assert runner.calls == []
+
+
+def test_prune_removes_old_closed_jobs_only(tmp_path: Path) -> None:
+    day = 86400
+    state = tmp_path / "state"
+    db = Db(tmp_path / "h.db", clock=lambda: 1_700_000_000)
+    runner = FakeRunner({})
+    runner.responses = Auto()
+    old = JobRunner(runner, db, state, clock=lambda: 1_700_000_000 - 91 * day)
+    closed_old = old.start("apt_upgrade", {}, ["/bin/x"])
+    open_old = old.start("apt_upgrade", {}, ["/bin/x"])
+    write_job_result(state, closed_old.id, 0)
+    set_unit(runner, closed_old.id, "inactive", "not-found")
+    set_unit(runner, open_old.id, "active")
+    assert old.get(closed_old.id).state == "ok"
+    jobs = JobRunner(runner, db, state, clock=lambda: 1_700_000_000)
+    recent = jobs.start("apt_upgrade", {}, ["/bin/x"])
+    write_job_result(state, recent.id, 0)
+    set_unit(runner, recent.id, "inactive", "not-found")
+    assert jobs.get(recent.id).state == "ok"
+
+    assert jobs.prune(1_700_000_000, retention_days=90) == 1
+    names = sorted(p.name for p in (state / "jobs").iterdir())
+    assert f"{closed_old.id}.json" not in names
+    assert f"{closed_old.id}.result.json" not in names
+    assert f"{open_old.id}.json" in names  # aperto: mai cancellato
+    assert f"{recent.id}.json" in names and f"{recent.id}.result.json" in names
+    assert jobs.prune(1_700_000_000, retention_days=90) == 0

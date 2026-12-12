@@ -117,6 +117,13 @@ def reconcile(deps: Deps) -> None:
         request_refresh(deps)
 
 
+def prune(deps: Deps) -> None:
+    """Pulizia quotidiana: campioni e registro oltre la conservazione, stato dei job chiusi."""
+    now = deps.clock()
+    sampler.prune(deps.db, deps.cfg, now)
+    deps.jobs.prune(now, deps.cfg.retention_days)
+
+
 # --- cicli ---------------------------------------------------------------------------
 
 
@@ -137,7 +144,7 @@ def start(deps: Deps) -> list[asyncio.Task]:
         (SOC_S, lambda: sampler.sample_soc_temp(db, deps.read_system, clock()), "soc", 0),
         (DISK_FREE_S, lambda: sampler.sample_disk_free(db, deps.read_system, clock()), "disco", 0),
         (DISK_TEMP_S, lambda: sampler.sample_disk_temps(db, runner, clock()), "smart", 0),
-        (PRUNE_S, lambda: sampler.prune(db, deps.cfg, clock()), "pulizia", 0),
+        (PRUNE_S, lambda: prune(deps), "pulizia", 0),
         (UPDATES_S, lambda: refresh_updates(deps), "aggiornamenti", 0),
     ]
     return [
