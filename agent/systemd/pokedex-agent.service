@@ -7,8 +7,9 @@ Wants=network-online.target
 Type=simple
 User=root
 Group=pokedex
-# socket /run/pokedex-agent/agent.sock: root:pokedex 0660 (l'agente lo imposta anche esplicitamente)
-UMask=0007
+# socket /run/pokedex-agent/agent.sock: root:pokedex 0660, impostato esplicitamente dall'agente;
+# per tutto il resto (database, stato, file scritti dai comandi figli) il gruppo non scrive
+UMask=0027
 RuntimeDirectory=pokedex-agent
 RuntimeDirectoryMode=0750
 # la cartella resta tra un riavvio e l'altro dell'agente: il container la monta (bind),
@@ -18,7 +19,11 @@ StateDirectory=pokedex-agent
 ExecStart=/opt/pokedex-agent/bin/pokedex-agent serve
 Restart=on-failure
 RestartSec=5
-MemoryMax=80M
+# docker, ufw, tailscale, journalctl e ss girano nel cgroup dell'agente: oltre 80M il kernel
+# li frena e recupera memoria, 192M è solo il tetto (OOM). Dopo un giorno controllare
+# `systemctl show pokedex-agent -p MemoryPeak` (docs/installazione.md)
+MemoryHigh=80M
+MemoryMax=192M
 Nice=10
 ProtectHome=read-only
 PrivateTmp=yes

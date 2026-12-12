@@ -198,6 +198,19 @@ curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8088/   # 403: senza l
 sudo tailscale serve status
 ```
 
+Memoria, dopo un giorno di uso normale (con almeno un aggiornamento o una modifica del
+firewall): l'agente e i comandi che lancia (docker, ufw, tailscale, journalctl, ss) stanno
+nello stesso cgroup, frenato sopra `MemoryHigh=80M` e fermato a `MemoryMax=192M`.
+
+```
+systemctl show pokedex-agent -p MemoryPeak -p MemoryHigh -p MemoryMax
+```
+
+Se `MemoryPeak` si avvicina a 192M (o nel journal compare `oom-kill`), alza i due valori con
+`sudo systemctl edit pokedex-agent` (sezione `[Service]`: il file dell'unità lo riscrive
+`install.sh`, la modifica fatta così resta), poi `sudo systemctl restart pokedex-agent` (meglio
+senza una modifica del firewall in attesa).
+
 ## 7. Disinstallare
 
 Nell'ordine:
