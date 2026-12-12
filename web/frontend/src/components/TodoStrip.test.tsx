@@ -91,6 +91,9 @@ describe("TodoStrip", () => {
     await userEvent.tab();
     expect(item).toHaveFocus();
     expect(await screen.findByRole("tooltip")).toHaveTextContent(apt);
+    // il testo completo è già nel nome: il tooltip non lo fa rileggere come descrizione
+    expect(item).toHaveAccessibleName(`${apt} (avviso): vai al blocco`);
+    expect(item).toHaveAccessibleDescription("");
   });
 
   it("activates an item with Enter", async () => {

@@ -82,7 +82,11 @@ export function TodoStrip({ onNavigate = goToBlock }: { onNavigate?: (block: str
                   ) : (
                     <Tooltip delay={300}>
                       {chip}
-                      <Tooltip.Content>{item.text}</Tooltip.Content>
+                      {/* solo per gli occhi: il testo completo è già nel nome del pulsante,
+                          come descrizione (aria-describedby del tooltip) si sentirebbe due volte */}
+                      <Tooltip.Content>
+                        <span aria-hidden="true">{item.text}</span>
+                      </Tooltip.Content>
                     </Tooltip>
                   )}
                 </li>
