@@ -2,8 +2,8 @@ from pathlib import Path
 
 import pytest
 
-from varda_web import __main__ as entry
 from tests.conftest import LOGIN
+from varda_web import __main__ as entry
 
 
 def test_refuses_to_start_without_login(monkeypatch: pytest.MonkeyPatch) -> None:

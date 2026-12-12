@@ -13,9 +13,9 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse
 from starlette.routing import Route
 
+from tests.conftest import AUTH, LOGIN, POST_OK, SOCKET, FakeAgent
 from varda_web.app import create_app
 from varda_web.proxy import GET_TIMEOUT, MAX_BODY, POST_TIMEOUT, agent_path
-from tests.conftest import AUTH, LOGIN, POST_OK, SOCKET, FakeAgent
 
 NOT_FOUND = {"detail": "non trovato"}
 JOB_ID = "varda-job-1765540000-ab12"
