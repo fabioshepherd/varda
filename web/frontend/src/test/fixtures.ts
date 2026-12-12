@@ -1,4 +1,4 @@
-import type { ActionResult, Job, Me, Overview, Throttled } from "../api/types";
+import type { ActionResult, FirewallPending, FirewallPreview, FirewallStatus, Job, Me, Overview, Throttled } from "../api/types";
 import overviewJson from "./overview.json";
 
 /**
@@ -59,3 +59,42 @@ export const rebootResult: ActionResult = { ok: true, message: "Riavvio tra 5 se
 
 /** 400 dell'agente per un magnet senza hash (`{"detail": ...}`). */
 export const magnetInvalidDetail = "richiesta non valida: magnet senza hash valido (xt=urn:btih: o urn:btmh:)";
+
+/*
+ * Risposte reali dell'agente finto (`serve --fake`, 12/12/2026) al firewall (Task 15):
+ * POST /actions/firewall/preview e /apply con
+ * {"op":"add","action":"allow","port":"8080","proto":"tcp","source":"lan"},
+ * preview di {"op":"delete","rule":<regola 6, 445/tcp da 192.168.1.0/24>}, poi /confirm.
+ */
+export const fwPreviewAdd: FirewallPreview = {
+  argv: ["ufw", "allow", "proto", "tcp", "from", "192.168.1.0/24", "to", "any", "port", "8080"],
+  dry_run_output: "(simulazione) allow proto tcp from 192.168.1.0/24 to any port 8080\n",
+};
+export const fwPreviewDelete: FirewallPreview = {
+  argv: ["ufw", "--force", "delete", "6"],
+  dry_run_output: "(simulazione) delete 6\n",
+};
+export const fwPending: FirewallPending = {
+  deadline: 1797087284,
+  audit_id: 1,
+  description: "aggiunta: allow 8080/tcp da LAN 192.168.1.0/24",
+  seconds_left: 120,
+};
+export const fwConfirmResult: ActionResult = { ok: true, message: "Modifica del firewall confermata", audit_id: 1 };
+/** 409: porta 22 o porta di una regola bloccata (anche dentro un intervallo, es. 400:500). */
+export const fwLockedPortDetail = "la porta 22 e le porte delle regole bloccate non si toccano";
+/** 400: porta con cifre non ASCII ("８０"). */
+export const fwBadPortDetail = "regola non valida: Value error, porta non valida";
+/** 409: seconda modifica mentre un'altra aspetta conferma. */
+export const fwPendingConflictDetail = "c'è già una modifica del firewall in attesa di conferma";
+/** Voce "Da fare" con una modifica in attesa. */
+export const fwPendingTodo = { id: "firewall-pending", level: "critico", text: "modifica firewall da confermare", block: "firewall" } as const;
+
+/** Panoramica con (o senza) una modifica del firewall in attesa, e la sua voce "Da fare". */
+export function overviewWithPending(pending: FirewallPending | null): Overview {
+  const fw = overview.firewall as FirewallStatus;
+  return overviewWith({
+    firewall: { ...fw, pending },
+    todo: pending ? [fwPendingTodo, ...overview.todo] : overview.todo,
+  });
+}

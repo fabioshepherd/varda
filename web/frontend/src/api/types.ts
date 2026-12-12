@@ -26,6 +26,9 @@ export type ActionResult = S["ActionResult"];
 export type MagnetRequest = S["MagnetRequest"];
 export type ImagesUpdateRequest = S["ImagesUpdateRequest"];
 export type RestartRequest = S["RestartRequest"];
+export type RuleSpec = S["RuleSpec"];
+export type FirewallPreview = S["Preview"];
+export type FirewallPending = S["Pending"];
 
 /** Risposta di `/api/me`: la fornisce il backend web, non l'agente, quindi non è nello schema. */
 export interface Me {

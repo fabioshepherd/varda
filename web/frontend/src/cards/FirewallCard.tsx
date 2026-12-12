@@ -1,8 +1,12 @@
-import { Alert, Chip, Skeleton, Table, Tooltip } from "@heroui/react";
+import { Alert, Button, Chip, CloseButton, Skeleton, Table, Tooltip } from "@heroui/react";
+import { useEffect, useRef, useState } from "react";
 import { useOverview, useOverviewPart } from "../api/queries";
-import type { DockerBypass, FirewallStatus, UfwRule } from "../api/types";
+import type { DockerBypass, FirewallPending, UfwRule } from "../api/types";
 import { BlockCard, PartView, SectionTitle } from "../components/Card";
-import { useNow } from "../components/RelativeTime";
+import { DisabledReason } from "../components/JobLog";
+import { PendingBanner } from "./firewall/PendingBanner";
+import { RuleDialog, type RuleTarget } from "./firewall/RuleDialog";
+import { canDelete, ruleSummary } from "./firewall/ruleSpec";
 
 const ACTION: Record<string, { label: string; color: "default" | "danger" | "warning" }> = {
   ALLOW: { label: "consenti", color: "default" },
@@ -19,7 +23,7 @@ function LockMark() {
           🔒
         </span>
       </Tooltip.Trigger>
-      <Tooltip.Content>Regola bloccata: tiene aperto l'accesso SSH o la dashboard, non si può togliere da qui.</Tooltip.Content>
+      <Tooltip.Content>Regola che garantisce l'accesso: non si può modificare dalla dashboard</Tooltip.Content>
     </Tooltip>
   );
 }
@@ -35,31 +39,10 @@ function ruleKey(r: UfwRule): string {
   return [r.action, r.direction, r.to, r.source, r.interface ?? "", r.v6 ? "v6" : "v4", r.comment ?? ""].join("|");
 }
 
-type Pending = NonNullable<FirewallStatus["pending"]>;
+/** Motivo per cui non si può cambiare niente mentre una modifica aspetta conferma. */
+export const PENDING_REASON = "c'è già una modifica in attesa di conferma";
 
-/**
- * Conto alla rovescia dal vivo: scadenza = arrivo della risposta (`dataUpdatedAt`, orologio del
- * browser) + `seconds_left`. Non usa l'orologio della Pi, che può differire da quello del
- * browser. Aggiornato ogni secondo; a zero non mostra numeri vecchi.
- */
-function PendingAlert({ pending, receivedAt }: { pending: Pending; receivedAt: number }) {
-  const now = useNow(1_000);
-  const deadlineMs = receivedAt + pending.seconds_left * 1000;
-  const left = Math.ceil((deadlineMs - now) / 1000);
-  return (
-    <Alert status="danger">
-      <Alert.Indicator />
-      <Alert.Content>
-        <Alert.Title>Modifica in attesa di conferma</Alert.Title>
-        <Alert.Description>
-          {pending.description}: {left > 0 ? `annullamento automatico tra ${left} s.` : "annullamento in corso…"}
-        </Alert.Description>
-      </Alert.Content>
-    </Alert>
-  );
-}
-
-function RulesTable({ rules }: { rules: UfwRule[] }) {
+function RulesTable({ rules, busyReason, onDelete }: { rules: UfwRule[]; busyReason: string | null; onDelete: (rule: UfwRule) => void }) {
   return (
     <Table variant="secondary" className="table-root--compact">
       <Table.ScrollContainer>
@@ -68,8 +51,8 @@ function RulesTable({ rules }: { rules: UfwRule[] }) {
             <Table.Column className="w-8">#</Table.Column>
             <Table.Column isRowHeader>Porta</Table.Column>
             <Table.Column>Da</Table.Column>
-            <Table.Column className="w-9">
-              <span className="sr-only">Bloccata</span>
+            <Table.Column className="w-20">
+              <span className="sr-only">Azioni</span>
             </Table.Column>
           </Table.Header>
           <Table.Body renderEmptyState={() => <p className="py-2 text-sm text-muted">Nessuna regola.</p>}>
@@ -99,7 +82,24 @@ function RulesTable({ rules }: { rules: UfwRule[] }) {
                     </span>
                   </Table.Cell>
                   <Table.Cell className="tabular-nums">{sourceText(r.source)}</Table.Cell>
-                  <Table.Cell>{r.locked ? <LockMark /> : null}</Table.Cell>
+                  <Table.Cell className="text-end">
+                    {r.locked ? (
+                      <LockMark />
+                    ) : canDelete(r) ? (
+                      <DisabledReason reason={busyReason}>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="-my-1.5 h-7 text-muted data-[hovered=true]:text-danger"
+                          aria-label={`Elimina ${ruleSummary(r)}`}
+                          isDisabled={busyReason !== null}
+                          onPress={() => onDelete(r)}
+                        >
+                          Elimina
+                        </Button>
+                      </DisabledReason>
+                    ) : null}
+                  </Table.Cell>
                 </Table.Row>
               );
             })}
@@ -173,9 +173,60 @@ const skeleton = (
   </>
 );
 
+/** Tolleranza sulla scadenza stimata nel browser (arrotondamenti, latenza della risposta). */
+const EXPIRY_SLACK_MS = 2_000;
+
+/**
+ * "Modifica annullata automaticamente": la modifica in attesa è sparita dalla panoramica
+ * senza una conferma da questa scheda, a tempo scaduto (stima del browser). Sparita prima
+ * della scadenza = confermata altrove (o annullata dall'agente per un errore, che lo scrive
+ * nel registro): nessun avviso, per non affermare cosa non si sa.
+ */
+function useExpiredNotice(pending: FirewallPending | null | undefined, receivedAt: number, confirmed: Set<number>) {
+  const last = useRef<{ pending: FirewallPending; deadlineMs: number } | null>(null);
+  const [expired, setExpired] = useState<string | null>(null);
+  useEffect(() => {
+    if (pending === undefined) return; // parte non disponibile: non si sa niente
+    if (pending) {
+      last.current = { pending, deadlineMs: receivedAt + pending.seconds_left * 1000 };
+      setExpired(null);
+      return;
+    }
+    const prev = last.current;
+    last.current = null;
+    if (prev && !confirmed.has(prev.pending.audit_id) && Date.now() >= prev.deadlineMs - EXPIRY_SLACK_MS) {
+      setExpired(prev.pending.description);
+    }
+  }, [pending, receivedAt, confirmed]);
+  return [expired, () => setExpired(null)] as const;
+}
+
+const EXPIRED_TITLE = "Modifica annullata automaticamente";
+
+function ExpiredNotice({ description, onDismiss }: { description: string; onDismiss: () => void }) {
+  return (
+    <Alert status="accent" role="region" aria-label={EXPIRED_TITLE}>
+      <Alert.Indicator />
+      <Alert.Content>
+        <Alert.Title>{EXPIRED_TITLE}</Alert.Title>
+        <Alert.Description>{description}</Alert.Description>
+        <Alert.Description>Non è arrivata la conferma entro 2 minuti: le regole sono tornate come prima.</Alert.Description>
+      </Alert.Content>
+      <CloseButton aria-label="Chiudi l'avviso" onPress={onDismiss} />
+    </Alert>
+  );
+}
+
 export function FirewallCard({ className }: { className?: string }) {
   const part = useOverviewPart("firewall");
   const receivedAt = useOverview().dataUpdatedAt;
+  const [target, setTarget] = useState<RuleTarget | null>(null);
+  // modifiche confermate da questa scheda (per audit_id): sparire dopo una conferma non è un annullamento
+  const confirmed = useRef(new Set<number>()).current;
+  const pending = part.kind === "ready" ? part.value.pending : undefined;
+  const [expired, dismissExpired] = useExpiredNotice(pending, receivedAt, confirmed);
+  const busyReason = pending ? PENDING_REASON : null;
+
   return (
     <BlockCard
       block="firewall"
@@ -199,18 +250,29 @@ export function FirewallCard({ className }: { className?: string }) {
       <PartView part={part} skeleton={skeleton}>
         {(fw) => (
           <>
-            {fw.pending && <PendingAlert pending={fw.pending} receivedAt={receivedAt} />}
+            {fw.pending && <PendingBanner pending={fw.pending} receivedAt={receivedAt} onConfirmed={(id) => confirmed.add(id)} />}
+            {!fw.pending && expired && <ExpiredNotice description={expired} onDismiss={dismissExpired} />}
             <div className="grid items-start gap-10 lg:grid-cols-[3fr_2fr]">
               <section className="flex min-w-0 flex-col gap-2" aria-labelledby="firewall-regole">
-                <SectionTitle id="firewall-regole">Regole ufw</SectionTitle>
-                <p className="min-h-8 text-xs text-muted">In ordine di valutazione: vale la prima che corrisponde. Il lucchetto segna le regole che non si possono togliere.</p>
-                <RulesTable rules={fw.rules} />
+                <div className="flex items-center justify-between gap-3">
+                  <SectionTitle id="firewall-regole">Regole ufw</SectionTitle>
+                  <DisabledReason reason={busyReason}>
+                    <Button size="sm" variant="secondary" isDisabled={busyReason !== null} onPress={() => setTarget({ op: "add" })}>
+                      Nuova regola
+                    </Button>
+                  </DisabledReason>
+                </div>
+                <p className="min-h-8 text-xs text-muted">
+                  In ordine di valutazione: vale la prima che corrisponde. Il lucchetto segna le regole che garantiscono l'accesso. Ogni modifica si annulla da sola se non la confermi entro 2 minuti.
+                </p>
+                <RulesTable rules={fw.rules} busyReason={busyReason} onDelete={(rule) => setTarget({ op: "delete", rule })} />
               </section>
               <BypassTable items={fw.docker_bypass} />
             </div>
           </>
         )}
       </PartView>
+      <RuleDialog target={target} onClose={() => setTarget(null)} />
     </BlockCard>
   );
 }

@@ -95,3 +95,9 @@ export function formatRelative(ms: number, now: number = Date.now()): string {
   }
   return "adesso";
 }
+
+/** Conto alla rovescia "mm:ss" ("01:05"); mai negativo. `seconds` interi. */
+export function formatCountdown(seconds: number): string {
+  const s = Math.max(0, Math.floor(seconds));
+  return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+}

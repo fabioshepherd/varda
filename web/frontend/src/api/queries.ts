@@ -13,12 +13,28 @@ export function shouldRetry(failureCount: number, error: unknown): boolean {
 
 /** Aggiornamento automatico della panoramica (piano: ogni 30 s). */
 export const OVERVIEW_REFETCH_MS = 30_000;
+/** Con una modifica del firewall in attesa di conferma (Task 15): ogni 5 s. */
+export const FW_PENDING_REFETCH_MS = 5_000;
 
-export function useOverview(refetchInterval: number = OVERVIEW_REFETCH_MS) {
+/** Modifica del firewall in attesa, se la panoramica la riporta. */
+export function firewallPending(data: Overview | undefined) {
+  const fw = data?.firewall;
+  return fw && !isUnavailable(fw) ? fw.pending : null;
+}
+
+/**
+ * Intervallo di aggiornamento: 5 s finché una modifica del firewall aspetta conferma, da
+ * qualsiasi scheda (tutti gli osservatori usano la stessa funzione), altrimenti 30 s.
+ */
+export function overviewRefetchMs(data: Overview | undefined): number {
+  return firewallPending(data) ? FW_PENDING_REFETCH_MS : OVERVIEW_REFETCH_MS;
+}
+
+export function useOverview(refetchInterval?: number) {
   return useQuery({
     queryKey: overviewKey,
     queryFn: () => apiGet<Overview>("/overview"),
-    refetchInterval,
+    refetchInterval: refetchInterval ?? ((query) => overviewRefetchMs(query.state.data)),
     refetchOnWindowFocus: true,
   });
 }

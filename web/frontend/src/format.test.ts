@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   formatBytes,
+  formatCountdown,
   formatDuration,
   formatLoad,
   formatPercent,
@@ -43,5 +44,14 @@ describe("format (it-IT)", () => {
     expect(formatRelative(now - 2 * 3_600_000, now)).toBe("2 ore fa");
     expect(formatRelative(now - 10_000, now)).toBe("adesso");
     expect(formatRelative(now - 26 * 3_600_000, now)).toBe("ieri");
+  });
+});
+
+describe("formatCountdown", () => {
+  it("shows mm:ss and never a negative number", () => {
+    expect(formatCountdown(120)).toBe("02:00");
+    expect(formatCountdown(65)).toBe("01:05");
+    expect(formatCountdown(5)).toBe("00:05");
+    expect(formatCountdown(-3)).toBe("00:00");
   });
 });

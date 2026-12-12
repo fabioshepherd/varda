@@ -2,7 +2,8 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { App } from "./App";
-import { failOverview } from "./test/handlers";
+import { fwPending, overviewWithPending } from "./test/fixtures";
+import { failOverview, serveOverview } from "./test/handlers";
 import { renderWithClient } from "./test/render";
 
 const blockNames = () =>
@@ -87,5 +88,21 @@ describe("App tabs", () => {
     renderWithClient(<App />);
     expect(await screen.findByRole("tab", { name: "Sicurezza, 1 da fare" })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Firewall" })).toBeInTheDocument();
+  });
+});
+
+describe("App firewall pending", () => {
+  it("the pending todo lands on the Firewall tab, with the banner on top", async () => {
+    serveOverview(overviewWithPending(fwPending));
+    renderWithClient(<App />);
+    await userEvent.click(await screen.findByRole("button", { name: /modifica firewall da confermare/ }));
+    expect(window.location.hash).toBe("#firewall");
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Firewall" })).toHaveFocus());
+    const card = screen.getByRole("region", { name: "Firewall" });
+    const banner = within(card).getByRole("region", { name: "Modifica del firewall da confermare" });
+    // il banner è il primo contenuto del blocco, subito sotto il titolo
+    const first = card.querySelector('[role="region"]');
+    expect(first).toBe(banner);
+    expect(within(banner).getByRole("button", { name: "Tutto ok, mantieni" })).toBeInTheDocument();
   });
 });
