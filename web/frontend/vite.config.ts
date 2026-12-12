@@ -61,5 +61,8 @@ export default defineConfig(({ command }) => ({
     // Scelta esplicita: `vmThreads` (suggerito da Vitest per jsdom) non ha WritableStream e MSW non parte.
     pool: "forks",
     isolate: true,
+    // i test interattivi più lunghi durano ~0,6 s; sotto carico (CI, più suite in parallelo)
+    // superavano i 5 s di default. Le attese dentro i test (waitFor, find*) restano quelle di default.
+    testTimeout: 15_000,
   },
 }));

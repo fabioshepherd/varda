@@ -51,6 +51,7 @@ React 19 + Vite 8 + TypeScript, **HeroUI v3** (`@heroui/react` 3.2.x, React Aria
 
 ## Test
 - Vitest + Testing Library + MSW (`src/test/`; `setup.ts` aggiunge a jsdom `matchMedia`, `scrollIntoView`, `ResizeObserver`, `getAnimations` e azzera `location.hash`, `sessionStorage`, `localStorage` e i toast: subito, senza l'animazione d'uscita di 300 ms, altrimenti il test successivo vede i toast del precedente; `src/test/setup.test.tsx`): `handlers.ts` (server MSW, `serveOverview`, `failOverview`, `recordPost` per i corpi delle POST, `serveJob` per una sequenza di stati di un job), `fixtures.ts` (panoramica e risposte delle azioni reali di `serve --fake`, firewall compreso: `fwPreviewAdd`, `fwPending`, `overviewWithPending`, `fwErrorLastChange`…; le regole ufw sono quelle dell'agente finto, con le tre bloccate come sulla Pi), `render.tsx` (`renderWithClient(ui, client, { jobPollMs })`).
+- `testTimeout` 15 s (`vite.config.ts`): i test più lunghi durano ~0,6 s, ma sotto carico superavano i 5 s di default; non alzare invece le attese di `waitFor`/`find*`.
 - Cercare per ruolo ed etichetta (`getByRole`, `getByLabelText`), non per classi, salvo i colori di stato (`chip--danger`).
 - Login nei test solo `fabio@example.com`.
 - Comandi: `npm run typecheck && npm test && npm run build && npm run check:size`.
