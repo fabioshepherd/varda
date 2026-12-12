@@ -173,6 +173,21 @@ def test_check_config_ok(example_config_path: Path, capsys) -> None:
         ('film = "/movies"', '"film 4k" = "/movies"', "qbit_categories: chiavi non ammesse"),
         ("disk_warn_pct = 85", 'disk_warn_pct = "tanto"', "disk_warn_pct: "),
         (
+            "disk_warn_pct = 85",
+            "disk_warn_pct = 95",
+            "disk_warn_pct deve essere minore di disk_crit_pct",
+        ),
+        (
+            "fw_rollback_seconds = 120",
+            "fw_rollback_seconds = 10",
+            "fw_rollback_seconds: deve essere almeno 30",
+        ),
+        (
+            "fw_rollback_seconds = 120",
+            "fw_rollback_seconds = 900",
+            "fw_rollback_seconds: deve essere al massimo 600",
+        ),
+        (
             "retention_days = 90",
             "retention_days = 90\nporta_strana = 1",
             "porta_strana: campo sconosciuto",

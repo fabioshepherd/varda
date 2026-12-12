@@ -30,7 +30,9 @@ class Config(BaseModel):
     disk_crit_pct: int = 95
     soc_temp_max_c: float = 75.0
     soc_temp_warn_c: float = 65.0  # solo per colorare: la voce "Da fare" parte da max
-    fw_rollback_seconds: int = 120
+    # finestra per confermare una modifica del firewall: abbastanza per verificare l'accesso,
+    # non così lunga da lasciare a lungo una regola sbagliata
+    fw_rollback_seconds: int = Field(default=120, ge=30, le=600)
     retention_days: int = 90
     qbit_url: str = "http://127.0.0.1:8080"
     qbit_categories: dict[str, str] = Field(
@@ -61,6 +63,8 @@ class Config(BaseModel):
     def _check(self) -> "Config":
         if self.soc_temp_warn_c >= self.soc_temp_max_c:
             raise ValueError("soc_temp_warn_c deve essere minore di soc_temp_max_c")
+        if self.disk_warn_pct >= self.disk_crit_pct:
+            raise ValueError("disk_warn_pct deve essere minore di disk_crit_pct")
         bad = [k for k in self.qbit_categories if not re.fullmatch(CATEGORY_KEY_PATTERN, k)]
         if bad:
             raise ValueError(f"qbit_categories: chiavi non ammesse {bad}")

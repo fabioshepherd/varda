@@ -268,6 +268,10 @@ def config_errors(e: ValidationError) -> list[str]:
         where = ".".join(str(p) for p in err["loc"]) or "configurazione"
         if err["type"] == "value_error":
             msg = str(err["ctx"]["error"])  # messaggio italiano dei nostri validatori
+        elif err["type"] == "greater_than_equal":
+            msg = f"deve essere almeno {err['ctx']['ge']}"
+        elif err["type"] == "less_than_equal":
+            msg = f"deve essere al massimo {err['ctx']['le']}"
         else:
             msg = _PYDANTIC_IT.get(err["type"], err["msg"])
         out.append(f"{where}: {msg}")

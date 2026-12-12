@@ -2,11 +2,13 @@
 allowed_login = "fabio@example.com"
 lan_cidr = "192.168.1.0/24"
 media_mount = "/mnt/badhd"
+# disk_warn_pct deve essere < disk_crit_pct
 disk_warn_pct = 85
 disk_crit_pct = 95
 soc_temp_max_c = 75.0
 # sopra questa la SoC è "calda" (solo colore nella dashboard); deve essere < soc_temp_max_c
 soc_temp_warn_c = 65.0
+# secondi per confermare una modifica del firewall prima dell'annullamento automatico (30–600)
 fw_rollback_seconds = 120
 retention_days = 90
 qbit_url = "http://127.0.0.1:8080"

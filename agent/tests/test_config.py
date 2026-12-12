@@ -82,6 +82,27 @@ def test_soc_warn_must_be_below_max(tmp_path: Path):
     assert load_config(minimal(tmp_path, "soc_temp_warn_c = 60.0\n")).soc_temp_warn_c == 60.0
 
 
+def test_disk_warn_must_be_below_crit(tmp_path: Path):
+    for text in ("disk_warn_pct = 95\ndisk_crit_pct = 95\n", "disk_warn_pct = 96\n"):
+        with pytest.raises(ValidationError, match="disk_warn_pct deve essere minore"):
+            load_config(minimal(tmp_path, text))
+    assert load_config(minimal(tmp_path, "disk_warn_pct = 90\n")).disk_warn_pct == 90
+
+
+@pytest.mark.parametrize("seconds", [0, 29, 601, 3600])
+def test_fw_rollback_seconds_bounded(tmp_path: Path, seconds: int):
+    with pytest.raises(ValidationError, match="fw_rollback_seconds"):
+        load_config(minimal(tmp_path, f"fw_rollback_seconds = {seconds}\n"))
+
+
+@pytest.mark.parametrize("seconds", [30, 120, 600])
+def test_fw_rollback_seconds_ok(tmp_path: Path, seconds: int):
+    assert (
+        load_config(minimal(tmp_path, f"fw_rollback_seconds = {seconds}\n")).fw_rollback_seconds
+        == seconds
+    )
+
+
 @pytest.mark.parametrize("name", ["-x", "a b", "qbit;rm", "", "q/b", "ä"])
 def test_qbit_container_name_validated(tmp_path: Path, name: str):
     with pytest.raises(ValidationError):
