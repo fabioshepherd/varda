@@ -1,13 +1,11 @@
 import { Button, FieldError, Form, Input, Label, Spinner, TextField, ToggleButton, ToggleButtonGroup } from "@heroui/react";
 import { useState } from "react";
 import { ApiError } from "../api/client";
-import { useApiMutation } from "../api/queries";
+import { useApiMutation, useSettings } from "../api/queries";
 import type { ActionResult, MagnetRequest } from "../api/types";
 import { showActionError, showResult } from "../components/ActionResult";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 
-type Kind = MagnetRequest["kind"];
-const KIND_LABEL: Record<Kind, string> = { film: "Film", serie: "Serie" };
 
 /** Nome leggibile del torrent (`dn=`), se il magnet lo porta. */
 export function magnetName(uri: string): string | null {
@@ -21,12 +19,17 @@ export function magnetName(uri: string): string | null {
 }
 
 /**
- * Aggiunta di un magnet, in cima alla card Download: campo a riga singola, Film/Serie
- * (Film di partenza), "Aggiungi" → conferma → agente. Il 400 dell'agente va sotto il campo.
+ * Aggiunta di un magnet, in cima alla card Download: campo a riga singola, le categorie
+ * configurate sulla Pi (`settings.qbit_categories`, in ordine, la prima di partenza),
+ * "Aggiungi" → conferma → agente. Il 400 dell'agente va sotto il campo. Finché la panoramica
+ * non arriva non ci sono categorie: niente scelta e "Aggiungi" disabilitato.
  */
 export function MagnetForm() {
+  const categories = useSettings()?.qbit_categories ?? [];
   const [uri, setUri] = useState("");
-  const [kind, setKind] = useState<Kind>("film");
+  const [chosen, setChosen] = useState<string | null>(null);
+  // la scelta vale finché la categoria esiste ancora; altrimenti la prima configurata
+  const category = categories.find((c) => c.key === chosen) ?? categories[0];
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   const add = useApiMutation<ActionResult, MagnetRequest>("/actions/magnet");
@@ -34,10 +37,12 @@ export function MagnetForm() {
   const name = magnetName(value);
 
   const submit = () => {
-    const body = { uri: value, kind };
+    if (!category) return;
+    const { label } = category;
+    const body: MagnetRequest = { uri: value, kind: category.key };
     add.mutate(body, {
       onSuccess: (result) => {
-        showResult(result, `Torrent aggiunto in ${KIND_LABEL[body.kind]}`);
+        showResult(result, `Torrent aggiunto in ${label}`);
         if (result.ok) setUri("");
       },
       onError: (err) => {
@@ -54,7 +59,7 @@ export function MagnetForm() {
         className="flex flex-wrap items-start gap-2 pb-1"
         onSubmit={(e) => {
           e.preventDefault();
-          if (value) setConfirming(true);
+          if (value && category) setConfirming(true);
         }}
       >
         <TextField
@@ -72,23 +77,26 @@ export function MagnetForm() {
           <Input variant="secondary" placeholder="magnet:?xt=urn:btih:…" className="w-full" />
           <FieldError className="break-words">{error}</FieldError>
         </TextField>
-        <ToggleButtonGroup
-          aria-label="Categoria"
-          selectionMode="single"
-          disallowEmptySelection
-          selectedKeys={new Set([kind])}
-          onSelectionChange={(keys) => {
-            const next = [...keys][0];
-            if (next === "film" || next === "serie") setKind(next);
-          }}
-        >
-          <ToggleButton id="film">Film</ToggleButton>
-          <ToggleButton id="serie">
-            <ToggleButtonGroup.Separator />
-            Serie
-          </ToggleButton>
-        </ToggleButtonGroup>
-        <Button type="submit" variant="secondary" isDisabled={!value} isPending={add.isPending}>
+        {category && (
+          <ToggleButtonGroup
+            aria-label="Categoria"
+            selectionMode="single"
+            disallowEmptySelection
+            selectedKeys={new Set([category.key])}
+            onSelectionChange={(keys) => {
+              const next = [...keys][0];
+              if (typeof next === "string") setChosen(next);
+            }}
+          >
+            {categories.map((c, i) => (
+              <ToggleButton key={c.key} id={c.key}>
+                {i > 0 && <ToggleButtonGroup.Separator />}
+                {c.label}
+              </ToggleButton>
+            ))}
+          </ToggleButtonGroup>
+        )}
+        <Button type="submit" variant="secondary" isDisabled={!value || !category} isPending={add.isPending}>
           {({ isPending }) => (
             <>
               {isPending && <Spinner size="sm" color="current" />}
@@ -100,13 +108,13 @@ export function MagnetForm() {
       <ConfirmDialog
         isOpen={confirming}
         onOpenChange={setConfirming}
-        title={`Aggiungere il torrent in ${KIND_LABEL[kind]}?`}
+        title={`Aggiungere il torrent in ${category?.label ?? ""}?`}
         confirmLabel="Aggiungi"
         onConfirm={submit}
       >
         {name ? <p className="font-medium break-words">{name}</p> : null}
         <p className="text-muted">
-          qBittorrent lo scarica e a fine download lo sposta nella cartella {kind === "film" ? "dei film" : "delle serie"}.
+          qBittorrent lo scarica e a fine download lo sposta nella cartella della categoria {category?.label}.
         </p>
       </ConfirmDialog>
     </>

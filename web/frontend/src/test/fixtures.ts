@@ -98,10 +98,10 @@ export const fwPendingConflictDetail = "c'è già una modifica del firewall in a
 /** Voce "Da fare" con una modifica in attesa. */
 export const fwPendingTodo = { id: "firewall-pending", level: "critico", text: "modifica firewall da confermare", block: "firewall" } as const;
 
-/** Panoramica con (o senza) una modifica del firewall in attesa, e la sua voce "Da fare". */
 /** Voce critica dell'agente quando l'ultimo esito è "errore" (R26). */
 export const fwErrorTodo = { id: "firewall-error", level: "critico", text: "firewall: annullamento non riuscito, controllare ufw", block: "firewall" } as const;
 
+/** Panoramica con (o senza) una modifica del firewall in attesa, e la sua voce "Da fare". */
 export function overviewWithPending(pending: FirewallPending | null, lastChange: FirewallLastChange | null = null): Overview {
   const fw = overview.firewall as FirewallStatus;
   return overviewWith({
@@ -126,3 +126,17 @@ export function fwErrorLastChange(at: number = overview.generated_at - 60): Fire
     at,
   };
 }
+
+/*
+ * "Ho controllato ufw", dall'agente finto (`serve --fake`, 12/12/2026), dopo l'esito "errore"
+ * qui sopra: POST /actions/firewall/ack-error → risultato e `last_change` "verificata_a_mano";
+ * ripetuto senza errore da chiudere → 409.
+ */
+export const fwAckResult: ActionResult = { ok: true, message: "Avviso del firewall chiuso", audit_id: 2 };
+export const fwNothingToAckDetail = "nessun errore del firewall da chiudere";
+export function fwAckLastChange(at: number = overview.generated_at - 30): FirewallLastChange {
+  return { description: "controllo manuale di ufw dichiarato dalla dashboard", outcome: "verificata_a_mano", at };
+}
+
+/** Voce "Da fare" dell'agente per una cartella di categoria non montata nel container di qBittorrent. */
+export const qbitMountTodo = { id: "qbit-mount:/docs", level: "avviso", text: "qBittorrent: cartella /docs non montata", block: "download" } as const;

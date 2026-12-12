@@ -9,6 +9,7 @@ import {
   formatRelative,
   formatShortDateTime,
   formatTemp,
+  formatWindow,
 } from "./format";
 
 describe("format (it-IT)", () => {
@@ -53,5 +54,15 @@ describe("formatCountdown", () => {
     expect(formatCountdown(65)).toBe("01:05");
     expect(formatCountdown(5)).toBe("00:05");
     expect(formatCountdown(-3)).toBe("00:00");
+  });
+});
+
+describe("formatWindow", () => {
+  it("says the firewall window in words: minutes when exact, otherwise seconds", () => {
+    expect(formatWindow(120)).toBe("2 minuti");
+    expect(formatWindow(60)).toBe("1 minuto");
+    expect(formatWindow(300)).toBe("5 minuti");
+    expect(formatWindow(90)).toBe("90 secondi");
+    expect(formatWindow(1)).toBe("1 secondo");
   });
 });

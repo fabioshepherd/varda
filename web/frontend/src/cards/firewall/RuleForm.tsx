@@ -1,4 +1,5 @@
 import { Alert, Description, FieldError, Form, Input, Label, Radio, RadioGroup, TextField, ToggleButton, ToggleButtonGroup } from "@heroui/react";
+import { useSettings } from "../../api/queries";
 import { type Action, type Proto, type RuleDraft, type Source, draftErrors, draftSummary, draftWarnings, isRange } from "./ruleSpec";
 
 const PROTOS: { id: Proto; label: string }[] = [
@@ -46,7 +47,9 @@ export interface RuleFormProps {
  */
 export function RuleForm({ id, draft, onChange, showErrors, serverError, onSubmit }: RuleFormProps) {
   const errors = showErrors ? draftErrors(draft) : {};
-  const warnings = draftWarnings(draft);
+  const accessPorts = useSettings()?.access_ports;
+  // senza impostazioni (panoramica non ancora arrivata) niente avviso sulle porte: decide l'agente
+  const warnings = draftWarnings(draft, accessPorts ?? []);
   const range = isRange(draft.port);
   const set = (patch: Partial<RuleDraft>) => onChange({ ...draft, ...patch });
 

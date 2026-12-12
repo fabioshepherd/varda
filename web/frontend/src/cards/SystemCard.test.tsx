@@ -49,6 +49,19 @@ describe("SystemCard", () => {
     expect(within(tile).getByRole("progressbar").closest(".progress-bar")).toHaveClass("progress-bar--warning");
   });
 
+  it("ticks, colours and caption follow the agent's settings", async () => {
+    const settings = { ...overview.settings, soc_temp_warn_c: 55, soc_temp_max_c: 60, disk_warn_pct: 70, disk_crit_pct: 80 };
+    serveOverview(overviewWith({ settings }));
+    renderWithClient(<SystemCard />);
+    const temp = await screen.findByRole("group", { name: "Temperatura SoC" });
+    expect([...temp.querySelectorAll("[data-tick]")].map((t) => t.getAttribute("data-tick"))).toEqual(["55", "60"]);
+    expect(within(temp).getByText("soglia 60 °C")).toBeInTheDocument();
+    expect(within(temp).getByText("nella norma")).toBeInTheDocument();
+    const disk = screen.getByRole("group", { name: "Disco /mnt/badhd" });
+    expect([...disk.querySelectorAll("[data-tick]")].map((t) => t.getAttribute("data-tick"))).toEqual(["70", "80"]);
+    expect(within(disk).getByRole("progressbar").closest(".progress-bar")).toHaveClass("progress-bar--warning");
+  });
+
   it("SystemCard renders throttled flags in Italian", async () => {
     serveOverview(overviewWith({ system: { ...system, throttled: throttled0x50000 } }));
     renderWithClient(<SystemCard />);

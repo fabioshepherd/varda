@@ -24,11 +24,19 @@ export const emptyDraft: RuleDraft = { action: "allow", port: "", proto: "tcp", 
 export const ACTION_LABEL: Record<Action, string> = { allow: "Consenti", deny: "Blocca" };
 export const SOURCE_LABEL: Record<Source, string> = { lan: "LAN", tailscale: "Tailscale", any: "ovunque", cidr: "rete specifica" };
 
+/** Cosa tiene aperto una porta d'accesso nota; le altre si dicono solo col numero. */
+const ACCESS_PORT_ROLE: Record<number, string> = { 22: "SSH", 443: "dashboard" };
+
 /**
- * Porte 22 (SSH) e 443 (`tailscale serve`): l'agente non le fa toccare. Rispecchia
- * `cfg.locked_rules` dell'agente (più la 22, sempre protetta): tenerle allineate.
+ * Avviso per le porte d'accesso (`settings.access_ports` dell'agente: la 22 più le porte delle
+ * regole bloccate). Con 22 e 443: "Le porte 22 (SSH) e 443 (dashboard) tengono aperto…".
  */
-export const ACCESS_PORTS = [22, 443] as const;
+export function accessWarning(accessPorts: readonly number[]): string {
+  const names = accessPorts.map((p) => (ACCESS_PORT_ROLE[p] ? `${p} (${ACCESS_PORT_ROLE[p]})` : String(p)));
+  if (names.length === 1) return `La porta ${names[0]} tiene aperto l'accesso alla Pi: l'agente non la lascia modificare da qui.`;
+  const list = `${names.slice(0, -1).join(", ")} e ${names[names.length - 1]}`;
+  return `Le porte ${list} tengono aperto l'accesso alla Pi: l'agente non le lascia modificare da qui.`;
+}
 
 // solo cifre ASCII, come `_PORT_RE` dell'agente (niente \d: accetterebbe cifre Unicode)
 const PORT_RE = /^[0-9]{1,5}(:[0-9]{1,5})?$/;
@@ -147,15 +155,13 @@ export function isWideCidr(cidr: string): boolean {
   return slash >= 0 && Number(value.slice(slash + 1)) < WIDE_PREFIX;
 }
 
-/** Avvisi che non bloccano: decide l'agente. */
-export function draftWarnings(d: RuleDraft): string[] {
+/** Avvisi che non bloccano: decide l'agente. `accessPorts` = `settings.access_ports`. */
+export function draftWarnings(d: RuleDraft, accessPorts: readonly number[]): string[] {
   const out: string[] = [];
   const anywhere = d.source === "any" || (d.source === "cidr" && isWideCidr(d.cidr));
   if (d.action === "allow" && anywhere) out.push("Apre la porta a chiunque su internet, non solo alla LAN o a Tailscale.");
   const ports = portError(d.port) === null ? portsOf(d.port) : null;
-  if (ports && ACCESS_PORTS.some((p) => ports.has(p))) {
-    out.push("Le porte 22 (SSH) e 443 (dashboard) tengono aperto l'accesso alla Pi: l'agente non le lascia modificare da qui.");
-  }
+  if (ports && accessPorts.some((p) => ports.has(p))) out.push(accessWarning(accessPorts));
   return out;
 }
 

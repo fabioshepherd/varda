@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ActionFailedError, ApiError, apiGet, apiPost } from "./client";
-import type { Job, Me, Overview, Unavailable } from "./types";
+import type { Job, Me, Overview, Settings, Unavailable } from "./types";
 
 export const overviewKey = ["overview"] as const;
 export const meKey = ["me"] as const;
@@ -37,6 +37,15 @@ export function useOverview(refetchInterval?: number) {
     refetchInterval: refetchInterval ?? ((query) => overviewRefetchMs(query.state.data)),
     refetchOnWindowFocus: true,
   });
+}
+
+/**
+ * Impostazioni dell'agente (`/etc/pokedex-agent/config.toml`: soglie, categorie del magnet,
+ * porte d'accesso, finestra del firewall). `undefined` finché la panoramica non è arrivata:
+ * chi le usa non mostra nulla che ne dipenda, senza valori di riserva scritti qui.
+ */
+export function useSettings(): Settings | undefined {
+  return useOverview().data?.settings;
 }
 
 /** Un `ActionResult` con `ok: false`: le risposte senza `ok` (job, firewall) non lo sono. */
@@ -92,7 +101,7 @@ export function useMe() {
 }
 
 /** Le parti della panoramica che possono essere `T | Unavailable | null`. */
-export type PartKey = "system" | "containers" | "downloads" | "qbit_setup" | "apt" | "images" | "security" | "firewall";
+export type PartKey = "system" | "containers" | "downloads" | "qbit_setup" | "qbit_mounts" | "apt" | "images" | "security" | "firewall";
 
 type PartValue<K extends PartKey> = Exclude<NonNullable<Overview[K]>, Unavailable>;
 

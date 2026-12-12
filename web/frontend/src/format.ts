@@ -37,6 +37,15 @@ export function formatRate(bytesPerSecond: number): string {
   return unit(value, `${u}-per-second`);
 }
 
+/** Finestra del firewall a parole: 120 → "2 minuti", 60 → "1 minuto", 90 → "90 secondi". */
+export function formatWindow(seconds: number): string {
+  if (seconds >= 60 && seconds % 60 === 0) {
+    const m = seconds / 60;
+    return m === 1 ? "1 minuto" : `${m} minuti`;
+  }
+  return seconds === 1 ? "1 secondo" : `${seconds} secondi`;
+}
+
 /** 52.4 → "52 °C". */
 export function formatTemp(celsius: number): string {
   return unit(celsius, "celsius", 0);

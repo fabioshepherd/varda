@@ -13,15 +13,18 @@ export const PENDING_TITLE_ID = "firewall-pending-title";
 export const ANNOUNCE_AT = [60, 30, 10] as const;
 
 /**
- * Dopo conferma o annullamento riusciti. `useApiMutation` rilegge la panoramica prima di
- * arrivare qui: se la rilettura è arrivata la cache è già giusta e non si tocca. Se no (rete,
- * agente occupato) la cache mostra ancora la modifica in attesa: si toglie, e con lei
- * `last_change`, che è l'esito di una modifica precedente e si vedrebbe al posto di quello vero.
+ * Dopo conferma o annullamento riusciti della modifica `auditId`. `useApiMutation` rilegge la
+ * panoramica prima di arrivare qui: se la rilettura è arrivata la cache è già giusta e non si
+ * tocca. Se no (rete, agente occupato) la cache mostra ancora quella modifica in attesa: si
+ * toglie, e con lei `last_change`, che è l'esito di una modifica precedente e si vedrebbe al
+ * posto di quello vero. Una modifica in attesa diversa (nata da un altro dispositivo) resta.
  */
-function clearPending(old: Overview | undefined): Overview | undefined {
-  const fw = old?.firewall;
-  if (!old || !fw || "error" in fw || !fw.pending) return old;
-  return { ...old, firewall: { ...fw, pending: null, last_change: null }, todo: old.todo.filter((t) => t.id !== "firewall-pending") };
+export function clearPending(auditId: number) {
+  return (old: Overview | undefined): Overview | undefined => {
+    const fw = old?.firewall;
+    if (!old || !fw || "error" in fw || fw.pending?.audit_id !== auditId) return old;
+    return { ...old, firewall: { ...fw, pending: null, last_change: null }, todo: old.todo.filter((t) => t.id !== "firewall-pending") };
+  };
 }
 
 interface PendingBannerProps {
@@ -76,11 +79,12 @@ export function PendingBanner({ pending, receivedAt, announce, focusOnMount, onF
   const run = (mutation: typeof confirm, failTitle: string) => {
     if (sent.current) return;
     sent.current = true;
+    const auditId = pending.audit_id;
     mutation.mutate(
       {},
       {
         onSuccess: (result) => {
-          client.setQueryData<Overview>(overviewKey, clearPending);
+          client.setQueryData<Overview>(overviewKey, clearPending(auditId));
           announce(result.message);
         },
         onError: (err) => {

@@ -242,6 +242,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/actions/firewall/ack-error": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Firewall Ack Error
+         * @description "Ho controllato ufw": chiude l'avviso dell'esito "errore". Non tocca le regole.
+         */
+        post: operations["firewall_ack_error_actions_firewall_ack_error_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -292,6 +312,16 @@ export interface components {
             outcome: "ok" | "errore" | "annullato" | "in_corso";
             /** Log */
             log: string;
+        };
+        /**
+         * CategoryOption
+         * @description Categoria di qBittorrent offerta nel form del magnet.
+         */
+        CategoryOption: {
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
         };
         /** Container */
         Container: {
@@ -403,7 +433,7 @@ export interface components {
              * Outcome
              * @enum {string}
              */
-            outcome: "confermata" | "annullata_auto" | "annullata_a_mano" | "errore";
+            outcome: "confermata" | "annullata_auto" | "annullata_a_mano" | "errore" | "verificata_a_mano";
             /** At */
             at: number;
         };
@@ -422,11 +452,8 @@ export interface components {
         MagnetRequest: {
             /** Uri */
             uri: string;
-            /**
-             * Kind
-             * @enum {string}
-             */
-            kind: "film" | "serie";
+            /** Kind */
+            kind: string;
         };
         /** Overview */
         Overview: {
@@ -438,6 +465,8 @@ export interface components {
             downloads?: components["schemas"]["Torrent"][] | components["schemas"]["Unavailable"] | null;
             /** Qbit Setup */
             qbit_setup?: string[] | components["schemas"]["Unavailable"] | null;
+            /** Qbit Mounts */
+            qbit_mounts?: string[] | components["schemas"]["Unavailable"] | null;
             /** Apt */
             apt?: components["schemas"]["AptStatus"] | components["schemas"]["Unavailable"] | null;
             /** Images */
@@ -450,6 +479,7 @@ export interface components {
             generated_at: number;
             /** Todo */
             todo: components["schemas"]["TodoItem"][];
+            settings: components["schemas"]["Settings"];
         };
         /** Pending */
         Pending: {
@@ -520,6 +550,27 @@ export interface components {
             source: string | null;
             /** Since */
             since: string;
+        };
+        /**
+         * Settings
+         * @description Valori di `/etc/pokedex-agent/config.toml` che l'interfaccia usa (soglie per i colori,
+         *     categorie, porte d'accesso, finestra del firewall): l'interfaccia non li duplica.
+         */
+        Settings: {
+            /** Disk Warn Pct */
+            disk_warn_pct: number;
+            /** Disk Crit Pct */
+            disk_crit_pct: number;
+            /** Soc Temp Warn C */
+            soc_temp_warn_c: number;
+            /** Soc Temp Max C */
+            soc_temp_max_c: number;
+            /** Fw Rollback Seconds */
+            fw_rollback_seconds: number;
+            /** Qbit Categories */
+            qbit_categories: components["schemas"]["CategoryOption"][];
+            /** Access Ports */
+            access_ports: number[];
         };
         /** SshEvent */
         SshEvent: {
@@ -1056,6 +1107,26 @@ export interface operations {
         };
     };
     firewall_revert_actions_firewall_revert_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActionResult"];
+                };
+            };
+        };
+    };
+    firewall_ack_error_actions_firewall_ack_error_post: {
         parameters: {
             query?: never;
             header?: never;

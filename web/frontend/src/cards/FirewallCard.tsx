@@ -1,11 +1,14 @@
-import { Alert, Button, Chip, CloseButton, Skeleton, Table, Tooltip } from "@heroui/react";
-import { useCallback, useState } from "react";
-import { useOverview, useOverviewPart } from "../api/queries";
-import type { DockerBypass, FirewallLastChange, UfwRule } from "../api/types";
+import { Alert, Button, Chip, CloseButton, Skeleton, Spinner, Table, Tooltip } from "@heroui/react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { overviewKey, useApiMutation, useOverview, useOverviewPart, useSettings } from "../api/queries";
+import type { ActionResult, DockerBypass, FirewallLastChange, Overview, UfwRule } from "../api/types";
+import { showActionError, showResult } from "../components/ActionResult";
 import { BlockCard, PartView, SectionTitle } from "../components/Card";
+import { ConfirmDialog } from "../components/ConfirmDialog";
 import { DisabledReason } from "../components/JobLog";
 import { useAnnouncer } from "../components/useAnnouncer";
-import { formatClock } from "../format";
+import { formatClock, formatWindow } from "../format";
 import { PendingBanner } from "./firewall/PendingBanner";
 import { RuleDialog, type RuleTarget } from "./firewall/RuleDialog";
 import { canDelete, ruleSummary } from "./firewall/ruleSpec";
@@ -200,6 +203,11 @@ const OUTCOME: Record<NormalOutcome, { title: string; text: string; status: "suc
     status: "accent",
   },
   annullata_a_mano: { title: "Modifica annullata", text: "Annullata dalla dashboard: le regole sono tornate come prima.", status: "accent" },
+  verificata_a_mano: {
+    title: "Controllo di ufw registrato",
+    text: "Hai dichiarato di aver controllato a mano le regole ufw: l'avviso di errore è chiuso.",
+    status: "accent",
+  },
 };
 
 /**
@@ -235,13 +243,39 @@ function LastChangeNotice({ last, generatedAt }: { last: FirewallLastChange & { 
 }
 
 export const ERROR_TITLE = "Annullamento non riuscito: controllare ufw";
+export const ACK_TEXT = "Confermi di aver controllato a mano le regole ufw sulla Pi? L'avviso sparirà; la dashboard non verifica le regole al posto tuo.";
+
+/**
+ * Dopo "Ho controllato ufw" riuscito: se la rilettura della panoramica non è arrivata, la cache
+ * mostrerebbe ancora l'errore. Si toglie solo quello (con la sua voce "Da fare").
+ */
+function clearError(old: Overview | undefined): Overview | undefined {
+  const fw = old?.firewall;
+  if (!old || !fw || "error" in fw || fw.last_change?.outcome !== "errore") return old;
+  return { ...old, firewall: { ...fw, last_change: null }, todo: old.todo.filter((t) => t.id !== "firewall-error") };
+}
 
 /**
  * L'agente non ha potuto ripristinare le regole (copia mancante o non valida, R26): la modifica
- * potrebbe essere ancora attiva. Avviso rosso, non chiudibile e senza limite di età finché è
- * l'ultimo esito; sparisce quando l'agente ne registra uno più recente.
+ * potrebbe essere ancora attiva. Avviso rosso, senza limite di età finché è l'ultimo esito.
+ * Non si chiude con la ×: solo con "Ho controllato ufw" (conferma, poi l'agente registra
+ * `verificata_a_mano` senza toccare le regole) o con un esito più recente.
  */
 function RevertErrorNotice({ last }: { last: FirewallLastChange }) {
+  const [confirming, setConfirming] = useState(false);
+  const client = useQueryClient();
+  const ack = useApiMutation<ActionResult>("/actions/firewall/ack-error");
+  const acknowledge = () =>
+    ack.mutate(
+      {},
+      {
+        onSuccess: (result) => {
+          client.setQueryData<Overview>(overviewKey, clearError);
+          showResult(result);
+        },
+        onError: (err) => showActionError("Avviso non chiuso", err),
+      },
+    );
   return (
     <Alert status="danger" role="region" aria-label={ERROR_TITLE} className="border border-danger/40">
       <Alert.Indicator />
@@ -253,6 +287,19 @@ function RevertErrorNotice({ last }: { last: FirewallLastChange }) {
           <span className="tabular-nums">Alle {formatClock(last.at * 1000)}.</span>
         </Alert.Description>
       </Alert.Content>
+      <div className="flex shrink-0 items-center self-center">
+        <Button size="sm" variant="secondary" isPending={ack.isPending} onPress={() => setConfirming(true)}>
+          {({ isPending }) => (
+            <>
+              {isPending && <Spinner size="sm" color="current" />}
+              Ho controllato ufw
+            </>
+          )}
+        </Button>
+      </div>
+      <ConfirmDialog isOpen={confirming} onOpenChange={setConfirming} title="Chiudere l'avviso del firewall?" confirmLabel="Ho controllato" tone="danger" onConfirm={acknowledge}>
+        <p>{ACK_TEXT}</p>
+      </ConfirmDialog>
     </Alert>
   );
 }
@@ -264,13 +311,20 @@ function isNormal(last: FirewallLastChange): last is FirewallLastChange & { outc
 export function FirewallCard({ className }: { className?: string }) {
   const part = useOverviewPart("firewall");
   const overview = useOverview();
+  const rollbackS = useSettings()?.fw_rollback_seconds;
   const receivedAt = overview.dataUpdatedAt;
   const [target, setTarget] = useState<RuleTarget | null>(null);
   const { text: announcement, announce } = useAnnouncer();
   const [focusBanner, setFocusBanner] = useState(false);
+  const focusRequestedAt = useRef(0);
   const focused = useCallback(() => setFocusBanner(false), []);
   const pending = part.kind === "ready" ? part.value.pending : undefined;
   const busyReason = pending ? PENDING_REASON : null;
+  // il banner chiesto dopo apply non è comparso nemmeno col prossimo aggiornamento: si rinuncia,
+  // così un banner nato più tardi (da un altro dispositivo) non ruba il fuoco
+  useEffect(() => {
+    if (focusBanner && !pending && receivedAt > focusRequestedAt.current) setFocusBanner(false);
+  }, [focusBanner, pending, receivedAt]);
 
   return (
     <BlockCard
@@ -315,7 +369,7 @@ export function FirewallCard({ className }: { className?: string }) {
                   </DisabledReason>
                 </div>
                 <p className="min-h-8 text-xs text-muted">
-                  In ordine di valutazione: vale la prima che corrisponde. Il lucchetto segna le regole che garantiscono l'accesso. Ogni modifica si annulla da sola se non la confermi entro 2 minuti.
+                  In ordine di valutazione: vale la prima che corrisponde. Il lucchetto segna le regole che garantiscono l'accesso. Ogni modifica si annulla da sola se non la confermi {rollbackS === undefined ? "in tempo" : `entro ${formatWindow(rollbackS)}`}.
                 </p>
                 <RulesTable rules={fw.rules} busyReason={busyReason} onDelete={(rule) => setTarget({ op: "delete", rule })} />
               </section>
@@ -328,7 +382,8 @@ export function FirewallCard({ className }: { className?: string }) {
         target={target}
         onClose={() => setTarget(null)}
         onApplied={() => {
-          announce("Modifica applicata: conferma entro 2 minuti");
+          announce(rollbackS === undefined ? "Modifica applicata: conferma in tempo" : `Modifica applicata: conferma entro ${formatWindow(rollbackS)}`);
+          focusRequestedAt.current = Date.now();
           setFocusBanner(true);
         }}
       />

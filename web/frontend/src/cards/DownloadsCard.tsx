@@ -154,6 +154,36 @@ function QbitSetupWarnings() {
   );
 }
 
+const MOUNTS_TITLE = "Cartelle di qBittorrent non montate";
+
+/**
+ * Cartelle delle categorie (o la temporanea) che non stanno su un mount del container di
+ * qBittorrent (`qbit_mounts` dell'agente): i file finirebbero dentro il container. Se il
+ * controllo non è disponibile (container assente, Docker giù) non si dice niente.
+ */
+function QbitMountWarnings() {
+  const mounts = useOverviewPart("qbit_mounts");
+  if (mounts.kind !== "ready" || mounts.value.length === 0) return null;
+  return (
+    <Alert status="warning" role="region" aria-label={MOUNTS_TITLE}>
+      <Alert.Indicator />
+      <Alert.Content>
+        <Alert.Title>{MOUNTS_TITLE}</Alert.Title>
+        <Alert.Description>
+          A fine download qBittorrent sposta i file in queste cartelle: senza un mount restano dentro il container. Aggiungili al suo compose.
+        </Alert.Description>
+        <Alert.Description>
+          <ul className="list-disc ps-4 font-mono">
+            {mounts.value.map((path) => (
+              <li key={path}>{path}</li>
+            ))}
+          </ul>
+        </Alert.Description>
+      </Alert.Content>
+    </Alert>
+  );
+}
+
 const TORRENT_LIMIT = 5;
 
 /** Prima i problemi, poi quelli in download, poi i completati. */
@@ -175,6 +205,7 @@ export function DownloadsCard({ className }: { className?: string }) {
     >
       <MagnetForm />
       <QbitSetupWarnings />
+      <QbitMountWarnings />
       <PartView part={part} skeleton={skeleton} isEmpty={(ts) => ts.length === 0} empty="Nessun torrent.">
         {(torrents) => <TorrentTable torrents={torrents} />}
       </PartView>

@@ -1,6 +1,6 @@
 import { screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { overviewWith } from "../test/fixtures";
+import { overviewWith, qbitMountTodo } from "../test/fixtures";
 import { serveOverview } from "../test/handlers";
 import { renderWithClient } from "../test/render";
 import { DownloadsCard } from "./DownloadsCard";
@@ -13,6 +13,21 @@ describe("DownloadsCard", () => {
     const card = await screen.findByRole("region", { name: "Download" });
     expect(await within(card).findByText("non disponibile: qBittorrent non raggiungibile")).toBeInTheDocument();
     expect(within(card).queryByRole("progressbar")).not.toBeInTheDocument();
+  });
+
+  it("says which category folders are not mounted in qBittorrent's container", async () => {
+    serveOverview(overviewWith({ qbit_mounts: ["/docs"], todo: [qbitMountTodo] }));
+    renderWithClient(<DownloadsCard />);
+    const alert = await screen.findByRole("region", { name: "Cartelle di qBittorrent non montate" });
+    expect(within(alert).getByText("/docs")).toBeInTheDocument();
+  });
+
+  it("no mount warning when the check is unavailable (container absent, Docker down)", async () => {
+    serveOverview(overviewWith({ qbit_mounts: { error: "container qbittorrent non trovato" } }));
+    renderWithClient(<DownloadsCard />);
+    await screen.findByText("Film in arrivo");
+    expect(screen.queryByRole("region", { name: "Cartelle di qBittorrent non montate" })).not.toBeInTheDocument();
+    expect(screen.queryByText(/container qbittorrent non trovato/)).not.toBeInTheDocument();
   });
 
   it("lists torrents in a table: name, inline bar and %, speed, state", async () => {

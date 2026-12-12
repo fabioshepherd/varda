@@ -4,6 +4,8 @@ import { overview } from "../../test/fixtures";
 import { buildAddSpec, buildDeleteSpec, canDelete, cidrError, draftErrors, draftSummary, draftWarnings, emptyDraft, portError, portsOf, ruleSummary } from "./ruleSpec";
 
 const rules = (overview.firewall as FirewallStatus).rules;
+/** Porte d'accesso dell'agente finto (`settings.access_ports`: 22 e 443). */
+const ACCESS = overview.settings.access_ports;
 const rule = (n: number) => rules.find((r) => r.number === n) as UfwRule;
 
 describe("portError (come l'agente: cifre ASCII 1–65535, a:b con a<b)", () => {
@@ -72,25 +74,38 @@ describe("draft", () => {
   });
 
   it("warns, without blocking, for 'ovunque' and for ports 22 and 443", () => {
-    expect(draftWarnings({ ...emptyDraft, port: "8080" })).toEqual([]);
-    expect(draftWarnings({ ...emptyDraft, port: "8080", source: "any" })).toEqual([
+    expect(draftWarnings({ ...emptyDraft, port: "8080" }, ACCESS)).toEqual([]);
+    expect(draftWarnings({ ...emptyDraft, port: "8080", source: "any" }, ACCESS)).toEqual([
       "Apre la porta a chiunque su internet, non solo alla LAN o a Tailscale.",
     ]);
     // una rete specifica larga quanto internet vale come "ovunque"
     const anywhere = "Apre la porta a chiunque su internet, non solo alla LAN o a Tailscale.";
     for (const cidr of ["0.0.0.0/0", "::/0", "10.0.0.0/7", "2000::/3"]) {
-      expect(draftWarnings({ ...emptyDraft, port: "8080", source: "cidr", cidr })).toEqual([anywhere]);
+      expect(draftWarnings({ ...emptyDraft, port: "8080", source: "cidr", cidr }, ACCESS)).toEqual([anywhere]);
     }
     for (const cidr of ["10.0.0.0/8", "192.168.1.7", "fd7a:115c:a1e0::/48", ""]) {
-      expect(draftWarnings({ ...emptyDraft, port: "8080", source: "cidr", cidr })).toEqual([]);
+      expect(draftWarnings({ ...emptyDraft, port: "8080", source: "cidr", cidr }, ACCESS)).toEqual([]);
     }
-    expect(draftWarnings({ ...emptyDraft, action: "deny", port: "8080", source: "cidr", cidr: "0.0.0.0/0" })).toEqual([]);
+    expect(draftWarnings({ ...emptyDraft, action: "deny", port: "8080", source: "cidr", cidr: "0.0.0.0/0" }, ACCESS)).toEqual([]);
     // bloccare da ovunque non apre niente
-    expect(draftWarnings({ ...emptyDraft, action: "deny", port: "8080", source: "any" })).toEqual([]);
+    expect(draftWarnings({ ...emptyDraft, action: "deny", port: "8080", source: "any" }, ACCESS)).toEqual([]);
     const access = "Le porte 22 (SSH) e 443 (dashboard) tengono aperto l'accesso alla Pi: l'agente non le lascia modificare da qui.";
-    expect(draftWarnings({ ...emptyDraft, port: "22" })).toEqual([access]);
-    expect(draftWarnings({ ...emptyDraft, port: "400:500" })).toEqual([access]);
+    expect(draftWarnings({ ...emptyDraft, port: "22" }, ACCESS)).toEqual([access]);
+    expect(draftWarnings({ ...emptyDraft, port: "400:500" }, ACCESS)).toEqual([access]);
     expect(draftErrors({ ...emptyDraft, port: "22" })).toEqual({});
+  });
+});
+
+describe("access ports from the agent's settings", () => {
+  it("warns for every access port the agent protects, in words", () => {
+    const ports = [22, 443, 8443];
+    const text = "Le porte 22 (SSH), 443 (dashboard) e 8443 tengono aperto l'accesso alla Pi: l'agente non le lascia modificare da qui.";
+    expect(draftWarnings({ ...emptyDraft, port: "8443" }, ports)).toEqual([text]);
+    expect(draftWarnings({ ...emptyDraft, port: "8440:8450" }, ports)).toEqual([text]);
+    expect(draftWarnings({ ...emptyDraft, port: "8443" }, ACCESS)).toEqual([]);
+    expect(draftWarnings({ ...emptyDraft, port: "22" }, [22])).toEqual([
+      "La porta 22 (SSH) tiene aperto l'accesso alla Pi: l'agente non la lascia modificare da qui.",
+    ]);
   });
 });
 

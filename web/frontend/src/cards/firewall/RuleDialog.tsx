@@ -2,10 +2,11 @@ import { Alert, Button, Modal, Spinner, toast } from "@heroui/react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { ApiError, apiPost } from "../../api/client";
-import { overviewKey, useApiMutation } from "../../api/queries";
+import { overviewKey, useApiMutation, useSettings } from "../../api/queries";
 import type { FirewallPending, FirewallPreview, Overview, RuleSpec, UfwRule } from "../../api/types";
 import { actionErrorText } from "../../components/ActionResult";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
+import { formatWindow } from "../../format";
 import { PreviewPanel } from "./PreviewPanel";
 import { RuleForm } from "./RuleForm";
 import { type RuleDraft, buildAddSpec, buildDeleteSpec, draftErrors, draftSummary, emptyDraft, ruleSummary } from "./ruleSpec";
@@ -14,7 +15,11 @@ import { type RuleDraft, buildAddSpec, buildDeleteSpec, draftErrors, draftSummar
 export type RuleTarget = { op: "add" } | { op: "delete"; rule: UfwRule };
 
 export const UNCERTAIN_TITLE = "Esito incerto: controlla la scheda";
-export const REVERT_TEXT = "Se non confermi entro 2 minuti, la modifica si annulla da sola.";
+/** Con 120 s: "Se non confermi entro 2 minuti, la modifica si annulla da sola." */
+export function revertText(seconds: number | undefined): string {
+  const within = seconds === undefined ? "in tempo" : `entro ${formatWindow(seconds)}`;
+  return `Se non confermi ${within}, la modifica si annulla da sola.`;
+}
 const FORM_ID = "fw-rule-form";
 
 function errorBox(err: unknown): { title: string; detail: string } {
@@ -71,6 +76,7 @@ function RuleDialogBody({ target, onClose, onApplied }: { target: RuleTarget; on
   const [error, setError] = useState<{ title: string; detail: string } | null>(null);
   const [confirming, setConfirming] = useState(false);
   const client = useQueryClient();
+  const revertNotice = revertText(useSettings()?.fw_rollback_seconds);
 
   const previewMutation = useMutation<FirewallPreview, unknown, RuleSpec>({
     mutationFn: (spec) => apiPost<FirewallPreview>("/actions/firewall/preview", spec),
@@ -151,7 +157,7 @@ function RuleDialogBody({ target, onClose, onApplied }: { target: RuleTarget; on
             </Alert.Content>
           </Alert>
         )}
-        {preview && <p className="text-sm text-muted">{REVERT_TEXT}</p>}
+        {preview && <p className="text-sm text-muted">{revertNotice}</p>}
       </Modal.Body>
       <Modal.Footer>
         {preview && !isDelete ? (
@@ -200,7 +206,7 @@ function RuleDialogBody({ target, onClose, onApplied }: { target: RuleTarget; on
         onConfirm={doApply}
       >
         {preview && <p className="font-medium">{preview.summary}</p>}
-        <p>{REVERT_TEXT}</p>
+        <p>{revertNotice}</p>
         <p className="text-muted">Dopo, conferma con "Tutto ok, mantieni" in cima alla scheda Firewall.</p>
       </ConfirmDialog>
     </>

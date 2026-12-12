@@ -2,7 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { overviewKey } from "../api/queries";
-import { overview, overviewWith } from "../test/fixtures";
+import { overview, overviewWith, qbitMountTodo } from "../test/fixtures";
 import { serveOverview } from "../test/handlers";
 import { renderWithClient } from "../test/render";
 import { TodoStrip, shortTodoText } from "./TodoStrip";
@@ -69,6 +69,7 @@ describe("TodoStrip", () => {
           { id: "ssh-failed", level: "avviso", text: "3 accessi SSH falliti (24 h)", block: "sicurezza" },
           { id: "qbit-setup:0", level: "avviso", text: "categoria 'film' assente", block: "download" },
           { id: "container:emby", level: "avviso", text: "emby: fermo", block: "container" },
+          qbitMountTodo,
         ],
       }),
     );
@@ -82,6 +83,9 @@ describe("TodoStrip", () => {
       "qBittorrent da configurare",
     );
     expect(screen.getByRole("button", { name: /emby: fermo/ }).querySelector(".chip__label")!.textContent).toBe("emby: fermo");
+    expect(screen.getByRole("button", { name: /cartella \/docs non montata/ }).querySelector(".chip__label")!.textContent).toBe(
+      "qBittorrent: cartella /docs non montata",
+    );
 
     // da tastiera il tooltip si apre al focus (col mouse al passaggio)
     await userEvent.tab();

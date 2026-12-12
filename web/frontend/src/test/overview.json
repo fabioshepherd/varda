@@ -249,6 +249,7 @@
         }
     ],
     "qbit_setup": [],
+    "qbit_mounts": [],
     "apt": {
         "checked_at": 1797082379,
         "packages": [
@@ -758,5 +759,26 @@
             "text": "1 immagine aggiornabile",
             "block": "aggiornamenti"
         }
-    ]
+    ],
+    "settings": {
+        "disk_warn_pct": 85,
+        "disk_crit_pct": 95,
+        "soc_temp_warn_c": 65.0,
+        "soc_temp_max_c": 75.0,
+        "fw_rollback_seconds": 120,
+        "qbit_categories": [
+            {
+                "key": "film",
+                "label": "Film"
+            },
+            {
+                "key": "serie",
+                "label": "Serie"
+            }
+        ],
+        "access_ports": [
+            22,
+            443
+        ]
+    }
 }

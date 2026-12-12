@@ -1,11 +1,11 @@
 import { Chip, Meter, ProgressBar, Skeleton, cn } from "@heroui/react";
 import type { ReactNode } from "react";
-import { useOverviewPart } from "../api/queries";
+import { useOverviewPart, useSettings } from "../api/queries";
 import type { DiskUsage, SystemStatus, Throttled } from "../api/types";
 import { BlockCard, PartView } from "../components/Card";
 import { StatusDot } from "../components/StatusDot";
 import { formatBytes, formatDuration, formatLoad, formatPercent, formatShortDateTime, formatTemp } from "../format";
-import { DISK_CRIT_PCT, DISK_WARN_PCT, type Level, SOC_SCALE_MAX_C, SOC_TEMP_MAX_C, SOC_TEMP_WARN_C, diskLevel, tempLevel } from "../thresholds";
+import { type Level, SOC_SCALE_MAX_C, type Thresholds, diskLevel, tempLevel } from "../thresholds";
 
 /** Bit di `vcgencmd get_throttled`, già decodificati dall'agente. */
 const THROTTLED_FLAGS: [keyof Throttled, string][] = [
@@ -121,9 +121,9 @@ function ThresholdBar({
 
 const TEMP_TEXT: Record<Level, string> = { success: "nella norma", warning: "calda", danger: "troppo calda" };
 
-function TempTile({ temp }: { temp: number | null }) {
+function TempTile({ temp, t }: { temp: number | null; t: Thresholds }) {
   if (temp === null) return <Tile label="Temperatura SoC" value={dash} caption="sensore non letto" />;
-  const level = tempLevel(temp);
+  const level = tempLevel(temp, t);
   return (
     <Tile
       label="Temperatura SoC"
@@ -133,17 +133,17 @@ function TempTile({ temp }: { temp: number | null }) {
           {TEMP_TEXT[level]}
         </Chip>
       }
-      caption={`soglia ${SOC_TEMP_MAX_C} °C`}
+      caption={`soglia ${formatTemp(t.soc_temp_max_c)}`}
       extra={
         <ThresholdBar
           max={SOC_SCALE_MAX_C}
           marks={[
-            { at: SOC_TEMP_WARN_C, level: "warning" },
-            { at: SOC_TEMP_MAX_C, level: "danger" },
+            { at: t.soc_temp_warn_c, level: "warning" },
+            { at: t.soc_temp_max_c, level: "danger" },
           ]}
         >
           <Meter
-            aria-label={`Temperatura SoC ${formatTemp(temp)}, soglia ${SOC_TEMP_MAX_C} °C`}
+            aria-label={`Temperatura SoC ${formatTemp(temp)}, soglia ${formatTemp(t.soc_temp_max_c)}`}
             value={Math.min(temp, SOC_SCALE_MAX_C)}
             maxValue={SOC_SCALE_MAX_C}
             color={level}
@@ -159,9 +159,9 @@ function TempTile({ temp }: { temp: number | null }) {
   );
 }
 
-function DiskTile({ disk }: { disk: DiskUsage | null }) {
+function DiskTile({ disk, t }: { disk: DiskUsage | null; t: Thresholds }) {
   if (disk === null) return <Tile label="Disco" value={dash} caption="non montato" />;
-  const level = diskLevel(disk.used_pct);
+  const level = diskLevel(disk.used_pct, t);
   return (
     <Tile
       label={`Disco ${disk.path}`}
@@ -172,8 +172,8 @@ function DiskTile({ disk }: { disk: DiskUsage | null }) {
           max={100}
           showMax={false}
           marks={[
-            { at: DISK_WARN_PCT, level: "warning" },
-            { at: DISK_CRIT_PCT, level: "danger" },
+            { at: t.disk_warn_pct, level: "warning" },
+            { at: t.disk_crit_pct, level: "danger" },
           ]}
         >
           <ProgressBar
@@ -243,6 +243,8 @@ const skeleton = (
 /** Riga dei numeri grandi in cima alla Panoramica: SoC, disco, alimentazione, carico, uptime. */
 export function SystemCard() {
   const part = useOverviewPart("system");
+  // arrivano con la stessa panoramica della parte: pronta la parte, pronte le soglie
+  const settings = useSettings();
   return (
     <BlockCard
       block="sistema"
@@ -251,15 +253,17 @@ export function SystemCard() {
       description={part.kind === "ready" ? `host ${part.value.hostname}` : undefined}
     >
       <PartView part={part} skeleton={skeleton}>
-        {(sys) => (
-          <div className="grid grid-cols-1 items-start gap-y-6 sm:grid-cols-2 lg:grid-cols-5 lg:divide-x lg:divide-separator">
-            <TempTile temp={sys.soc_temp_c} />
-            <DiskTile disk={sys.disk} />
-            <PowerTile throttled={sys.throttled} />
-            <LoadTile load={sys.load} />
-            <UptimeTile sys={sys} />
-          </div>
-        )}
+        {(sys) =>
+          settings && (
+            <div className="grid grid-cols-1 items-start gap-y-6 sm:grid-cols-2 lg:grid-cols-5 lg:divide-x lg:divide-separator">
+              <TempTile temp={sys.soc_temp_c} t={settings} />
+              <DiskTile disk={sys.disk} t={settings} />
+              <PowerTile throttled={sys.throttled} />
+              <LoadTile load={sys.load} />
+              <UptimeTile sys={sys} />
+            </div>
+          )
+        }
       </PartView>
     </BlockCard>
   );
