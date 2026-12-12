@@ -97,7 +97,8 @@ Successo: in 5 secondi dall'apertura sa se c'è qualcosa da fare; ogni operazion
 ### 5.5 Frontend
 - Vite + React + TypeScript. [C]
 - TanStack Query per i dati: aggiornamento automatico ogni 30 s, pulsante "aggiorna ora", ora dell'ultimo aggiornamento visibile.
-- Grafici dello storico con una libreria leggera (uPlot o equivalente). [C]
+- Interfaccia con **HeroUI v3** (`@heroui/react`, basato su React Aria e Tailwind CSS v4) [F]; la qualità di UX e UI è un requisito [F]. Lo sviluppo usa le skill ufficiali `heroui-react`/`heroui-theming` e il server MCP `@heroui/react-mcp`. [F]
+- Grafici dello storico con una libreria leggera (uPlot o equivalente), con i colori del tema HeroUI. [C]
 - Desktop first, griglia di blocchi che vanno a capo; striscia "Da fare" in cima. Layout come nello schizzo approvato nei requisiti [F], qui riportato (la voce "1 import fallito" diventa "torrent in errore", vedi §6.2):
 
 ```
@@ -160,7 +161,7 @@ Ogni comando che cambia qualcosa: conferma prima, esito e log dopo, voce nel reg
 
 **Firewall**
 - Vedere le regole; aggiungere ed eliminare regole con un modulo a schema fisso (azione allow/deny, porta o intervallo, protocollo, sorgente: LAN, tailscale0, IP/rete specifica). Niente testo libero.
-- **Regole bloccate**, non modificabili né eliminabili dalla dashboard: le attuali `22 ALLOW IN 192.168.1.0/24` e `22 ALLOW IN 100.64.0.0/10` (SSH da LAN e da Tailscale). La dashboard non ha bisogno di regole ufw: `tailscale serve` riceve il traffico tramite tailscaled, non da una porta aperta. L'elenco è configurato nell'agente, non nel frontend; il confronto con le regole reali è sul contenuto, non sul numero (i numeri cambiano).
+- **Regole bloccate**, non modificabili né eliminabili dalla dashboard: le attuali `22 ALLOW IN 192.168.1.0/24` e `22 ALLOW IN 100.64.0.0/10` (SSH da LAN e da Tailscale) e `443/tcp ALLOW IN on tailscale0`, aggiunta dall'installazione: il traffico verso `tailscale serve` entra da `tailscale0` e può essere filtrato da ufw. [C, corretto nel piano] L'elenco è configurato nell'agente, non nel frontend; il confronto con le regole reali è sul contenuto, non sul numero (i numeri cambiano).
 - **Porte di Docker**: le porte pubblicate dai container su tutte le interfacce scavalcano ufw (Docker scrive le proprie regole iptables). Il blocco Firewall le mostra a parte, con l'avviso "non governata da ufw", così la vista non inganna. Le regole ufw esistenti per 32400 (Plex) e 8082 vanno lette con questo in mente.
 - **Anteprima**: prima di applicare, l'agente mostra le righe risultanti (`ufw --dry-run`).
 - **Annullamento automatico dopo 2 minuti**: l'agente salva una copia delle regole (`/etc/ufw/*.rules`), programma un timer systemd transitorio di 120 s che ripristina la copia e ricarica ufw, **poi** applica la modifica. "Tutto ok" dalla dashboard cancella il timer. Se l'agente o la Pi si riavviano nella finestra, all'avvio l'agente trova la modifica non confermata e ripristina. Una sola modifica in attesa alla volta.
@@ -178,7 +179,10 @@ Ogni comando che cambia qualcosa: conferma prima, esito e log dopo, voce nel reg
 - Agente installato sull'host (Debian 13 trixie, aarch64, Python 3.13) con uv in un ambiente dedicato; lo script crea gruppo, cartelle, `/etc/mcp-homeserver.env`, unità systemd e configura `tailscale serve` (oggi nessuna configurazione serve attiva). Prerequisito da verificare: certificati HTTPS abilitati nella tailnet (console Tailscale, DNS → HTTPS); lo script lo controlla e si ferma con un messaggio chiaro se mancano.
 - Configurazione (login ammesso, soglie, regole bloccate, percorsi) in un file di configurazione dell'agente; segreti solo in `/etc/mcp-homeserver.env`.
 
-## 9. Lasciato a chi costruisce
+## 9. Sviluppo con Claude Code [F]
+- `CLAUDE.md` breve alla radice (sempre caricato) e `CLAUDE.md` per pacchetto (`agent/`, `web/`, `web/frontend/`), caricati solo quando si lavora lì; una regola con percorsi per i file del firewall in `.claude/rules/`; skill HeroUI e server MCP nel progetto. Dettagli nel Task 0 del piano.
+
+## 10. Lasciato a chi costruisce
 - Struttura interna dei pacchetti, nomi delle rotte, schema SQLite.
 - Libreria CSS/componenti e grafici, purché leggera.
 - Come si interroga il registro per i digest delle immagini.
