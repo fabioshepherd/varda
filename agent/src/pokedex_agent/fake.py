@@ -243,18 +243,19 @@ DEMO_MAGNET_HASH = "0123456789abcdef0123456789abcdef01234567"
 
 
 def _seed_samples(db: Db, now: int, rnd: random.Random) -> None:
-    # SoC: ogni 5 min per 7 giorni, ciclo giornaliero 44–54 °C; un buco di 3 h (Pi spenta)
+    # SoC: ogni 5 min per 7 giorni, ciclo giornaliero 43–49 °C (la finta SoC ora dà 48 °C);
+    # un buco di 3 h (Pi spenta)
     gap = range(now - 10 * _HOUR, now - 7 * _HOUR)
     soc: list[tuple[int, float]] = []
     for ts in range(now - 7 * _DAY, now, 300):
         if ts in gap:
             continue
         hour = (ts % _DAY) / _HOUR
-        temp = 49 + 5 * math.sin((hour - 9) / 24 * 2 * math.pi) + rnd.uniform(-1.2, 1.2)
+        temp = 46 + 3 * math.sin((hour - 9) / 24 * 2 * math.pi) + rnd.uniform(-1.2, 1.2)
         soc.append((ts, round(temp, 1)))
     db.add_samples(SOC_TEMP, soc)
     # spazio libero: ogni ora per 30 giorni, da 1,25 TB a 0,9 TB (come la finta statvfs)
-    free = 1_250_000_000_000.0
+    free = 1_230_000_000_000.0
     hours = 30 * 24
     rows: list[tuple[int, float]] = []
     for i, ts in enumerate(range(now - 30 * _DAY, now, _HOUR)):
