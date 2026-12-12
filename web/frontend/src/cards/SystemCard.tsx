@@ -1,11 +1,11 @@
-import { Chip, Meter, ProgressCircle, Skeleton } from "@heroui/react";
+import { Chip, Meter, ProgressBar, Skeleton, cn } from "@heroui/react";
 import type { ReactNode } from "react";
 import { useOverviewPart } from "../api/queries";
 import type { DiskUsage, SystemStatus, Throttled } from "../api/types";
 import { BlockCard, PartView } from "../components/Card";
 import { StatusDot } from "../components/StatusDot";
 import { formatBytes, formatDuration, formatLoad, formatPercent, formatShortDateTime, formatTemp } from "../format";
-import { DISK_CRIT_PCT, DISK_WARN_PCT, SOC_TEMP_MAX_C } from "../thresholds";
+import { DISK_CRIT_PCT, DISK_WARN_PCT, type Level, SOC_SCALE_MAX_C, SOC_TEMP_MAX_C, SOC_TEMP_WARN_C, diskLevel, tempLevel } from "../thresholds";
 
 /** Bit di `vcgencmd get_throttled`, già decodificati dall'agente. */
 const THROTTLED_FLAGS: [keyof Throttled, string][] = [
@@ -19,8 +19,6 @@ const THROTTLED_FLAGS: [keyof Throttled, string][] = [
   ["soft_temp_limit_since_boot", "limite termico dall'avvio"],
 ];
 
-/** Scala del meter della temperatura: oltre 85 °C la Pi riduce la frequenza da sola. */
-const SOC_SCALE_MAX = 85;
 
 /**
  * Una cella della riga: etichetta, numero grande, didascalia, sempre in quest'ordine e con le
@@ -32,19 +30,25 @@ function Tile({
   value,
   caption,
   adornment,
+  badge,
   extra,
 }: {
   label: string;
   value: ReactNode;
   caption: ReactNode;
   adornment?: ReactNode;
+  /** Chip a destra dell'etichetta (stato della temperatura): la riga ha altezza fissa. */
+  badge?: ReactNode;
   extra?: ReactNode;
 }) {
   return (
     <div role="group" aria-label={label} className="flex min-w-0 flex-col gap-1.5 px-1 sm:px-5 sm:first:ps-0">
-      <p data-slot="stat-label" className="truncate text-xs font-medium tracking-wide text-muted uppercase">
-        {label}
-      </p>
+      <div className="flex h-5 items-center justify-between gap-2">
+        <p data-slot="stat-label" className="truncate text-xs font-medium tracking-wide text-muted uppercase">
+          {label}
+        </p>
+        {badge}
+      </div>
       <div data-slot="stat-value" className="flex h-10 items-center gap-2.5">
         {adornment}
         <span className="truncate text-3xl font-semibold tracking-tight tabular-nums">{value}</span>
@@ -59,27 +63,97 @@ function Tile({
 
 const dash = <span className="text-muted">—</span>;
 
+const TICK_BG: Record<Level, string> = { success: "bg-success", warning: "bg-warning", danger: "bg-danger" };
+const SCALE_TEXT: Record<Level, string> = {
+  success: "text-muted",
+  warning: "text-warning-soft-foreground",
+  danger: "text-danger-soft-foreground",
+};
+
+interface Mark {
+  at: number;
+  level: Level;
+}
+
+/**
+ * Barra con le soglie (variante C scelta dal proprietario): tacche sulla barra e, sotto, la
+ * scala 0 · soglie · fondo. Tacche e scala sono decorative: i numeri sono già nel testo.
+ */
+/** `showMax` false quando il massimo è ovvio (100 %) e la sua etichetta si sovrapporrebbe all'ultima soglia. */
+function ThresholdBar({
+  children,
+  marks,
+  max,
+  showMax = true,
+}: {
+  children: ReactNode;
+  marks: Mark[];
+  max: number;
+  showMax?: boolean;
+}) {
+  const pos = (v: number) => ({ left: `${(v / max) * 100}%` });
+  return (
+    <div className="mt-1 flex flex-col gap-1">
+      <div className="relative">
+        {children}
+        {marks.map((m) => (
+          <span
+            key={m.at}
+            data-tick={m.at}
+            aria-hidden="true"
+            className={cn("absolute -top-1 h-3 w-0.5 -translate-x-1/2 rounded-full", TICK_BG[m.level])}
+            style={pos(m.at)}
+          />
+        ))}
+      </div>
+      <div data-slot="scale" aria-hidden="true" className="relative h-4 text-[11px] text-muted tabular-nums">
+        <span className="absolute left-0">0</span>
+        {marks.map((m) => (
+          <span key={m.at} className={cn("absolute -translate-x-1/2", SCALE_TEXT[m.level])} style={pos(m.at)}>
+            {m.at}
+          </span>
+        ))}
+        {showMax && <span className="absolute right-0">{max}</span>}
+      </div>
+    </div>
+  );
+}
+
+const TEMP_TEXT: Record<Level, string> = { success: "nella norma", warning: "calda", danger: "troppo calda" };
+
 function TempTile({ temp }: { temp: number | null }) {
   if (temp === null) return <Tile label="Temperatura SoC" value={dash} caption="sensore non letto" />;
-  const color = temp > SOC_TEMP_MAX_C ? "danger" : temp > SOC_TEMP_MAX_C - 10 ? "warning" : "success";
+  const level = tempLevel(temp);
   return (
     <Tile
       label="Temperatura SoC"
       value={formatTemp(temp)}
+      badge={
+        <Chip size="sm" variant="soft" color={level}>
+          {TEMP_TEXT[level]}
+        </Chip>
+      }
       caption={`soglia ${SOC_TEMP_MAX_C} °C`}
       extra={
-        <Meter
-          aria-label={`Temperatura SoC ${formatTemp(temp)}, soglia ${SOC_TEMP_MAX_C} °C`}
-          value={Math.min(temp, SOC_SCALE_MAX)}
-          maxValue={SOC_SCALE_MAX}
-          color={color}
-          size="sm"
-          className="mt-1"
+        <ThresholdBar
+          max={SOC_SCALE_MAX_C}
+          marks={[
+            { at: SOC_TEMP_WARN_C, level: "warning" },
+            { at: SOC_TEMP_MAX_C, level: "danger" },
+          ]}
         >
-          <Meter.Track>
-            <Meter.Fill />
-          </Meter.Track>
-        </Meter>
+          <Meter
+            aria-label={`Temperatura SoC ${formatTemp(temp)}, soglia ${SOC_TEMP_MAX_C} °C`}
+            value={Math.min(temp, SOC_SCALE_MAX_C)}
+            maxValue={SOC_SCALE_MAX_C}
+            color={level}
+            size="sm"
+          >
+            <Meter.Track>
+              <Meter.Fill />
+            </Meter.Track>
+          </Meter>
+        </ThresholdBar>
       }
     />
   );
@@ -87,26 +161,33 @@ function TempTile({ temp }: { temp: number | null }) {
 
 function DiskTile({ disk }: { disk: DiskUsage | null }) {
   if (disk === null) return <Tile label="Disco" value={dash} caption="non montato" />;
-  const color = disk.used_pct >= DISK_CRIT_PCT ? "danger" : disk.used_pct >= DISK_WARN_PCT ? "warning" : "accent";
+  const level = diskLevel(disk.used_pct);
   return (
     <Tile
       label={`Disco ${disk.path}`}
       value={formatPercent(disk.used_pct)}
       caption={`${formatBytes(disk.free_bytes)} liberi su ${formatBytes(disk.total_bytes)}`}
-      adornment={
-        <ProgressCircle
-          aria-label={`Disco ${disk.path}`}
-          value={disk.used_pct}
-          color={color}
-          size="lg"
-          className="shrink-0"
-          formatOptions={{ style: "percent", maximumFractionDigits: 1 }}
+      extra={
+        <ThresholdBar
+          max={100}
+          showMax={false}
+          marks={[
+            { at: DISK_WARN_PCT, level: "warning" },
+            { at: DISK_CRIT_PCT, level: "danger" },
+          ]}
         >
-          <ProgressCircle.Track>
-            <ProgressCircle.TrackCircle />
-            <ProgressCircle.FillCircle />
-          </ProgressCircle.Track>
-        </ProgressCircle>
+          <ProgressBar
+            aria-label={`Disco ${disk.path}`}
+            value={disk.used_pct}
+            color={level === "success" ? "accent" : level}
+            size="sm"
+            formatOptions={{ style: "percent", maximumFractionDigits: 1 }}
+          >
+            <ProgressBar.Track>
+              <ProgressBar.Fill />
+            </ProgressBar.Track>
+          </ProgressBar>
+        </ThresholdBar>
       }
     />
   );

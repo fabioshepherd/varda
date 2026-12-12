@@ -15,23 +15,34 @@ describe("DownloadsCard", () => {
     expect(within(card).queryByRole("progressbar")).not.toBeInTheDocument();
   });
 
-  it("lists torrents with progress, speed and problems", async () => {
+  it("lists torrents in a table: name, inline bar and %, speed, state", async () => {
     renderWithClient(<DownloadsCard />);
     const card = await screen.findByRole("region", { name: "Download" });
-    const bar = await within(card).findByRole("progressbar", { name: /Film in arrivo/ });
-    expect(bar).toHaveAttribute("aria-valuenow", "42");
-    expect(within(card).getByText("↓ 2,5 MB/s · mancano 30 min")).toBeInTheDocument();
-    const stuck = within(card).getByText("bloccato").closest(".chip") as HTMLElement;
-    expect(stuck).toHaveClass("chip--warning");
-    // ogni riga ha la stessa forma: titolo e %, barra, una riga di dettaglio col chip in linea
-    const rows = within(card).getAllByRole("listitem");
-    for (const row of rows) expect(row.querySelector("[data-slot=torrent-detail]")).not.toBeNull();
-    expect(stuck.parentElement).toHaveAttribute("data-slot", "torrent-detail");
-    expect(stuck.parentElement).toHaveTextContent("nessuna fonte");
-    // stato normale: nessuna parola, solo la barra
-    expect(within(card).queryByText("in download")).not.toBeInTheDocument();
-    // campo magnet in cima alla card
-    expect(within(card).getByRole("form", { name: "Aggiungi un magnet" })).toBeInTheDocument();
+    const table = await within(card).findByRole("grid", { name: "Torrent" });
+    const headers = within(table).getAllByRole("columnheader").map((h) => h.textContent);
+    expect(headers).toEqual(["Nome", "Avanzamento", "Velocità", "Stato"]);
+    const rows = within(table).getAllByRole("row").slice(1);
+    // prima i problemi, poi in download, poi i completati
+    expect(rows.map((r) => within(r).getAllByRole("rowheader")[0]?.textContent)).toEqual(["Torrent fermo", "Film in arrivo", "Serie completa"]);
+    const [stuck, coming, done] = rows as [HTMLElement, HTMLElement, HTMLElement];
+    expect(within(coming).getByRole("progressbar", { name: "Film in arrivo" })).toHaveAttribute("aria-valuenow", "42");
+    expect(within(coming).getByText("42%")).toBeInTheDocument();
+    expect(within(coming).getByText("↓ 2,5 MB/s")).toBeInTheDocument();
+    expect(within(coming).getByText("30 min").closest(".chip")).toHaveClass("chip--default");
+    expect(within(stuck).getByText("bloccato").closest(".chip")).toHaveClass("chip--warning");
+    expect(within(stuck).getByText("—")).toBeInTheDocument();
+    expect(within(done).getByText("condivide").closest(".chip")).toHaveClass("chip--success");
+    expect(within(done).getByText("↑ 120 kB/s")).toBeInTheDocument();
+    // il campo magnet resta sopra la tabella
+    const form = within(card).getByRole("form", { name: "Aggiungi un magnet" });
+    expect(form.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("long names are truncated, the full name is in the tooltip trigger", async () => {
+    renderWithClient(<DownloadsCard />);
+    const table = await screen.findByRole("grid", { name: "Torrent" });
+    const name = within(table).getByText("Film in arrivo");
+    expect(name).toHaveClass("truncate");
   });
 
   it("says so when there are no torrents", async () => {

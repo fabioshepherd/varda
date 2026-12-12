@@ -84,38 +84,45 @@ function Access({ sec }: { sec: SecurityStatus }) {
   );
 }
 
+/** Da dove arriva un indirizzo: LAN (192.168.0.0/16), Tailscale (100.64.0.0/10, fd7a:115c:a1e0::/48), altrimenti internet. */
+export function ipOrigin(ip: string): "LAN" | "Tailscale" | "internet" {
+  if (ip.toLowerCase().startsWith("fd7a:115c:a1e0:")) return "Tailscale";
+  const parts = ip.split(".");
+  if (parts.length !== 4 || !parts.every((p) => /^\d{1,3}$/.test(p) && Number(p) <= 255)) return "internet";
+  const [a, b] = parts.map(Number) as [number, number];
+  if (a === 192 && b === 168) return "LAN";
+  if (a === 100 && b >= 64 && b <= 127) return "Tailscale";
+  return "internet";
+}
+
+/** Accessi SSH come linea del tempo: ora a sinistra, pallino (riuscito/fallito), chi e cosa, IP e provenienza. */
 function SshLog({ sec }: { sec: SecurityStatus }) {
   return (
     <section className="flex min-w-0 flex-col gap-3" aria-labelledby="sicurezza-ssh">
       <SectionTitle id="sicurezza-ssh">Ultimi accessi SSH</SectionTitle>
-      <Table variant="secondary" className="table-root--compact">
-        <Table.ScrollContainer>
-          <Table.Content aria-label="Ultimi accessi SSH" className="min-w-0">
-            <Table.Header>
-              <Table.Column isRowHeader>Utente</Table.Column>
-              <Table.Column>IP</Table.Column>
-              <Table.Column className="w-20">Esito</Table.Column>
-              <Table.Column className="w-24">Quando</Table.Column>
-            </Table.Header>
-            <Table.Body renderEmptyState={() => <p className="py-2 text-sm text-muted">Nessun accesso SSH recente.</p>}>
-              {sec.ssh_recent.map((e, i) => (
-                <Table.Row key={`${i}-${e.ts}-${e.source_ip}-${e.user}`} id={`${i}-${e.ts}-${e.source_ip}-${e.user}`}>
-                  <Table.Cell className="truncate font-medium">{e.user}</Table.Cell>
-                  <Table.Cell className="truncate text-muted tabular-nums">{e.source_ip}</Table.Cell>
-                  <Table.Cell>
-                    <Chip size="sm" variant="soft" color={e.ok ? "success" : "warning"}>
-                      {e.ok ? "riuscito" : "fallito"}
-                    </Chip>
-                  </Table.Cell>
-                  <Table.Cell className="text-xs text-muted">
-                    <RelativeTime ms={e.ts * 1000} />
-                  </Table.Cell>
-                </Table.Row>
-              ))}
-            </Table.Body>
-          </Table.Content>
-        </Table.ScrollContainer>
-      </Table>
+      {sec.ssh_recent.length === 0 ? (
+        <p className="text-sm text-muted">Nessun accesso SSH recente.</p>
+      ) : (
+        <ol aria-label="Ultimi accessi SSH" className="relative flex flex-col gap-4">
+          <span aria-hidden="true" className="absolute top-2 bottom-2 left-[7rem] w-px -translate-x-1/2 bg-separator" />
+          {sec.ssh_recent.map((e, i) => (
+            <li key={`${i}-${e.ts}-${e.source_ip}-${e.user}`} className="relative flex items-start gap-3">
+              <span className="w-24 shrink-0 pt-px text-end text-xs text-muted">
+                <RelativeTime ms={e.ts * 1000} />
+              </span>
+              <StatusDot tone={e.ok ? "success" : "warning"} className="mt-1.5 rounded-full ring-4 ring-surface" />
+              <div className="flex min-w-0 flex-col gap-0.5">
+                <p className="truncate text-sm">
+                  <span className="font-medium">{e.user}</span> {e.ok ? "è entrato" : "ha fallito l'accesso"}
+                </p>
+                <p className="truncate text-xs text-muted tabular-nums">
+                  {e.source_ip} · {ipOrigin(e.source_ip)}
+                </p>
+              </div>
+            </li>
+          ))}
+        </ol>
+      )}
     </section>
   );
 }

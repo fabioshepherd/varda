@@ -9,6 +9,46 @@ import { SystemCard } from "./SystemCard";
 const system = overview.system as SystemStatus;
 
 describe("SystemCard", () => {
+  it("temperature: chip, meter coloured by thresholds, ticks at 65 and 75", async () => {
+    renderWithClient(<SystemCard />);
+    const card = await screen.findByRole("region", { name: "Sistema" });
+    const temp = await within(card).findByRole("group", { name: "Temperatura SoC" });
+    expect(within(temp).getByText("nella norma").closest(".chip")).toHaveClass("chip--success");
+    expect(within(temp).getByRole("meter").closest(".meter")).toHaveClass("meter--success");
+    expect([...temp.querySelectorAll("[data-tick]")].map((t) => t.getAttribute("data-tick"))).toEqual(["65", "75"]);
+    expect([...temp.querySelectorAll("[data-slot=scale] span")].map((t) => t.textContent)).toEqual(["0", "65", "75", "85"]);
+  });
+
+  it.each([
+    [70, "calda", "warning"],
+    [80, "troppo calda", "danger"],
+  ])("temperature %i °C is %s", async (celsius, label, color) => {
+    serveOverview(overviewWith({ system: { ...system, soc_temp_c: celsius } }));
+    renderWithClient(<SystemCard />);
+    const temp = await screen.findByRole("group", { name: "Temperatura SoC" });
+    expect(await within(temp).findByText(label)).toBeInTheDocument();
+    expect(within(temp).getByText(label).closest(".chip")).toHaveClass(`chip--${color}`);
+    expect(within(temp).getByRole("meter").closest(".meter")).toHaveClass(`meter--${color}`);
+  });
+
+  it("disk: big number, bar with ticks at 85 and 95, free space caption", async () => {
+    renderWithClient(<SystemCard />);
+    const disk = await screen.findByRole("group", { name: "Disco /mnt/badhd" });
+    expect(within(disk).getByText("77,5%")).toBeInTheDocument();
+    expect(within(disk).getByText("900 GB liberi su 4 TB")).toBeInTheDocument();
+    expect(within(disk).getByRole("progressbar").closest(".progress-bar")).toHaveClass("progress-bar--accent");
+    expect([...disk.querySelectorAll("[data-tick]")].map((t) => t.getAttribute("data-tick"))).toEqual(["85", "95"]);
+    expect([...disk.querySelectorAll("[data-slot=scale] span")].map((t) => t.textContent)).toEqual(["0", "85", "95"]);
+  });
+
+  it("disk over the warning threshold turns amber", async () => {
+    const disk = { ...(system.disk as NonNullable<SystemStatus["disk"]>), used_pct: 90 };
+    serveOverview(overviewWith({ system: { ...system, disk } }));
+    renderWithClient(<SystemCard />);
+    const tile = await screen.findByRole("group", { name: "Disco /mnt/badhd" });
+    expect(within(tile).getByRole("progressbar").closest(".progress-bar")).toHaveClass("progress-bar--warning");
+  });
+
   it("SystemCard renders throttled flags in Italian", async () => {
     serveOverview(overviewWith({ system: { ...system, throttled: throttled0x50000 } }));
     renderWithClient(<SystemCard />);
