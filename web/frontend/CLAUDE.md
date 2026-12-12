@@ -60,5 +60,9 @@ React 19 + Vite 8 + TypeScript, **HeroUI v3** (`@heroui/react` 3.2.x, React Aria
 2. Backend web: `cd web && POKEDEX_ALLOWED_LOGIN=fabio@example.com POKEDEX_AGENT_SOCKET=/tmp/pokedex.sock uv run python -m pokedex_web` (porta 8088)
 3. `npm run dev`: il proxy di Vite inoltra `/api` al backend (`POKEDEX_DEV_BACKEND`, default `http://127.0.0.1:8088`) aggiungendo `Tailscale-User-Login: fabio@example.com` e `Tailscale-User-Name: Fabio`, **solo** nel server di sviluppo (`vite.config.ts`); il bundle non le contiene.
 
+## API finta e screenshot
+- `npm run dev` e poi `/?mock=<scenario>`: MSW nel browser (`src/mocks/`, solo in sviluppo: il ramo in `main.tsx` sparisce dal bundle, il service worker lo serve il plugin `mswWorker` di `vite.config.ts`, non `public/`). Scenari: `tutto-ok`, `molte-segnalazioni`, `qbittorrent-giu`, `firewall-in-attesa`, dalla panoramica di `src/test/overview.json`; voci "Da fare" coi testi di `pokedex_azioni/todo.py`.
+- `node scripts/screenshots.ts [--out dir] [--dpr 2] [--only testo]`: avvia Vite, apre ogni scenario con Playwright (già nell'ambiente: mai `playwright install`) a 1440×900 e 768×1024, chiaro e scuro, orologio fermo sul `generated_at` finto, e salva i PNG in `docs/ux/` (densità 1, ridotti a 256 colori prima del commit).
+
 ## Versioni
 - TypeScript 6.x, non 7: `openapi-typescript` 7.13 usa l'API JS di `typescript` (`ts.factory`), che il 7 non espone; l'`override` in `package.json` gli fa usare la versione del progetto.
