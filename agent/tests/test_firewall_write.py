@@ -21,6 +21,7 @@ TIMER = (
     "systemd-run",
     "--unit=pokedex-fw-rollback",
     "--on-active=120",
+    "--timer-property=AccuracySec=1s",
     AGENT_BIN,
     "fw-revert",
 )
@@ -43,6 +44,10 @@ SHIFTED = """Status: active
 [ 8] 32400/tcp (v6)             ALLOW IN    Anywhere (v6)
 [ 9] 8082 (v6) on tailscale0    ALLOW IN    Anywhere (v6)
 """
+
+
+V4 = "*filter\n# ORIGINAL v4\nCOMMIT\n"
+V6 = "*filter\n# ORIGINAL v6\nCOMMIT\n"
 
 
 class Auto(dict):
@@ -69,8 +74,8 @@ def cfg(tmp_path: Path) -> Config:
 def ufw_dir(tmp_path: Path) -> Path:
     d = tmp_path / "ufw"
     d.mkdir()
-    (d / "user.rules").write_text("ORIGINAL v4\n")
-    (d / "user6.rules").write_text("ORIGINAL v6\n")
+    (d / "user.rules").write_text(V4)
+    (d / "user6.rules").write_text(V6)
     return d
 
 
@@ -280,8 +285,8 @@ def test_apply_order_snapshot_then_timer_then_rule(cfg, ufw_dir, db, monkeypatch
     data = json.loads(pending_file(cfg).read_text())
     assert data["deadline"] == NOW + 120 and data["audit_id"] == p.audit_id
     assert data["spec"]["port"] == "8080" and data["description"] == p.description
-    assert (snapshot_dir(cfg) / "user.rules").read_text() == "ORIGINAL v4\n"
-    assert (snapshot_dir(cfg) / "user6.rules").read_text() == "ORIGINAL v6\n"
+    assert (snapshot_dir(cfg) / "user.rules").read_text() == V4
+    assert (snapshot_dir(cfg) / "user6.rules").read_text() == V6
     entry = db.audit_list()[0]
     assert entry.action == "firewall" and entry.outcome == "in_corso"
     assert entry.params["port"] == "8080"
@@ -377,7 +382,7 @@ def test_second_apply_while_pending_is_409(cfg, ufw_dir, db):
         fw.apply(runner, db, cfg, add(port="9000"), NOW + 5, ufw_dir=ufw_dir)
     assert e.value.status == 409
     assert len(runner.calls) == calls  # nessun comando
-    assert (snapshot_dir(cfg) / "user.rules").read_text() == "ORIGINAL v4\n"
+    assert (snapshot_dir(cfg) / "user.rules").read_text() == V4
     assert fw.pending(cfg, NOW + 5).audit_id == first.audit_id
     assert len(db.audit_list()) == 1
 
@@ -388,13 +393,13 @@ def test_second_apply_while_pending_is_409(cfg, ufw_dir, db):
 def test_confirm_stops_timer_and_clears(cfg, ufw_dir, db):
     runner = make_runner()
     p = fw.apply(runner, db, cfg, add(), NOW, ufw_dir=ufw_dir)
-    res = fw.confirm(runner, db, cfg)
+    res = fw.confirm(runner, db, cfg, NOW + 10)
     assert runner.calls[-1] == list(STOP)
     assert res.ok and res.audit_id == p.audit_id
     assert not pending_file(cfg).exists() and not snapshot_dir(cfg).exists()
     assert db.audit_list()[0].outcome == "ok"
     with pytest.raises(ActionError) as e:
-        fw.confirm(runner, db, cfg)
+        fw.confirm(runner, db, cfg, NOW + 10)
     assert e.value.status == 409
 
 
@@ -402,7 +407,7 @@ def test_confirm_keeps_pending_if_timer_stop_fails(cfg, ufw_dir, db):
     runner = make_runner({STOP: RunResult(1, "", "boom")})
     fw.apply(runner, db, cfg, add(), NOW, ufw_dir=ufw_dir)
     with pytest.raises(ActionError) as e:
-        fw.confirm(runner, db, cfg)
+        fw.confirm(runner, db, cfg, NOW + 10)
     assert e.value.status == 500
     assert "annullata automaticamente" in str(e.value)
     assert pending_file(cfg).exists()
@@ -420,8 +425,8 @@ def test_revert_restores_snapshot_and_reloads(cfg, ufw_dir, db):
     n = len(runner.calls)
     fw.revert(runner, db, cfg, reason="tempo scaduto", ufw_dir=ufw_dir)
     assert runner.calls[n:] == [list(RELOAD), list(STOP)]
-    assert (ufw_dir / "user.rules").read_text() == "ORIGINAL v4\n"
-    assert (ufw_dir / "user6.rules").read_text() == "ORIGINAL v6\n"
+    assert (ufw_dir / "user.rules").read_text() == V4
+    assert (ufw_dir / "user6.rules").read_text() == V6
     assert not pending_file(cfg).exists() and not snapshot_dir(cfg).exists()
     entry = db.audit_list()[0]
     assert entry.outcome == "annullato" and "tempo scaduto" in entry.log
@@ -437,7 +442,7 @@ def test_revert_keeps_pending_if_reload_fails(cfg, ufw_dir, db):
     (ufw_dir / "user.rules").write_text("CHANGED v4\n")
     with pytest.raises(ActionError):
         fw.revert(runner, db, cfg, reason="tempo scaduto", ufw_dir=ufw_dir)
-    assert (ufw_dir / "user.rules").read_text() == "ORIGINAL v4\n"
+    assert (ufw_dir / "user.rules").read_text() == V4
     assert pending_file(cfg).exists()
     assert list(STOP) not in runner.calls  # il timer resta: riproverà
     runner.responses[RELOAD] = OK
@@ -464,7 +469,7 @@ def test_startup_recovery_reverts_when_timer_missing(cfg, ufw_dir, db):
     fw.recover_on_startup(runner2, db, cfg, NOW + 60, ufw_dir=ufw_dir)
     assert runner2.calls[0] == list(IS_ACTIVE)
     assert list(RELOAD) in runner2.calls
-    assert (ufw_dir / "user.rules").read_text() == "ORIGINAL v4\n"
+    assert (ufw_dir / "user.rules").read_text() == V4
     assert not pending_file(cfg).exists()
     entry = db.audit_list()[0]
     assert entry.outcome == "annullato" and "riavvio durante la finestra" in entry.log
@@ -515,3 +520,115 @@ def test_apply_aborts_on_timer_timeout(cfg, ufw_dir, db):
         fw.apply(runner, db, cfg, add(), NOW, ufw_dir=ufw_dir)
     assert not any(c[0] == "ufw" for c in runner.calls)
     assert not pending_file(cfg).exists()
+
+
+# --- fix round 1 ---------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("port", ["٢٢", "２２", "٤٤٣", "2٢", "٢٠:٣٠"])
+def test_unicode_digit_ports_never_reach_ufw(cfg, ufw_dir, db, port):
+    with pytest.raises(ActionError) as e:
+        fw.parse_spec({"op": "add", "action": "allow", "port": port, "proto": "tcp",
+                       "source": "any"})  # fmt: skip
+    assert e.value.status in (400, 409)
+    # anche aggirando la validazione del modello, il controllo fallisce chiuso
+    spec = add().model_copy(update={"port": port})
+    runner = make_runner()
+    for call in (lambda: fw.preview(runner, cfg, spec),
+                 lambda: fw.apply(runner, db, cfg, spec, NOW, ufw_dir=ufw_dir)):  # fmt: skip
+        with pytest.raises(ActionError) as e2:
+            call()
+        assert e2.value.status in (400, 409)
+    assert runner.calls == []
+
+
+def test_unicode_digit_rule_number_ignored(cfg):
+    text = "Status: active\n[٣] 8080/tcp                  ALLOW IN    Anywhere\n"
+    assert fw.parse_ufw_status(text, cfg) == (True, [])
+
+
+def test_confirm_after_deadline_is_409(cfg, ufw_dir, db):
+    runner = make_runner()
+    fw.apply(runner, db, cfg, add(), NOW, ufw_dir=ufw_dir)
+    n = len(runner.calls)
+    with pytest.raises(ActionError) as e:
+        fw.confirm(runner, db, cfg, NOW + 120)
+    assert e.value.status == 409 and "tempo scaduto" in str(e.value)
+    assert len(runner.calls) == n
+    assert pending_file(cfg).exists()
+
+
+def test_reconcile_reverts_overdue_pending_without_timer(cfg, ufw_dir, db):
+    runner = make_runner({IS_ACTIVE: RunResult(3, "inactive\n", "")})
+    fw.apply(runner, db, cfg, add(), NOW, ufw_dir=ufw_dir)
+    (ufw_dir / "user.rules").write_text("CHANGED\n")
+    n = len(runner.calls)
+    # entro deadline + 5: non si tocca nulla (il timer potrebbe stare per scattare)
+    assert fw.reconcile_firewall(runner, db, cfg, NOW + 124, ufw_dir=ufw_dir) is False
+    assert len(runner.calls) == n
+    assert fw.reconcile_firewall(runner, db, cfg, NOW + 125, ufw_dir=ufw_dir) is True
+    assert (ufw_dir / "user.rules").read_text() == V4
+    assert not pending_file(cfg).exists()
+    entry = db.audit_list()[0]
+    assert entry.outcome == "annullato" and "annullamento automatico (ripreso)" in entry.log
+    assert fw.reconcile_firewall(runner, db, cfg, NOW + 200, ufw_dir=ufw_dir) is False
+
+
+def test_reconcile_leaves_active_timer(cfg, ufw_dir, db):
+    runner = make_runner({IS_ACTIVE: RunResult(0, "active\n", "")})
+    fw.apply(runner, db, cfg, add(), NOW, ufw_dir=ufw_dir)
+    assert fw.reconcile_firewall(runner, db, cfg, NOW + 500, ufw_dir=ufw_dir) is False
+    assert pending_file(cfg).exists()
+
+
+def test_reconcile_retries_after_failed_revert(cfg, ufw_dir, db):
+    runner = make_runner({RELOAD: RunResult(1, "", "boom"),
+                          IS_ACTIVE: RunResult(3, "inactive\n", "")})  # fmt: skip
+    fw.apply(runner, db, cfg, add(), NOW, ufw_dir=ufw_dir)
+    with pytest.raises(ActionError):
+        fw.revert(runner, db, cfg, reason="tempo scaduto", ufw_dir=ufw_dir)
+    assert fw.reconcile_firewall(runner, db, cfg, NOW + 200, ufw_dir=ufw_dir) is False
+    assert pending_file(cfg).exists()
+    runner.responses[RELOAD] = OK
+    assert fw.reconcile_firewall(runner, db, cfg, NOW + 260, ufw_dir=ufw_dir) is True
+    assert not pending_file(cfg).exists()
+
+
+@pytest.mark.parametrize("content", ["", "garbage\n", "*filter\nno commit\n"])
+def test_revert_refuses_invalid_snapshot(cfg, ufw_dir, db, content):
+    runner = make_runner()
+    fw.apply(runner, db, cfg, add(), NOW, ufw_dir=ufw_dir)
+    (snapshot_dir(cfg) / "user6.rules").write_text(content)
+    (ufw_dir / "user.rules").write_text("CHANGED v4\n")
+    n = len(runner.calls)
+    with pytest.raises(ActionError) as e:
+        fw.revert(runner, db, cfg, reason="tempo scaduto", ufw_dir=ufw_dir)
+    assert e.value.status == 500 and "intervento manuale" in str(e.value)
+    assert (ufw_dir / "user.rules").read_text() == "CHANGED v4\n"  # nulla sovrascritto
+    assert (ufw_dir / "user6.rules").read_text() == V6
+    assert pending_file(cfg).exists()
+    assert len(runner.calls) == n
+
+
+def test_lock_wait_is_bounded(cfg, ufw_dir, db, monkeypatch):
+    import fcntl
+
+    monkeypatch.setattr(fw, "LOCK_WAIT_S", 0.3)
+    cfg.state_dir.mkdir(parents=True)
+    with open(cfg.state_dir / "fw.lock", "w") as other:
+        fcntl.flock(other, fcntl.LOCK_EX)  # un altro processo tiene il lock
+        runner = make_runner()
+        with pytest.raises(ActionError) as e:
+            fw.apply(runner, db, cfg, add(), NOW, ufw_dir=ufw_dir)
+        assert e.value.status == 503 and "occupato" in str(e.value)
+        assert runner.calls == []
+
+
+def test_apply_refuses_unusable_snapshot(cfg, ufw_dir, db):
+    (ufw_dir / "user.rules").write_text("")
+    runner = make_runner()
+    with pytest.raises(ActionError) as e:
+        fw.apply(runner, db, cfg, add(), NOW, ufw_dir=ufw_dir)
+    assert e.value.status == 500
+    assert runner.calls == []
+    assert not pending_file(cfg).exists() and not snapshot_dir(cfg).exists()

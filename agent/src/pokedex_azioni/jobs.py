@@ -16,7 +16,7 @@ from pokedex_azioni.runner import CommandTimeout, Runner, ToolMissing
 
 LOG_MAX_BYTES = 64 * 1024
 JOURNAL_LINES = "2000"
-_ID_RE = re.compile(r"^pokedex-job-\d+-[0-9a-f]{4}$")
+_ID_RE = re.compile(r"^pokedex-job-[0-9]+-[0-9a-f]{4}$")
 _RUNNING = {"active", "activating", "reloading"}
 INTERRUPTED = "job interrotto senza esito"
 

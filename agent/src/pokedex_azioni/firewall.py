@@ -6,6 +6,7 @@ import os
 import re
 import shutil
 import stat
+import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -23,7 +24,7 @@ logger = logging.getLogger(__name__)
 # ufw riempie la colonna To a 27 caratteri: dopo un To lungo non resta alcuno spazio
 # prima dell'azione, quindi si ancora l'espressione sulla parola chiave dell'azione.
 _LINE_RE = re.compile(
-    r"^\[\s*(?P<n>\d+)\]\s+(?P<to>.+?)\s*(?P<action>ALLOW|DENY|REJECT|LIMIT)"
+    r"^\[\s*(?P<n>[0-9]+)\]\s+(?P<to>.+?)\s*(?P<action>ALLOW|DENY|REJECT|LIMIT)"
     r"(?:\s+(?P<dir>IN|OUT|FWD))?\s+(?P<src>\S.*?)\s*$"
 )
 _ON_RE = re.compile(r"\s+on\s+(\S+)$")
@@ -143,7 +144,12 @@ RULE_FILES = ("user.rules", "user6.rules")
 TIMER_UNIT = "pokedex-fw-rollback"
 TIMER = f"{TIMER_UNIT}.timer"
 STATUS_ARGV = ["ufw", "status", "numbered"]
-_PORT_RE = re.compile(r"^\d{1,5}(:\d{1,5})?$")
+_PORT_RE = re.compile(r"^[0-9]{1,5}(:[0-9]{1,5})?$")
+LOCK_WAIT_S = 90.0
+_DIGITS_RE = re.compile(r"[0-9]{1,5}")
+_LOCK_POLL_S = 0.1
+OVERDUE_GRACE_S = 5
+_SNAPSHOT_MARKERS = ("*filter", "COMMIT")
 _MAX_LOG = 500
 
 
@@ -248,7 +254,7 @@ def _port_numbers(port: str) -> set[int] | None:
     out: set[int] = set()
     for part in port.split(","):
         lo, _, hi = part.partition(":")
-        if not lo.isascii() or not lo.isdigit() or (hi and not (hi.isascii() and hi.isdigit())):
+        if not _DIGITS_RE.fullmatch(lo) or (hi and not _DIGITS_RE.fullmatch(hi)):
             return None
         a, b = int(lo), int(hi) if hi else int(lo)
         if a > b:
@@ -267,8 +273,8 @@ def _protected_ports(cfg: Config) -> set[int]:
 def _check_allowed(spec: RuleSpec, cfg: Config) -> None:
     if spec.op == "add":
         assert spec.port is not None
-        covered = _port_numbers(spec.port) or set()
-        if covered & _protected_ports(cfg):
+        covered = _port_numbers(spec.port)
+        if covered is None or covered & _protected_ports(cfg):  # non leggibile ⇒ rifiuto
             raise ActionError(409, "la porta 22 e le porte delle regole bloccate non si toccano")
         return
     assert spec.rule is not None
@@ -405,7 +411,15 @@ def _fw_lock(cfg: Config) -> Iterator[None]:
     """Serializza le modifiche fra thread e processi (agente e `fw-revert` del timer)."""
     cfg.state_dir.mkdir(parents=True, exist_ok=True)
     with open(cfg.state_dir / "fw.lock", "w") as f:
-        fcntl.flock(f, fcntl.LOCK_EX)
+        give_up = time.monotonic() + LOCK_WAIT_S
+        while True:
+            try:
+                fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                if time.monotonic() >= give_up:
+                    raise ActionError(503, "firewall occupato") from None
+                time.sleep(_LOCK_POLL_S)
         try:
             yield
         finally:
@@ -465,6 +479,8 @@ def apply(
             snap.mkdir(parents=True)
             for name in RULE_FILES:
                 _copy_atomic(ufw_dir / name, snap / name)
+                if not _snapshot_ok(snap / name):
+                    raise OSError(f"{name}: contenuto inatteso")
             data = {
                 "deadline": deadline,
                 "audit_id": audit_id,
@@ -483,6 +499,7 @@ def apply(
             "systemd-run",
             f"--unit={TIMER_UNIT}",
             f"--on-active={cfg.fw_rollback_seconds}",
+            "--timer-property=AccuracySec=1s",
             AGENT_BIN,
             "fw-revert",
         ]
@@ -532,11 +549,13 @@ def apply(
         )
 
 
-def confirm(runner: Runner, db: AuditLog, cfg: Config) -> ActionResult:
+def confirm(runner: Runner, db: AuditLog, cfg: Config, now: int) -> ActionResult:
     with _fw_lock(cfg):
         data = _read_pending(cfg)
         if data is None:
             raise ActionError(409, "nessuna modifica del firewall in attesa")
+        if now >= int(data["deadline"]):
+            raise ActionError(409, "tempo scaduto: la modifica verrà annullata")
         res = _try(runner, ["systemctl", "stop", TIMER])
         if res is None or res.returncode != 0:
             raise ActionError(
@@ -566,6 +585,12 @@ def _revert_locked(runner: Runner, db: AuditLog, cfg: Config, reason: str, ufw_d
         _clear_state(cfg)
         _update_audit(db, audit_id, "errore", f"{reason}; copia delle regole mancante")
         return
+    bad = [name for name in RULE_FILES if not _snapshot_ok(snap / name)]
+    if bad:
+        # non sovrascrivo /etc/ufw con una copia rovinata; pending resta
+        logger.error("copia di sicurezza del firewall non valida: %s", ", ".join(bad))
+        _update_audit(db, audit_id, "in_corso", f"{reason}; copia di sicurezza non valida")
+        raise ActionError(500, "copia di sicurezza non valida: intervento manuale")
     try:
         for name in RULE_FILES:
             _copy_atomic(snap / name, ufw_dir / name)
@@ -575,7 +600,8 @@ def _revert_locked(runner: Runner, db: AuditLog, cfg: Config, reason: str, ufw_d
         raise ActionError(500, "ripristino incompleto: file delle regole non scrivibili") from e
     res = _try(runner, ["ufw", "reload"])
     if res is None or res.returncode != 0:
-        # pending resta (e il timer, se c'è): il timer o il prossimo avvio riproveranno
+        # pending resta (e il timer, se c'è ancora): riprova `reconcile_firewall`
+        # (ogni minuto) o `recover_on_startup`
         err = "" if res is None else (res.stderr or res.stdout).strip()[:_MAX_LOG]
         logger.error("ripristino firewall: ufw reload non riuscito: %s", err)
         _update_audit(db, audit_id, "in_corso", f"{reason}; ufw reload non riuscito: {err}")
@@ -585,15 +611,44 @@ def _revert_locked(runner: Runner, db: AuditLog, cfg: Config, reason: str, ufw_d
     _update_audit(db, audit_id, "annullato", f"{data['description']}: annullata ({reason})")
 
 
+def _snapshot_ok(path: Path) -> bool:
+    try:
+        text = path.read_text(errors="replace")
+    except OSError:
+        return False
+    return bool(text.strip()) and all(m in text for m in _SNAPSHOT_MARKERS)
+
+
+def _timer_active(runner: Runner) -> bool:
+    res = _try(runner, ["systemctl", "is-active", TIMER])
+    return res is not None and res.stdout.strip() == "active"
+
+
+def reconcile_firewall(
+    runner: Runner, db: AuditLog, cfg: Config, now: int, ufw_dir: Path = UFW_DIR
+) -> bool:
+    """Da chiamare ogni minuto: il timer scatta una volta sola; se `fw-revert` non è
+    riuscito (reload fallito, processo ucciso) la modifica scaduta resterebbe applicata.
+    Ritorna True se ha annullato."""
+    p = pending(cfg, now)
+    if p is None or now < p.deadline + OVERDUE_GRACE_S or _timer_active(runner):
+        return False
+    try:
+        revert(runner, db, cfg, reason="annullamento automatico (ripreso)", ufw_dir=ufw_dir)
+    except ActionError as e:
+        logger.error("annullamento firewall ripreso non riuscito: %s", e)
+        return False
+    return pending(cfg, now) is None
+
+
 def recover_on_startup(
     runner: Runner, db: AuditLog, cfg: Config, now: int, ufw_dir: Path = UFW_DIR
 ) -> None:
     """All'avvio: modifica in attesa senza timer attivo → ripristino immediato."""
     if _read_pending(cfg) is None:
         return
-    res = _try(runner, ["systemctl", "is-active", TIMER])
-    if res is not None and res.stdout.strip() == "active":
-        return  # il timer c'è ancora: ci pensa lui
+    if _timer_active(runner):
+        return  # il timer c'è ancora: ci pensa lui (e reconcile_firewall se fallisce)
     try:
         revert(runner, db, cfg, reason="riavvio durante la finestra", ufw_dir=ufw_dir)
     except ActionError as e:
