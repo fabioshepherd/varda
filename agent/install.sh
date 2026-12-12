@@ -232,13 +232,26 @@ step_9() {
 
 serve_443() {
   # dal JSON di `tailscale serve status --json` ($1): "libera", "nostra" o "altro: <dettagli>"
+  # senza configurazione tailscale stampa `null`; una sessione in primo piano
+  # (`tailscale serve` senza --bg, in "Foreground") sulla 443 conta come "altro"
   "$PREFIX/bin/python" - "$1" "http://127.0.0.1:$WEB_PORT" <<'PY'
 import json, sys
 raw, ours = sys.argv[1].strip(), sys.argv[2]
-cfg = json.loads(raw) if raw else {}
-tcp = (cfg.get("TCP") or {}).get("443")
-web = {k: v for k, v in (cfg.get("Web") or {}).items() if k.endswith(":443")}
-if not tcp and not web:
+cfg = (json.loads(raw) if raw else None) or {}
+
+
+def on_443(c):
+    c = c or {}
+    tcp = (c.get("TCP") or {}).get("443")
+    web = {k: v for k, v in (c.get("Web") or {}).items() if k.endswith(":443")}
+    return tcp, web
+
+
+tcp, web = on_443(cfg)
+fg = {k: v for k, v in (cfg.get("Foreground") or {}).items() if any(on_443(v))}
+if fg:
+    print("altro: " + json.dumps({"Foreground": fg}, ensure_ascii=False))
+elif not tcp and not web:
     print("libera")
 elif tcp == {"HTTPS": True} and web and all(
     (v.get("Handlers") or {}) == {"/": {"Proxy": ours}} for v in web.values()
@@ -250,10 +263,12 @@ PY
 }
 
 step_10() {
-  local serve state domain
+  local serve state json domain
   serve="$(tailscale serve status --json)" || die "tailscale serve status non riuscito"
   state="$(serve_443 "$serve")" || die "configurazione di tailscale serve illeggibile"
-  domain="$(cert_domains "$(tailscale_json)" | head -n 1)"
+  # non dentro un'altra sostituzione: lì il `die` di tailscale_json uscirebbe solo dalla subshell
+  json="$(tailscale_json)" || exit 1
+  domain="$(cert_domains "$json" | head -n 1)" || die "stato di Tailscale illeggibile: Tailscale è collegato?"
   case "$state" in
     nostra)
       info "tailscale serve già attivo: https://$domain → 127.0.0.1:$WEB_PORT"

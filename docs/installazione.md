@@ -108,8 +108,8 @@ Se ti dimentichi questo passo, la dashboard lo dice nella striscia "Da fare"
    `uv` e l'agente in `/opt/pokedex-agent`; scrive `/etc/pokedex-agent/config.toml` e lo
    controlla; scrive `/etc/mcp-homeserver.env`; avvia il servizio `pokedex-agent`; apre la
    porta 443 solo su Tailscale (`ufw allow in on tailscale0 to any port 443 proto tcp`);
-   attiva `tailscale serve` (se la porta 443 di Tailscale è già usata per altro si ferma e
-   non tocca nulla); crea in qBittorrent le categorie `film` e `serie`; stampa due
+   attiva `tailscale serve` (se la porta 443 di Tailscale è già usata per altro, anche da un
+   `tailscale serve` lanciato in primo piano in un altro terminale, si ferma e non tocca nulla); crea in qBittorrent le categorie `film` e `serie`; stampa due
    righe da copiare.
 
 4. Alla fine lo script stampa qualcosa come:
