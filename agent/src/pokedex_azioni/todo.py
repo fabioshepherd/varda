@@ -39,6 +39,11 @@ class OverviewParts(BaseModel):
     firewall: FirewallStatus | Unavailable | None = None
 
 
+def _n(n: int, one: str, many: str) -> str:
+    """Numero con il sostantivo al singolare o al plurale."""
+    return f"{n} {one if n == 1 else many}"
+
+
 def _container_text(c: Container) -> str | None:
     if c.health == "unhealthy":
         return f"{c.name}: non sano"
@@ -57,15 +62,22 @@ def build_todo(ov: OverviewParts, cfg: Config) -> list[TodoItem]:
 
     apt = ov.apt
     if isinstance(apt, AptStatus) and apt.packages:
-        text = f"{len(apt.packages)} aggiornamenti apt"
+        n = len(apt.packages)
+        text = _n(n, "aggiornamento apt", "aggiornamenti apt")
         if apt.touches_docker:
-            text += " (toccano Docker: farli tra un lotto di ricodifica e l'altro)"
+            verb, obj = ("tocca", "farlo") if n == 1 else ("toccano", "farli")
+            text += f" ({verb} Docker: {obj} tra un lotto di ricodifica e l'altro)"
         add("apt", "avviso", text, "aggiornamenti")
 
     if isinstance(ov.images, list):
         n = sum(1 for i in ov.images if i.update_available and not i.error)
         if n:
-            add("images", "info", f"{n} immagini aggiornabili", "aggiornamenti")
+            add(
+                "images",
+                "info",
+                _n(n, "immagine aggiornabile", "immagini aggiornabili"),
+                "aggiornamenti",
+            )
 
     if isinstance(ov.containers, list):
         for c in ov.containers:
@@ -107,7 +119,12 @@ def build_todo(ov: OverviewParts, cfg: Config) -> list[TodoItem]:
             add("torrent:errore", "avviso", f"{n} torrent in errore", "download")
         n = sum(1 for t in ov.downloads if t.problem == "bloccato")
         if n:
-            add("torrent:bloccato", "avviso", f"{n} torrent bloccati", "download")
+            add(
+                "torrent:bloccato",
+                "avviso",
+                _n(n, "torrent bloccato", "torrent bloccati"),
+                "download",
+            )
 
     if isinstance(ov.qbit_setup, list):
         for i, msg in enumerate(ov.qbit_setup):
@@ -119,7 +136,7 @@ def build_todo(ov: OverviewParts, cfg: Config) -> list[TodoItem]:
             add(
                 "ssh-failed",
                 "avviso",
-                f"{sec.ssh_failed_24h} accessi SSH falliti (24 h)",
+                _n(sec.ssh_failed_24h, "accesso SSH fallito", "accessi SSH falliti") + " (24 h)",
                 "sicurezza",
             )
         for ip in sec.ssh_new_ips:

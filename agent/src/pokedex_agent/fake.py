@@ -219,6 +219,6 @@ def build_fake_deps(cfg: Config, root: Path, background: bool = False) -> Deps:
         ufw_dir=ufw_dir,
         background=background,
     )
-    transport = qbit_transport(cfg, deps.clock)
+    transport = qbit_transport(cfg, lambda: deps.clock())  # segue un orologio sostituito dopo
     deps.qbit_factory = lambda: QbitClient(QBIT_URL, "fake", "fake", transport=transport)
     return deps

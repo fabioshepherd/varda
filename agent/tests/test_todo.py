@@ -106,7 +106,15 @@ def test_apt():
     assert (t.level, t.text, t.block) == ("avviso", "2 aggiornamenti apt", "aggiornamenti")
     t = build(apt=AptStatus(checked_at=1, packages=[pkg()], touches_docker=["docker-ce"]))["apt"]
     assert t.text == (
-        "1 aggiornamenti apt (toccano Docker: farli tra un lotto di ricodifica e l'altro)"
+        "1 aggiornamento apt (tocca Docker: farlo tra un lotto di ricodifica e l'altro)"
+    )
+    t = build(
+        apt=AptStatus(
+            checked_at=1, packages=[pkg(), pkg()], touches_docker=["docker-ce", "containerd.io"]
+        )
+    )["apt"]
+    assert t.text == (
+        "2 aggiornamenti apt (toccano Docker: farli tra un lotto di ricodifica e l'altro)"
     )
 
 
@@ -124,6 +132,7 @@ def test_images_skip_errors():
     t = build(images=[img(True), img(True), img(True, "boom"), img(False)])["images"]
     assert (t.level, t.text) == ("info", "2 immagini aggiornabili")
     assert "images" not in build(images=[img(True, "boom")])
+    assert build(images=[img(True)])["images"].text == "1 immagine aggiornabile"
 
 
 def test_containers():
@@ -178,8 +187,10 @@ def test_torrents():
         downloads=[torrent("errore"), torrent("errore"), torrent("bloccato"), torrent(None)]
     )
     assert got["torrent:errore"].text == "2 torrent in errore"
-    assert got["torrent:bloccato"].text == "1 torrent bloccati"
+    assert got["torrent:bloccato"].text == "1 torrent bloccato"
     assert got["torrent:errore"].block == "download"
+    got = build(downloads=[torrent("bloccato"), torrent("bloccato")])
+    assert got["torrent:bloccato"].text == "2 torrent bloccati"
 
 
 def test_qbit_setup_one_item_per_message():
@@ -192,6 +203,7 @@ def test_qbit_setup_one_item_per_message():
 def test_ssh():
     got = build(security=security(failed=3, new=["203.0.113.9"]))
     assert got["ssh-failed"].text == "3 accessi SSH falliti (24 h)"
+    assert build(security=security(failed=1))["ssh-failed"].text == "1 accesso SSH fallito (24 h)"
     t = got["ssh-new:203.0.113.9"]
     assert (t.level, t.text, t.block) == (
         "critico",
