@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 /** Schede in alto (spec §5.5); l'id è anche l'ancora nell'indirizzo (`#sicurezza`). */
 export const TABS = [
   { id: "panoramica", label: "Panoramica" },
+  { id: "libreria", label: "Libreria" },
   { id: "sicurezza", label: "Sicurezza" },
   { id: "firewall", label: "Firewall" },
   { id: "storico", label: "Storico" },
@@ -18,6 +19,7 @@ export function isTabId(value: string): value is TabId {
 
 /** Scheda che contiene un blocco (valori di `TodoItem.block`). */
 export function tabForBlock(block: string): TabId {
+  if (block === "libreria") return "libreria";
   if (block === "sicurezza") return "sicurezza";
   if (block === "firewall") return "firewall";
   if (block === "registro" || block.startsWith("storico")) return "storico";

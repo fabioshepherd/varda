@@ -12,3 +12,11 @@ describe("tabForBlock", () => {
     expect(tabForBlock("sconosciuto")).toBe("panoramica");
   });
 });
+
+describe("tabs", () => {
+  it("has Libreria second, after Panoramica", async () => {
+    const { TABS, isTabId } = await import("./tabs");
+    expect(TABS.map((t) => t.id)).toEqual(["panoramica", "libreria", "sicurezza", "firewall", "storico"]);
+    expect(isTabId("libreria")).toBe(true);
+  });
+});

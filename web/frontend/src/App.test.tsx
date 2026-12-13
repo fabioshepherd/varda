@@ -3,7 +3,9 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import { fwPending, overviewWithPending } from "./test/fixtures";
-import { failOverview, serveOverview } from "./test/handlers";
+import { failOverview, server, serveOverview } from "./test/handlers";
+import { http, HttpResponse } from "msw";
+import { library } from "./test/fixtures";
 import { renderWithClient } from "./test/render";
 
 vi.mock("uplot", () => import("./test/uplotMock"));
@@ -106,5 +108,46 @@ describe("App firewall pending", () => {
     const first = card.querySelector('[role="region"]');
     expect(first).toBe(banner);
     expect(within(banner).getByRole("button", { name: "Tutto ok, mantieni" })).toBeInTheDocument();
+  });
+});
+
+describe("App, scheda Libreria", () => {
+  it("orders the tabs with Libreria after Panoramica", async () => {
+    renderWithClient(<App />);
+    await screen.findByText("qbittorrent");
+    expect(screen.getAllByRole("tab", { name: /^(Panoramica|Libreria|Sicurezza|Firewall|Storico)/ }).map((t) => t.textContent?.match(/^[A-Za-z]+/)?.[0])).toEqual([
+      "Panoramica",
+      "Libreria",
+      "Sicurezza",
+      "Firewall",
+      "Storico",
+    ]);
+  });
+
+  it("opens from #libreria and keeps heading levels", async () => {
+    window.location.hash = "#libreria";
+    renderWithClient(<App />);
+    expect(await screen.findByRole("region", { name: "Libreria" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Libreria", selected: true })).toBeInTheDocument();
+    await screen.findByText("Film uno (2019)");
+    const levels = [...document.querySelectorAll("h1,h2,h3,h4,h5,h6")].map((h) => Number(h.tagName[1]));
+    expect(levels[0]).toBe(1);
+    for (let i = 1; i < levels.length; i++) expect(levels[i]! - levels[i - 1]!).toBeLessThanOrEqual(1);
+  });
+
+  it("does not read the library while another tab is active", async () => {
+    let calls = 0;
+    server.use(
+      http.get("/api/library", () => {
+        calls += 1;
+        return HttpResponse.json(library);
+      }),
+    );
+    renderWithClient(<App />);
+    await screen.findByText("qbittorrent");
+    await new Promise((r) => setTimeout(r, 100));
+    expect(calls).toBe(0);
+    await userEvent.click(screen.getByRole("tab", { name: "Libreria" }));
+    await waitFor(() => expect(calls).toBe(1));
   });
 });

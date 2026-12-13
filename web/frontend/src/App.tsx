@@ -7,6 +7,7 @@ import { ContainersCard } from "./cards/ContainersCard";
 import { DownloadsCard } from "./cards/DownloadsCard";
 import { FirewallCard } from "./cards/FirewallCard";
 import { HistoryCard } from "./cards/HistoryCard";
+import { LibraryCard } from "./cards/library/LibraryCard";
 import { SecurityCard } from "./cards/SecurityCard";
 import { ServicesCard } from "./cards/ServicesCard";
 import { SystemCard } from "./cards/SystemCard";
@@ -112,6 +113,9 @@ export function App() {
         </Tabs.ListContainer>
         <Tabs.Panel id="panoramica" className="tab-panel rounded-3xl p-0 outline-none focus-visible:focus-ring">
           <Overview />
+        </Tabs.Panel>
+        <Tabs.Panel id="libreria" className="tab-panel rounded-3xl p-0 outline-none focus-visible:focus-ring">
+          <LibraryCard />
         </Tabs.Panel>
         <Tabs.Panel id="sicurezza" className="tab-panel rounded-3xl p-0 outline-none focus-visible:focus-ring">
           <SecurityCard />

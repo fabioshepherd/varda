@@ -1,5 +1,6 @@
-import type { ActionResult, AuditEntry, HistoryPoint, FirewallLastChange, FirewallPending, FirewallPreview, FirewallStatus, Job, Me, Overview, Throttled } from "../api/types";
+import type { ActionResult, Library, AuditEntry, HistoryPoint, FirewallLastChange, FirewallPending, FirewallPreview, FirewallStatus, Job, Me, Overview, Throttled } from "../api/types";
 import auditJson from "./audit.json";
+import libraryJson from "./library.json";
 import overviewJson from "./overview.json";
 
 /**
@@ -159,3 +160,6 @@ export function historySeries(metric: string, range: string): HistoryPoint[] {
   const t0 = overview.generated_at - 900;
   return [0, 1, 2].map((i) => [t0 + i * 300, base + i] as HistoryPoint);
 }
+
+/** Libreria reale dell'agente finto (`GET /library` di `serve --fake`, 13/12/2026). */
+export const library = libraryJson as unknown as Library;
