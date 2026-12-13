@@ -26,16 +26,22 @@ const previewBody = (t: DeleteTarget) => ({ section: t.section, name: t.name, ..
  * stata tentata (riuscita o con `ok: false`), `onClose(false)` se si annulla.
  */
 export function DeleteDialog({ target, onClose }: { target: DeleteTarget | null; onClose: (deleted: boolean) => void }) {
+  // Durante la cancellazione la finestra non si chiude: altrimenti toast e rilettura andrebbero persi.
+  const [busy, setBusy] = useState(false);
   return (
-    <AlertDialog.Backdrop isOpen={target !== null} onOpenChange={(o) => !o && onClose(false)} isKeyboardDismissDisabled={false}>
+    <AlertDialog.Backdrop
+      isOpen={target !== null}
+      onOpenChange={(o) => !o && !busy && onClose(false)}
+      isKeyboardDismissDisabled={busy}
+    >
       <AlertDialog.Container size="sm">
-        <AlertDialog.Dialog>{target && <DeleteBody target={target} onClose={onClose} />}</AlertDialog.Dialog>
+        <AlertDialog.Dialog>{target && <DeleteBody target={target} onClose={onClose} onBusy={setBusy} />}</AlertDialog.Dialog>
       </AlertDialog.Container>
     </AlertDialog.Backdrop>
   );
 }
 
-function DeleteBody({ target, onClose }: { target: DeleteTarget; onClose: (deleted: boolean) => void }) {
+function DeleteBody({ target, onClose, onBusy }: { target: DeleteTarget; onClose: (deleted: boolean) => void; onBusy: (busy: boolean) => void }) {
   const client = useQueryClient();
   const preview = useQuery({
     queryKey: ["library-preview", target.section, target.name, target.season] as const,
@@ -58,16 +64,19 @@ function DeleteBody({ target, onClose }: { target: DeleteTarget; onClose: (delet
     if (!data || fired.current) return;
     fired.current = true;
     setRefusal(null);
+    onBusy(true);
     const { section, name, season } = target;
     del.mutate(
       { section, name, ...(season ? { season } : {}), torrents: data.torrents.map((t) => t.hash) },
       {
         onSuccess: () => {
+          onBusy(false);
           toast.success(`Cancellato: ${label}`);
           void client.invalidateQueries({ queryKey: libraryKey });
           onClose(true);
         },
         onError: (err) => {
+          onBusy(false);
           if (err instanceof ActionFailedError) {
             // i torrent possono essere già stati tolti: la libreria va riletta comunque
             showActionError(`Cancellazione di ${label} non completata`, err);
@@ -76,7 +85,7 @@ function DeleteBody({ target, onClose }: { target: DeleteTarget; onClose: (delet
             return;
           }
           fired.current = false;
-          setRefusal(actionErrorText(err));
+          setRefusal(err instanceof ApiError && err.status === 502 ? QBIT_DOWN_TEXT : actionErrorText(err));
           if (err instanceof ApiError && err.status === 409) void preview.refetch();
         },
       },
@@ -131,7 +140,7 @@ function DeleteBody({ target, onClose }: { target: DeleteTarget; onClose: (delet
         )}
       </AlertDialog.Body>
       <AlertDialog.Footer>
-        <Button variant="tertiary" autoFocus onPress={() => onClose(false)}>
+        <Button variant="tertiary" autoFocus isDisabled={del.isPending} onPress={() => onClose(false)}>
           Annulla
         </Button>
         {error && (

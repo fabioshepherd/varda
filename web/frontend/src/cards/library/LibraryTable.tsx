@@ -64,11 +64,11 @@ export function LibraryTable({ section, label, items, withSeasons }: LibraryTabl
     </Button>
   );
 
-  const closeDialog = (deleted: boolean) => {
+  const closeDialog = () => {
     setTarget(null);
     const el = opener.current;
     opener.current = null;
-    if (!deleted && el) setTimeout(() => el.isConnected && el.focus(), 0);
+    if (el) setTimeout(() => el.isConnected && el.focus(), 0);
   };
 
   const rows = useMemo(

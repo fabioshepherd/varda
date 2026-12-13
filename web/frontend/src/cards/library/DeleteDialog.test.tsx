@@ -124,4 +124,37 @@ describe("DeleteDialog", () => {
     expect(onClose).toHaveBeenCalledWith(false);
     expect(calls.del).toEqual([]);
   });
+
+  it("keeps the dialog open while the delete is in flight, then shows the toast", async () => {
+    let release: () => void = () => {};
+    const gate = new Promise<void>((r) => (release = r));
+    serve([preview()]);
+    server.use(
+      http.post("/api/actions/library/delete", async () => {
+        await gate;
+        return HttpResponse.json({ ok: true, message: "ok" });
+      }),
+    );
+    const onClose = vi.fn();
+    renderWithClient(<DeleteDialog target={target} onClose={onClose} />);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Cancella" })).toBeEnabled());
+    await userEvent.click(screen.getByRole("button", { name: "Cancella" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Annulla" })).toBeDisabled());
+    await userEvent.keyboard("{Escape}");
+    await userEvent.click(screen.getByRole("button", { name: "Annulla" }));
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByRole("alertdialog")).toBeInTheDocument();
+    release();
+    expect(await screen.findByText("Cancellato: The White Lotus")).toBeInTheDocument();
+    await waitFor(() => expect(onClose).toHaveBeenCalledWith(true));
+  });
+
+  it("a 502 on delete says nothing was deleted", async () => {
+    serve([preview()], { detail: "qbittorrent giù" }, 502);
+    renderWithClient(<DeleteDialog target={target} onClose={() => {}} />);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Cancella" })).toBeEnabled());
+    await userEvent.click(screen.getByRole("button", { name: "Cancella" }));
+    expect(await screen.findByText("qBittorrent non raggiungibile: nulla è stato cancellato")).toBeInTheDocument();
+    expect(screen.getByRole("alertdialog")).toBeInTheDocument();
+  });
 });
