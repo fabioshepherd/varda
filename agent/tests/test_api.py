@@ -783,6 +783,19 @@ def test_library_delete_during_scan_does_not_keep_deleted_item(deps: Deps):
     assert "Serie prima" not in names
 
 
+def test_library_delete_forgets_probes_of_deleted_folder(deps: Deps):
+    root = deps.cfg.library["serie"].path
+    sibling = root / "Serie prima 2" / "Season 1" / "Serie prima 2 S01E01.mkv"
+    probe = next(r.probe for r in deps.db.list_probes() if "Serie prima" in r.path)
+    deps.db.put_probe(str(sibling), 1, 4 * 10**9, probe)  # nome con lo stesso prefisso
+    titles = {g["title"] for g in call(deps, "GET", "/library/recode").json()["groups"]}
+    assert {"Serie prima", "Serie prima 2"} <= titles
+    body = {"section": "serie", "name": "Serie prima", "torrents": [SERIES_HASH]}
+    assert call(deps, "POST", "/actions/library/delete", json=body).status_code == 200
+    titles = {g["title"] for g in call(deps, "GET", "/library/recode").json()["groups"]}
+    assert "Serie prima" not in titles and "Serie prima 2" in titles
+
+
 def test_library_delete_changed_torrents_is_409(deps: Deps):
     body = {"section": "serie", "name": "Serie prima", "torrents": []}
     res = call(deps, "POST", "/actions/library/delete", json=body)
