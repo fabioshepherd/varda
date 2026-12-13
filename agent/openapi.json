@@ -1424,6 +1424,40 @@
         ],
         "title": "SecurityStatus"
       },
+      "ServiceLink": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "url": {
+            "type": "string",
+            "title": "Url"
+          },
+          "container": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Container"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "url"
+        ],
+        "title": "ServiceLink",
+        "description": "Collegamento a un servizio (blocco \"Servizi\"); `container` lo lega a un container."
+      },
       "Session": {
         "properties": {
           "user": {
@@ -1498,6 +1532,20 @@
             },
             "type": "array",
             "title": "Access Ports"
+          },
+          "services": {
+            "items": {
+              "$ref": "#/components/schemas/ServiceLink"
+            },
+            "type": "array",
+            "title": "Services"
+          },
+          "library_sections": {
+            "items": {
+              "$ref": "#/components/schemas/CategoryOption"
+            },
+            "type": "array",
+            "title": "Library Sections"
           }
         },
         "type": "object",
@@ -1509,7 +1557,9 @@
           "soc_temp_max_c",
           "fw_rollback_seconds",
           "qbit_categories",
-          "access_ports"
+          "access_ports",
+          "services",
+          "library_sections"
         ],
         "title": "Settings",
         "description": "Valori di `/etc/varda-agent/config.toml` che l'interfaccia usa (soglie per i colori,\ncategorie, porte d'accesso, finestra del firewall): l'interfaccia non li duplica."

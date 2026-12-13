@@ -3,7 +3,8 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from varda_azioni.config import AGENT_BIN, load_config, load_secrets
+from varda_azioni.config import AGENT_BIN, Config, LockedRule, load_config, load_secrets
+from varda_azioni.models import ServiceLink
 
 
 def test_load_config_defaults_and_locked_rules(example_config_path: Path):
@@ -133,3 +134,75 @@ def test_category_labels_only_for_known_categories(tmp_path: Path):
 def test_category_keys_validated(tmp_path: Path, key: str):
     with pytest.raises(ValidationError):
         load_config(minimal(tmp_path, f'[qbit_categories]\n"{key}" = "/x"\n'))
+
+
+def make_cfg(**kw) -> Config:
+    return Config(allowed_login="fabio@example.com", locked_rules=[LockedRule(port="22")], **kw)
+
+
+def test_library_defaults_map_to_qbit_categories():
+    cfg = make_cfg()
+    assert cfg.library["film"].path == Path("/mnt/badhd/movies")
+    assert cfg.library["serie"].path == Path("/mnt/badhd/tv")
+    assert cfg.library["serie"].qbit_category == "serie"
+    assert cfg.downloads_path == Path("/mnt/badhd/download")
+    assert cfg.services == []
+    assert (cfg.recode_reduction, cfg.recode_floor_1080p_mbps, cfg.recode_min_saving) == (
+        0.65,
+        2.0,
+        0.10,
+    )
+
+
+def test_library_rejects_unknown_qbit_category():
+    with pytest.raises(ValueError, match="library.film: categoria qBittorrent sconosciuta"):
+        make_cfg(library={"film": {"path": "/mnt/badhd/movies", "qbit_category": "boh"}})
+
+
+def test_library_rejects_relative_path():
+    with pytest.raises(ValueError, match="deve essere assoluto"):
+        make_cfg(library={"film": {"path": "movies"}})
+
+
+def test_library_rejects_nested_sections():
+    with pytest.raises(ValueError, match="sezioni annidate"):
+        make_cfg(library={"a": {"path": "/mnt/x"}, "b": {"path": "/mnt/x/sub"}})
+    with pytest.raises(ValueError, match="sezioni annidate"):
+        make_cfg(library={"a": {"path": "/mnt/x"}, "b": {"path": "/mnt/x/"}})
+
+
+def test_library_rejects_bad_key():
+    with pytest.raises(ValueError, match="chiavi non ammesse"):
+        make_cfg(library={"a/b": {"path": "/mnt/x"}})
+
+
+def test_service_url_must_be_http():
+    with pytest.raises(ValueError):
+        ServiceLink(name="x", url="file:///etc/passwd")
+    with pytest.raises(ValueError):
+        ServiceLink(name="x", url="javascript:alert(1)")
+    assert ServiceLink(name="x", url="http://badpi.example:8096").url == "http://badpi.example:8096"
+
+
+def test_service_container_and_name_validated():
+    with pytest.raises(ValueError):
+        ServiceLink(name="x", url="http://badpi.example", container="-rm")
+    with pytest.raises(ValueError):
+        ServiceLink(name="", url="http://badpi.example")
+    with pytest.raises(ValueError):
+        ServiceLink(name="x" * 41, url="http://badpi.example")
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("recode_reduction", 1.0),
+        ("recode_reduction", 0),
+        ("recode_floor_1080p_mbps", 0),
+        ("recode_min_saving", 1.0),
+        ("recode_min_saving", -0.1),
+    ],
+)
+def test_recode_bounds(field, value):
+    with pytest.raises(ValueError):
+        make_cfg(**{field: value})

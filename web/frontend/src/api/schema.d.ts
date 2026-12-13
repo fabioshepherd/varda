@@ -555,6 +555,18 @@ export interface components {
             /** Errors */
             errors: string[];
         };
+        /**
+         * ServiceLink
+         * @description Collegamento a un servizio (blocco "Servizi"); `container` lo lega a un container.
+         */
+        ServiceLink: {
+            /** Name */
+            name: string;
+            /** Url */
+            url: string;
+            /** Container */
+            container?: string | null;
+        };
         /** Session */
         Session: {
             /** User */
@@ -588,6 +600,10 @@ export interface components {
             qbit_categories: components["schemas"]["CategoryOption"][];
             /** Access Ports */
             access_ports: number[];
+            /** Services */
+            services: components["schemas"]["ServiceLink"][];
+            /** Library Sections */
+            library_sections: components["schemas"]["CategoryOption"][];
         };
         /** SshEvent */
         SshEvent: {

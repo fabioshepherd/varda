@@ -1,12 +1,15 @@
+import os
 import re
 import tomllib
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+from varda_azioni.models import CONTAINER_NAME_PATTERN, ServiceLink
+
+__all__ = ["CONTAINER_NAME_PATTERN", "ServiceLink"]
 
 AGENT_BIN = "/opt/varda-agent/bin/varda-agent"
-# nomi dei container Docker (regex di Docker), senza "-" iniziale: finisce in argv
-CONTAINER_NAME_PATTERN = r"^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$"
 # chiavi delle categorie di qBittorrent: arrivano dal browser come `kind` del magnet
 CATEGORY_KEY_PATTERN = r"^[A-Za-z0-9_-]{1,64}$"
 
@@ -18,6 +21,30 @@ class LockedRule(BaseModel):
     proto: str | None = None
     source: str | None = None
     interface: str | None = None
+
+
+class LibrarySection(BaseModel):
+    """Sezione della libreria: cartella sull'host e categoria qBittorrent collegata."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    path: Path
+    qbit_category: str | None = None  # chiave di `Config.qbit_categories`
+    label: str | None = None
+
+    @field_validator("path")
+    @classmethod
+    def _absolute(cls, v: Path) -> Path:
+        if not v.is_absolute():
+            raise ValueError("deve essere assoluto")
+        return v
+
+
+def _default_library() -> dict[str, LibrarySection]:
+    return {
+        "film": LibrarySection(path=Path("/mnt/badhd/movies"), qbit_category="film"),
+        "serie": LibrarySection(path=Path("/mnt/badhd/tv"), qbit_category="serie"),
+    }
 
 
 class Config(BaseModel):
@@ -45,6 +72,13 @@ class Config(BaseModel):
     qbit_stalled_hours: int = 6
     excluded_projects: list[str] = Field(default_factory=lambda: ["varda"])
     excluded_containers: list[str] = Field(default_factory=lambda: ["varda"])
+    services: list[ServiceLink] = Field(default_factory=list)
+    library: dict[str, LibrarySection] = Field(default_factory=_default_library)
+    downloads_path: Path = Path("/mnt/badhd/download")
+    # ricodifica H.265: stima = max(bitrate * recode_reduction, soglia 1080p scalata)
+    recode_reduction: float = Field(default=0.65, gt=0, lt=1)
+    recode_floor_1080p_mbps: float = Field(default=2.0, gt=0)
+    recode_min_saving: float = Field(default=0.10, ge=0, lt=1)
     locked_rules: list[LockedRule] = Field(min_length=1)
     state_dir: Path = Path("/var/lib/varda-agent")
     docker_packages: list[str] = Field(
@@ -72,6 +106,17 @@ class Config(BaseModel):
         unknown = sorted(set(self.qbit_category_labels) - set(self.qbit_categories))
         if unknown:
             raise ValueError(f"qbit_category_labels: categorie sconosciute {unknown}")
+        bad = [k for k in self.library if not re.fullmatch(CATEGORY_KEY_PATTERN, k)]
+        if bad:
+            raise ValueError(f"library: chiavi non ammesse {bad}")
+        for key, sec in self.library.items():
+            if sec.qbit_category is not None and sec.qbit_category not in self.qbit_categories:
+                raise ValueError(f"library.{key}: categoria qBittorrent sconosciuta")
+        paths = {k: PurePosixPath(os.path.normpath(s.path)) for k, s in self.library.items()}
+        for a, pa in paths.items():
+            for b, pb in paths.items():
+                if a != b and (pa == pb or pa in pb.parents):
+                    raise ValueError(f"library: sezioni annidate ({a}, {b})")
         return self
 
 
