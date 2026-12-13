@@ -1,6 +1,6 @@
 import { type UseQueryResult, useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ActionFailedError, ApiError, apiGet, apiPost } from "./client";
-import type { AuditEntry, ContainerLogs, HistoryPoint, Job, Me, Overview, Settings, Unavailable } from "./types";
+import type { AuditEntry, ContainerLogs, HistoryPoint, Job, Library, Me, Overview, Settings, Unavailable } from "./types";
 
 export const overviewKey = ["overview"] as const;
 export const meKey = ["me"] as const;
@@ -213,5 +213,24 @@ export function useAudit(limit: number = AUDIT_LIMIT) {
     queryKey: [...auditKey, limit],
     queryFn: () => apiGet<AuditEntry[]>(`/audit?limit=${limit}`),
     refetchInterval: OVERVIEW_REFETCH_MS,
+  });
+}
+
+/** Libreria (Task 11): ogni 60 s mentre la scheda è aperta, ogni 3 s finché l'agente ricalcola. */
+export const LIBRARY_REFETCH_MS = 60_000;
+export const LIBRARY_REFRESHING_MS = 3_000;
+export const libraryKey = ["library"] as const;
+
+export function libraryRefetchMs(data: Library | undefined): number {
+  return data?.refreshing ? LIBRARY_REFRESHING_MS : LIBRARY_REFETCH_MS;
+}
+
+/** `enabled` falso (scheda non visibile): nessuna richiesta, il disco USB resta a riposo. */
+export function useLibrary(enabled = true) {
+  return useQuery({
+    queryKey: libraryKey,
+    queryFn: () => apiGet<Library>("/library"),
+    enabled,
+    refetchInterval: (query) => libraryRefetchMs(query.state.data),
   });
 }

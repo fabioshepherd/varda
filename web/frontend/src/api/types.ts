@@ -47,3 +47,7 @@ export interface Me {
   login: string;
   name: string | null;
 }
+
+export type Library = S["Library"];
+export type LibraryItem = S["LibraryItem"];
+export type LibrarySeason = S["Season"];

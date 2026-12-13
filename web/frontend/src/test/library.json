@@ -1,0 +1,82 @@
+{
+    "sections": {
+        "film": [
+            {
+                "name": "Film due (2021)",
+                "is_dir": true,
+                "size_bytes": 12288,
+                "mtime": 1797179164,
+                "seasons": [],
+                "loose_bytes": 8192
+            },
+            {
+                "name": "Film tre (2024)",
+                "is_dir": true,
+                "size_bytes": 12288,
+                "mtime": 1797179164,
+                "seasons": [],
+                "loose_bytes": 8192
+            },
+            {
+                "name": "Film uno (2019)",
+                "is_dir": true,
+                "size_bytes": 12288,
+                "mtime": 1797179164,
+                "seasons": [],
+                "loose_bytes": 8192
+            }
+        ],
+        "serie": [
+            {
+                "name": "Serie prima",
+                "is_dir": true,
+                "size_bytes": 32768,
+                "mtime": 1797179164,
+                "seasons": [
+                    {
+                        "name": "Season 1",
+                        "size_bytes": 12288
+                    },
+                    {
+                        "name": "Season 2",
+                        "size_bytes": 12288
+                    }
+                ],
+                "loose_bytes": 4096
+            },
+            {
+                "name": "Serie seconda",
+                "is_dir": true,
+                "size_bytes": 45056,
+                "mtime": 1797179164,
+                "seasons": [
+                    {
+                        "name": "Season 1",
+                        "size_bytes": 12288
+                    },
+                    {
+                        "name": "Season 2",
+                        "size_bytes": 12288
+                    },
+                    {
+                        "name": "Season 3",
+                        "size_bytes": 12288
+                    }
+                ],
+                "loose_bytes": 4096
+            }
+        ]
+    },
+    "space": {
+        "sections": {
+            "film": 36864,
+            "serie": 77824
+        },
+        "downloads_bytes": 8192,
+        "free_bytes": 899999997952,
+        "total_bytes": 4000000000000
+    },
+    "computed_at": 1797179170,
+    "refreshing": false,
+    "errors": {}
+}

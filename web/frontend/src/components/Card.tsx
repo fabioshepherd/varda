@@ -12,6 +12,7 @@ export type BlockId =
   | "sicurezza"
   | "firewall"
   | "servizi"
+  | "libreria"
   // solo interfaccia (scheda Storico): grafici e registro
   | "storico"
   | "storico-dischi"

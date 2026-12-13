@@ -1,10 +1,11 @@
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 import type { Overview } from "../api/types";
-import { audit, historyMetrics, historySeries, me, overview } from "./fixtures";
+import { audit, library, historyMetrics, historySeries, me, overview } from "./fixtures";
 
 export const handlers = [
   http.get("/api/overview", () => HttpResponse.json(overview)),
+  http.get("/api/library", () => HttpResponse.json(library)),
   http.get("/api/me", () => HttpResponse.json(me)),
   http.get("/api/audit", () => HttpResponse.json(audit)),
   http.get("/api/history", () => HttpResponse.json(historyMetrics)),
@@ -80,4 +81,9 @@ export function recordHistory(body?: (metric: string, range: string) => unknown)
     }),
   );
   return calls;
+}
+
+/** Sostituisce la risposta di `/api/library` per un singolo test. */
+export function serveLibrary(body: unknown) {
+  server.use(http.get("/api/library", () => HttpResponse.json(body as object)));
 }
