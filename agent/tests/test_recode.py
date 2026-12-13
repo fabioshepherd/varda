@@ -45,6 +45,7 @@ def test_ffprobe_argv_is_fixed():
     assert recode.FFPROBE_ARGV == [
         "nice", "-n", "19", "ionice", "-c3", "ffprobe", "-v", "error",
         "-print_format", "json", "-show_streams", "-show_format",
+        "-protocol_whitelist", "file",
     ]  # fmt: skip
 
 
