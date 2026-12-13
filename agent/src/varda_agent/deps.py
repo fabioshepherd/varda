@@ -12,10 +12,12 @@ from pathlib import Path
 import httpx
 
 from varda_agent.db import Db
+from varda_azioni import library as library_mod
 from varda_azioni.config import Config, Secrets, load_secrets
 from varda_azioni.downloads import QbitClient
 from varda_azioni.firewall import UFW_DIR
 from varda_azioni.jobs import JobRunner
+from varda_azioni.library import Library, LibrarySpace
 from varda_azioni.models import ActionError, Unavailable
 from varda_azioni.registry import ImageStatus
 from varda_azioni.runner import Runner, SubprocessRunner
@@ -27,6 +29,8 @@ logger = logging.getLogger(__name__)
 DB_NAME = "varda.db"
 LOCK_WAIT_S = 90.0
 QBIT_MISSING = "credenziali qBittorrent mancanti"
+LIBRARY_TTL_S = 600
+LIBRARY_WAIT_S = 5.0
 
 
 class QbitCredentialsMissing(Exception):
@@ -57,6 +61,21 @@ class MountsCache:
 
 
 @dataclass
+class LibraryCache:
+    """Ultima scansione della libreria; il ricalcolo gira in un thread (`busy` = in corso)."""
+
+    value: Library | None = None
+    computed_at: float = 0.0
+    busy: threading.Lock = field(default_factory=threading.Lock)
+    done: threading.Event | None = None  # scatta a fine del ricalcolo in corso
+
+
+def _empty_library() -> Library:
+    space = LibrarySpace(sections={}, downloads_bytes=None, free_bytes=0, total_bytes=0)
+    return Library(sections={}, space=space, computed_at=None, refreshing=True, errors={})
+
+
+@dataclass
 class Deps:
     runner: Runner
     db: Db
@@ -76,6 +95,11 @@ class Deps:
     lock: threading.Lock = field(default_factory=threading.Lock)
     cache: UpdatesCache = field(default_factory=UpdatesCache)
     mounts: MountsCache = field(default_factory=MountsCache)
+    library_cache: LibraryCache = field(default_factory=LibraryCache)
+    library_scan: Callable[[Config, Callable[[Path], os.statvfs_result]], Library] = (
+        library_mod.scan
+    )
+    library_wait_s: float = LIBRARY_WAIT_S
     jobs: JobRunner = field(init=False)
 
     def __post_init__(self) -> None:
@@ -83,6 +107,44 @@ class Deps:
 
     def read_system(self) -> SystemStatus:
         return read_system(self.runner, self.cfg, self.sys_root, self.is_mount, self.statvfs)
+
+    def library(self, force: bool = False) -> Library:
+        """Libreria con dimensioni: cache di `LIBRARY_TTL_S`; se il ricalcolo supera
+        `library_wait_s` risponde col dato precedente e `refreshing=True`. Lettura: niente
+        `locked()`."""
+        c = self.library_cache
+        if not force and c.value is not None and self.clock() - c.computed_at < LIBRARY_TTL_S:
+            return c.value
+        if c.busy.acquire(blocking=False):
+            done = c.done = threading.Event()
+            threading.Thread(target=self._refresh_library, args=(done,), daemon=True).start()
+        else:
+            done = c.done
+        if done is not None:
+            done.wait(self.library_wait_s)
+        value = c.value
+        if done is not None and done.is_set():
+            return (
+                value
+                if value is not None
+                else _empty_library().model_copy(update={"refreshing": False})
+            )
+        if value is None:
+            return _empty_library()
+        return value.model_copy(update={"refreshing": True})
+
+    def _refresh_library(self, done: threading.Event) -> None:
+        c = self.library_cache
+        try:
+            started = self.clock()
+            lib = self.library_scan(self.cfg, self.statvfs)
+            c.value = lib.model_copy(update={"computed_at": started, "refreshing": False})
+            c.computed_at = started
+        except Exception:
+            logger.exception("scansione della libreria non riuscita")
+        finally:
+            done.set()
+            c.busy.release()
 
     def qbit(self) -> QbitClient:
         """Un client nuovo per ogni panoramica o azione (non è thread-safe): chiuderlo."""

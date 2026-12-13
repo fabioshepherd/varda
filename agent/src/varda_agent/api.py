@@ -28,6 +28,7 @@ from varda_azioni.containers import (
 from varda_azioni.downloads import MagnetRequest
 from varda_azioni.firewall import Pending, Preview
 from varda_azioni.jobs import Job
+from varda_azioni.library import Library
 from varda_azioni.models import CONTAINER_NAME_PATTERN, ActionError, ActionResult, AuditEntry
 from varda_azioni.runner import CommandTimeout, ToolMissing
 
@@ -163,6 +164,10 @@ def create_app(deps: Deps) -> FastAPI:
     @app.get("/overview")
     async def overview() -> Overview:
         return await build_overview(deps)
+
+    @app.get("/library")
+    async def library() -> Library:
+        return await asyncio.to_thread(deps.library)
 
     @app.get("/history")
     async def history_metrics() -> list[str]:

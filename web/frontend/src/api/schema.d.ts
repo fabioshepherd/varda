@@ -38,6 +38,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/library": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Library */
+        get: operations["library_library_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/history": {
         parameters: {
             query?: never;
@@ -512,6 +529,56 @@ export interface components {
             /** At */
             at: number;
         };
+        /** Library */
+        Library: {
+            /** Sections */
+            sections: {
+                [key: string]: components["schemas"]["LibraryItem"][];
+            };
+            space: components["schemas"]["LibrarySpace"];
+            /** Computed At */
+            computed_at: number | null;
+            /** Refreshing */
+            refreshing: boolean;
+            /** Errors */
+            errors: {
+                [key: string]: string;
+            };
+        };
+        /** LibraryItem */
+        LibraryItem: {
+            /** Name */
+            name: string;
+            /** Is Dir */
+            is_dir: boolean;
+            /** Size Bytes */
+            size_bytes: number;
+            /** Mtime */
+            mtime: number;
+            /**
+             * Seasons
+             * @default []
+             */
+            seasons: components["schemas"]["Season"][];
+            /**
+             * Loose Bytes
+             * @default 0
+             */
+            loose_bytes: number;
+        };
+        /** LibrarySpace */
+        LibrarySpace: {
+            /** Sections */
+            sections: {
+                [key: string]: number;
+            };
+            /** Downloads Bytes */
+            downloads_bytes: number | null;
+            /** Free Bytes */
+            free_bytes: number;
+            /** Total Bytes */
+            total_bytes: number;
+        };
         /** Listener */
         Listener: {
             /** Proto */
@@ -616,6 +683,13 @@ export interface components {
         RestartRequest: {
             /** Name */
             name: string;
+        };
+        /** Season */
+        Season: {
+            /** Name */
+            name: string;
+            /** Size Bytes */
+            size_bytes: number;
         };
         /** SecurityStatus */
         SecurityStatus: {
@@ -932,6 +1006,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Overview"];
+                };
+            };
+        };
+    };
+    library_library_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Library"];
                 };
             };
         };

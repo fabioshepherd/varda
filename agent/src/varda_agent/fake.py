@@ -228,11 +228,32 @@ def _statvfs(_path: Path) -> os.statvfs_result:
     return os.statvfs_result((4096, 4096, total, free, free, 0, 0, 0, 0, 255))
 
 
+def _fake_library(root: Path, cfg: Config) -> Config:
+    """3 film e 2 serie (con stagioni) di pochi KB in `root/library/<sezione>`."""
+    base = root / "library"
+    movies, tv = base / "film", base / "serie"
+    for name in ("Film uno (2019)", "Film due (2021)", "Film tre (2024)"):
+        (movies / name).mkdir(parents=True, exist_ok=True)
+        (movies / name / f"{name}.mkv").write_bytes(b"\0" * 8192)
+    for name, seasons in (("Serie prima", 2), ("Serie seconda", 3)):
+        for n in range(1, seasons + 1):
+            season = tv / name / f"Season {n}"
+            season.mkdir(parents=True, exist_ok=True)
+            for ep in range(1, 3):
+                (season / f"{name} S{n:02d}E{ep:02d}.mkv").write_bytes(b"\0" * 4096)
+        (tv / name / "poster.jpg").write_bytes(b"\0" * 1024)
+    (base / "download").mkdir(exist_ok=True)
+    (base / "download" / "in-corso.part").write_bytes(b"\0" * 4096)
+    section = {k: v.model_copy(update={"path": base / k}) for k, v in cfg.library.items()}
+    return cfg.model_copy(update={"library": section, "downloads_path": base / "download"})
+
+
 def build_fake_deps(cfg: Config, root: Path, background: bool = False) -> Deps:
     """Tutto sotto `root`: stato, database, finto /proc, finte regole ufw."""
     root.mkdir(parents=True, exist_ok=True)
     cfg = cfg.model_copy(update={"state_dir": root / "state", "qbit_url": QBIT_URL})
     cfg.state_dir.mkdir(parents=True, exist_ok=True)
+    cfg = _fake_library(root, cfg)
     sys_root, ufw_dir = _fake_host(root, cfg)
     db = Db(cfg.state_dir / "varda.db")
     deps = Deps(

@@ -25,6 +25,7 @@ ROUTES: frozenset[tuple[str, str]] = frozenset(
         ("POST", "/actions/container"),
         ("POST", "/actions/project"),
         ("GET", "/containers/logs"),
+        ("GET", "/library"),
         ("POST", "/actions/reboot"),
         ("POST", "/actions/firewall/preview"),
         ("POST", "/actions/firewall/apply"),

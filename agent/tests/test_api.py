@@ -678,3 +678,17 @@ def test_refresh_updates_clears_pending_request(deps: Deps) -> None:
     deps.cache.dirty = True
     assert loops.refresh_updates(deps)
     assert not deps.cache.dirty
+
+
+# --- libreria ------------------------------------------------------------------------
+
+
+def test_library_route_fake_deps(deps: Deps):
+    res = call(deps, "GET", "/library")
+    assert res.status_code == 200
+    body = res.json()
+    assert set(body) == {"sections", "space", "computed_at", "refreshing", "errors"}
+    assert len(body["sections"]["film"]) == 3
+    assert any(i["seasons"] for i in body["sections"]["serie"])
+    assert body["errors"] == {} and body["refreshing"] is False
+    assert body["space"]["total_bytes"] == 4_000_000_000_000 // 4096 * 4096
