@@ -437,6 +437,7 @@ MUTATING = [
     ("/actions/firewall/confirm", None),
     ("/actions/firewall/revert", None),
     ("/actions/firewall/ack-error", None),
+    ("/actions/library/delete", {"section": "film", "name": "Film uno (2019)", "torrents": []}),
 ]
 
 
@@ -472,6 +473,8 @@ def test_preview_and_reads_do_not_take_the_lock(deps: Deps) -> None:
     try:
         assert call(deps, "POST", "/actions/firewall/preview", json=FW_SPEC).status_code == 200
         assert call(deps, "GET", "/overview").status_code == 200
+        lib = {"section": "film", "name": "Film uno (2019)"}
+        assert call(deps, "POST", "/actions/library/preview", json=lib).status_code == 200
     finally:
         deps.lock.release()
 
@@ -692,3 +695,99 @@ def test_library_route_fake_deps(deps: Deps):
     assert any(i["seasons"] for i in body["sections"]["serie"])
     assert body["errors"] == {} and body["refreshing"] is False
     assert body["space"]["total_bytes"] == 4_000_000_000_000 // 4096 * 4096
+
+
+SERIES_HASH = "b" * 40  # torrent finto con content_path /tv/Serie prima
+
+
+def test_library_preview_route(deps: Deps):
+    body = {"section": "serie", "name": "Serie prima", "season": "Season 1"}
+    res = call(deps, "POST", "/actions/library/preview", json=body)
+    assert res.status_code == 200
+    got = res.json()
+    assert got["section"] == "serie" and got["season"] == "Season 1"
+    assert got["size_bytes"] > 0
+    assert got["torrents"] == [{"hash": SERIES_HASH, "name": "Serie completa", "covers_more": True}]
+    assert call(deps, "GET", "/audit").json() == []  # lettura: nessuna voce di registro
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"section": "../film", "name": "x"},
+        {"section": "film", "name": "x", "path": "/etc"},
+        {"section": "film"},
+    ],
+)
+def test_library_preview_validation_is_400(deps: Deps, body: dict):
+    res = call(deps, "POST", "/actions/library/preview", json=body)
+    assert res.status_code == 400 and res.json()["detail"].startswith("richiesta non valida")
+
+
+def test_library_preview_qbit_down_is_502(deps: Deps):
+    deps.qbit_factory = failing_qbit
+    body = {"section": "film", "name": "Film uno (2019)"}
+    res = call(deps, "POST", "/actions/library/preview", json=body)
+    assert res.status_code == 502
+    assert res.json() == {"detail": "qBittorrent non raggiungibile"}
+
+
+def test_library_delete_route_removes_and_refreshes(deps: Deps):
+    scanned = threading.Event()
+    real_scan = deps.library_scan
+
+    def scan(cfg, statvfs, is_mount):
+        lib = real_scan(cfg, statvfs, is_mount)
+        scanned.set()
+        return lib
+
+    deps.library_scan = scan
+    series = deps.cfg.library["serie"].path / "Serie prima"
+    body = {"section": "serie", "name": "Serie prima", "torrents": [SERIES_HASH]}
+    res = call(deps, "POST", "/actions/library/delete", json=body)
+    assert res.status_code == 200 and res.json()["ok"] is True
+    assert not series.exists()
+    assert scanned.wait(5)  # ricalcolo forzato in un thread
+    entry = call(deps, "GET", "/audit").json()[0]
+    assert entry["action"] == "library_delete" and entry["outcome"] == "ok"
+    assert entry["params"]["torrents"] == [SERIES_HASH]
+    names = [t["name"] for t in call(deps, "GET", "/overview").json()["downloads"]]
+    assert "Serie completa" not in names  # il qBittorrent finto ha tolto il torrent
+
+
+def test_library_delete_changed_torrents_is_409(deps: Deps):
+    body = {"section": "serie", "name": "Serie prima", "torrents": []}
+    res = call(deps, "POST", "/actions/library/delete", json=body)
+    assert res.status_code == 409
+    assert res.json() == {"detail": "i torrent coinvolti sono cambiati: riapri la conferma"}
+    assert (deps.cfg.library["serie"].path / "Serie prima").is_dir()
+
+
+@pytest.mark.parametrize("torrents", [["all"], ["x" * 40], "b" * 40])
+def test_library_delete_bad_hashes_is_400(deps: Deps, torrents):
+    body = {"section": "serie", "name": "Serie prima", "torrents": torrents}
+    res = call(deps, "POST", "/actions/library/delete", json=body)
+    assert res.status_code == 400
+    assert (deps.cfg.library["serie"].path / "Serie prima").is_dir()
+
+
+def test_library_delete_without_credentials_is_503(deps: Deps):
+    deps.qbit_factory = None
+    body = {"section": "film", "name": "Film uno (2019)", "torrents": []}
+    res = call(deps, "POST", "/actions/library/delete", json=body)
+    assert res.status_code == 503
+    assert res.json() == {"detail": "credenziali qBittorrent mancanti"}
+    assert (deps.cfg.library["film"].path / "Film uno (2019)").is_dir()
+
+
+def test_library_delete_section_without_category_skips_qbit(deps: Deps):
+    from varda_azioni.config import LibrarySection
+
+    root = deps.cfg.library["film"].path.parent / "altro"
+    (root / "X").mkdir(parents=True)
+    library = {**deps.cfg.library, "altro": LibrarySection(path=root)}
+    deps.cfg = deps.cfg.model_copy(update={"library": library})
+    deps.qbit_factory = None  # se servisse qBittorrent sarebbe 503
+    res = call(deps, "POST", "/actions/library/delete",
+               json={"section": "altro", "name": "X", "torrents": []})  # fmt: skip
+    assert res.status_code == 200 and not (root / "X").exists()

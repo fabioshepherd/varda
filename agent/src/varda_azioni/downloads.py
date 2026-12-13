@@ -23,6 +23,9 @@ STALLED_STATES = {"stalledDL", "metaDL"}
 _PRINTABLE_RE = re.compile(r"[\x21-\x7e]+")
 _BTIH_RE = re.compile(r"^urn:btih:(?:[0-9a-fA-F]{40}|[A-Za-z2-7]{32})$")
 _BTMH_RE = re.compile(r"^urn:btmh:1220[0-9a-fA-F]{64}$")
+# `hash` di torrents/info: SHA-1 (v1) o SHA-256 troncato (v2), sempre 40 cifre esadecimali
+TORRENT_HASH_PATTERN = r"^[0-9a-fA-F]{40}$"
+_TORRENT_HASH_RE = re.compile(TORRENT_HASH_PATTERN)
 
 
 class QbitAuthError(Exception):
@@ -47,6 +50,14 @@ class Torrent(BaseModel):
     state: str
     eta_s: int | None
     problem: Literal["errore", "bloccato"] | None
+
+
+class TorrentLocation(BaseModel):
+    """Dove qBittorrent tiene i file di un torrent (percorso nel container)."""
+
+    hash: str
+    name: str
+    content_path: str
 
 
 class MagnetRequest(BaseModel):
@@ -145,6 +156,39 @@ class QbitClient:
             except (ValueError, KeyError, TypeError) as e:
                 logger.warning("torrent ignorato (%s): %.200s", e, item)
         return out
+
+    def locations(self) -> list[TorrentLocation]:
+        """Percorso dei file di ogni torrent. Una riga illeggibile fa fallire tutto
+        (`RuntimeError`): saltarla farebbe cancellare una cartella ancora condivisa."""
+        data = self._request("GET", "/api/v2/torrents/info").json()
+        if not isinstance(data, list):
+            raise RuntimeError("risposta di qBittorrent inattesa: torrents/info non è una lista")
+        out: list[TorrentLocation] = []
+        for item in data:
+            if not isinstance(item, dict) or not all(
+                isinstance(item.get(k), str) for k in ("hash", "name", "content_path")
+            ):
+                raise RuntimeError("risposta di qBittorrent inattesa: torrent senza content_path")
+            out.append(
+                TorrentLocation(
+                    hash=item["hash"], name=item["name"], content_path=item["content_path"]
+                )
+            )
+        return out
+
+    def delete_torrents(self, hashes: list[str]) -> None:
+        """Toglie i torrent senza i file (`deleteFiles=false`). Solo hash di 40 cifre
+        esadecimali: mai `all` né separatori; elenco vuoto → nessuna richiesta."""
+        if not hashes:
+            return
+        if not all(_TORRENT_HASH_RE.fullmatch(h) for h in hashes):
+            raise ValueError("hash di torrent non valido")
+        self._request(
+            "POST",
+            "/api/v2/torrents/delete",
+            data={"hashes": "|".join(hashes), "deleteFiles": "false"},
+        )
+        logger.info("%d torrent tolti da qBittorrent (file lasciati)", len(hashes))
 
     def add_magnet(self, uri: str, category: str) -> None:
         # multipart come da WebUI API; l'URI non viene mai scritto nei log

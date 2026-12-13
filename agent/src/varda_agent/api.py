@@ -15,7 +15,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from varda_agent import loops
 from varda_agent.deps import QBIT_MISSING, Deps, QbitCredentialsMissing
 from varda_agent.overview import Overview, build_overview
-from varda_azioni import actions, firewall
+from varda_azioni import actions, firewall, library_delete
 from varda_azioni.containers import (
     Container,
     ContainerLogs,
@@ -25,10 +25,11 @@ from varda_azioni.containers import (
     read_logs,
     update_targets,
 )
-from varda_azioni.downloads import MagnetRequest
+from varda_azioni.downloads import TORRENT_HASH_PATTERN, MagnetRequest, QbitClient
 from varda_azioni.firewall import Pending, Preview
 from varda_azioni.jobs import Job
-from varda_azioni.library import Library
+from varda_azioni.library import Library, LibraryTarget
+from varda_azioni.library_delete import DeletePreview
 from varda_azioni.models import CONTAINER_NAME_PATTERN, ActionError, ActionResult, AuditEntry
 from varda_azioni.runner import CommandTimeout, ToolMissing
 
@@ -69,6 +70,12 @@ class ProjectOpRequest(BaseModel):
 
     project: str = Field(pattern=PROJECT_NAME_PATTERN)
     op: actions.ContainerOp
+
+
+class LibraryDeleteRequest(LibraryTarget):
+    """Bersaglio più i torrent mostrati nella conferma (`extra="forbid"` ereditato)."""
+
+    torrents: list[Annotated[str, Field(pattern=TORRENT_HASH_PATTERN)]] = Field(max_length=500)
 
 
 def _validation_detail(exc: RequestValidationError) -> str:
@@ -208,6 +215,45 @@ def create_app(deps: Deps) -> FastAPI:
                 client.close()
 
         return await locked(run)
+
+    def qbit_for(section: str) -> QbitClient | None:
+        """Client solo se la sezione ha una categoria di qBittorrent (altrimenti None)."""
+        if not library_delete.uses_qbit(deps.cfg, section):
+            return None
+        try:
+            return deps.qbit()
+        except QbitCredentialsMissing as e:
+            raise ActionError(503, QBIT_MISSING) from e
+
+    @app.post("/actions/library/preview")
+    async def library_preview(req: LibraryTarget) -> DeletePreview:
+        """Lettura: niente lucchetto né registro."""
+
+        def run() -> DeletePreview:
+            client = qbit_for(req.section)
+            try:
+                return library_delete.preview(deps.cfg, client, req)
+            finally:
+                if client is not None:
+                    client.close()
+
+        return await asyncio.to_thread(run)
+
+    @app.post("/actions/library/delete")
+    async def library_delete_route(req: LibraryDeleteRequest) -> ActionResult:
+        target = LibraryTarget(section=req.section, name=req.name, season=req.season)
+
+        def run() -> ActionResult:
+            client = qbit_for(req.section)
+            try:
+                return library_delete.delete(deps.cfg, client, deps.db, target, req.torrents)
+            finally:
+                if client is not None:
+                    client.close()
+
+        result = await locked(run)
+        deps.refresh_library_soon()
+        return result
 
     @app.post("/actions/apt-upgrade")
     async def apt_upgrade() -> Job:

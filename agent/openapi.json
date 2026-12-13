@@ -308,6 +308,83 @@
         }
       }
     },
+    "/actions/library/preview": {
+      "post": {
+        "summary": "Library Preview",
+        "description": "Lettura: niente lucchetto né registro.",
+        "operationId": "library_preview_actions_library_preview_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LibraryTarget"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeletePreview"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/actions/library/delete": {
+      "post": {
+        "summary": "Library Delete Route",
+        "operationId": "library_delete_route_actions_library_delete_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LibraryDeleteRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActionResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/actions/apt-upgrade": {
       "post": {
         "summary": "Apt Upgrade",
@@ -917,6 +994,49 @@
         ],
         "title": "ContainerOpRequest"
       },
+      "DeletePreview": {
+        "properties": {
+          "section": {
+            "type": "string",
+            "title": "Section"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "season": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Season"
+          },
+          "size_bytes": {
+            "type": "integer",
+            "title": "Size Bytes"
+          },
+          "torrents": {
+            "items": {
+              "$ref": "#/components/schemas/InvolvedTorrent"
+            },
+            "type": "array",
+            "title": "Torrents"
+          }
+        },
+        "type": "object",
+        "required": [
+          "section",
+          "name",
+          "season",
+          "size_bytes",
+          "torrents"
+        ],
+        "title": "DeletePreview"
+      },
       "DiskUsage": {
         "properties": {
           "path": {
@@ -1107,6 +1227,29 @@
         "type": "object",
         "title": "ImagesUpdateRequest"
       },
+      "InvolvedTorrent": {
+        "properties": {
+          "hash": {
+            "type": "string",
+            "title": "Hash"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "covers_more": {
+            "type": "boolean",
+            "title": "Covers More"
+          }
+        },
+        "type": "object",
+        "required": [
+          "hash",
+          "name",
+          "covers_more"
+        ],
+        "title": "InvolvedTorrent"
+      },
       "Job": {
         "properties": {
           "id": {
@@ -1229,6 +1372,49 @@
         ],
         "title": "Library"
       },
+      "LibraryDeleteRequest": {
+        "properties": {
+          "section": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "title": "Section"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Name"
+          },
+          "season": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Season"
+          },
+          "torrents": {
+            "items": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{40}$"
+            },
+            "type": "array",
+            "maxItems": 500,
+            "title": "Torrents"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "section",
+          "name",
+          "torrents"
+        ],
+        "title": "LibraryDeleteRequest",
+        "description": "Bersaglio più i torrent mostrati nella conferma (`extra=\"forbid\"` ereditato)."
+      },
       "LibraryItem": {
         "properties": {
           "name": {
@@ -1307,6 +1493,39 @@
           "total_bytes"
         ],
         "title": "LibrarySpace"
+      },
+      "LibraryTarget": {
+        "properties": {
+          "section": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "title": "Section"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Name"
+          },
+          "season": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Season"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "section",
+          "name"
+        ],
+        "title": "LibraryTarget",
+        "description": "Bersaglio di un'azione sulla libreria: mai un percorso, solo chiavi e nomi."
       },
       "Listener": {
         "properties": {

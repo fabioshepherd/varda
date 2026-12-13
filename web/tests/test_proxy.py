@@ -34,6 +34,8 @@ POSTS = [
     "/actions/firewall/confirm",
     "/actions/firewall/revert",
     "/actions/firewall/ack-error",
+    "/actions/library/preview",
+    "/actions/library/delete",
 ]
 
 

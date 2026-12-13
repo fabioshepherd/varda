@@ -11,6 +11,7 @@ import os
 import random
 import shlex
 from pathlib import Path
+from urllib.parse import parse_qs
 
 import httpx
 
@@ -135,6 +136,7 @@ def _torrents(now: int) -> list[dict]:
             "upspeed": 40_000,
             "state": "downloading",
             "eta": 1800,
+            "content_path": "/downloads/incomplete/Film in arrivo",
         },
         base
         | {
@@ -145,6 +147,8 @@ def _torrents(now: int) -> list[dict]:
             "dlspeed": 0,
             "upspeed": 120_000,
             "state": "uploading",
+            # una delle serie finte (`_fake_library`): la cancellazione la mostra
+            "content_path": "/tv/Serie prima",
         },
         base
         | {
@@ -154,17 +158,25 @@ def _torrents(now: int) -> list[dict]:
             "dlspeed": 0,
             "state": "stalledDL",
             "last_activity": now - 10 * 3600,
+            "content_path": "/downloads/incomplete/Torrent fermo",
         },
     ]
 
 
 def qbit_transport(cfg: Config, clock) -> httpx.MockTransport:
+    removed: set[str] = set()  # torrent tolti con torrents/delete
+
     def handler(req: httpx.Request) -> httpx.Response:
         match req.url.path:
             case "/api/v2/auth/login":
                 return httpx.Response(200, text="Ok.")
             case "/api/v2/torrents/info":
-                return httpx.Response(200, json=_torrents(clock()))
+                rows = [t for t in _torrents(clock()) if t["hash"] not in removed]
+                return httpx.Response(200, json=rows)
+            case "/api/v2/torrents/delete":
+                form = parse_qs(req.content.decode())
+                removed.update(form.get("hashes", [""])[0].lower().split("|"))
+                return httpx.Response(200)
             case "/api/v2/torrents/categories":
                 cats = {n: {"name": n, "savePath": p} for n, p in cfg.qbit_categories.items()}
                 return httpx.Response(200, json=cats)
