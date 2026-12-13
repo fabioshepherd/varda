@@ -8,6 +8,7 @@ import { DownloadsCard } from "./cards/DownloadsCard";
 import { FirewallCard } from "./cards/FirewallCard";
 import { HistoryCard } from "./cards/HistoryCard";
 import { SecurityCard } from "./cards/SecurityCard";
+import { ServicesCard } from "./cards/ServicesCard";
 import { SystemCard } from "./cards/SystemCard";
 import { UpdatesCard } from "./cards/UpdatesCard";
 import { Header } from "./components/Header";
@@ -60,6 +61,7 @@ function Overview() {
   return (
     <div className="flex flex-col gap-6">
       <SystemCard />
+      <ServicesCard />
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         <DownloadsCard className="lg:col-span-7" />
         <ContainersCard className="lg:col-span-5" />
