@@ -115,17 +115,13 @@ def test_apt():
     t = build(apt=AptStatus(checked_at=1, packages=[pkg(), pkg()], touches_docker=[]))["apt"]
     assert (t.level, t.text, t.block) == ("avviso", "2 aggiornamenti apt", "aggiornamenti")
     t = build(apt=AptStatus(checked_at=1, packages=[pkg()], touches_docker=["docker-ce"]))["apt"]
-    assert t.text == (
-        "1 aggiornamento apt (tocca Docker: farlo tra un lotto di ricodifica e l'altro)"
-    )
+    assert t.text == ("1 aggiornamento apt (tocca Docker: i container verranno riavviati)")
     t = build(
         apt=AptStatus(
             checked_at=1, packages=[pkg(), pkg()], touches_docker=["docker-ce", "containerd.io"]
         )
     )["apt"]
-    assert t.text == (
-        "2 aggiornamenti apt (toccano Docker: farli tra un lotto di ricodifica e l'altro)"
-    )
+    assert t.text == ("2 aggiornamenti apt (toccano Docker: i container verranno riavviati)")
 
 
 def test_images_skip_errors():

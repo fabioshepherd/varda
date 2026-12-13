@@ -69,7 +69,7 @@ describe("TodoStrip", () => {
   });
 
   it("keeps items short and puts the full text in a tooltip", async () => {
-    const apt = "4 aggiornamenti apt (toccano Docker: farli tra un lotto di ricodifica e l'altro)";
+    const apt = "4 aggiornamenti apt (toccano Docker: i container verranno riavviati)";
     serveOverview(
       overviewWith({
         todo: [

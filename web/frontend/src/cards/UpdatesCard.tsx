@@ -37,7 +37,7 @@ function AptAlert({ apt }: { apt: AptStatus }) {
         <Alert.Title>{plural(n, "pacchetto apt da aggiornare", "pacchetti apt da aggiornare")}</Alert.Title>
         {docker.length > 0 && (
           <Alert.Description>
-            {joinIt(docker)} {docker.length === 1 ? "tocca" : "toccano"} Docker: meglio tra un lotto di ricodifica e l'altro.
+            {joinIt(docker)} {docker.length === 1 ? "tocca" : "toccano"} Docker: i container verranno riavviati.
           </Alert.Description>
         )}
         <div className="text-xs text-muted">
@@ -163,7 +163,7 @@ function CalmLine({ apt, images }: { apt: Part<AptStatus>; images: Part<ImageSta
 }
 
 const DOCKER_WARNING =
-  "Tocca Docker: i container verranno riavviati. Meglio farlo tra un lotto di ricodifica e l'altro.";
+  "Tocca Docker: i container verranno riavviati.";
 
 function PackageList({ packages }: { packages: AptPackage[] }) {
   return (
@@ -336,7 +336,7 @@ function RebootButton({ inAlert = false }: { inAlert?: boolean }) {
         }
       >
         <p className="text-muted">
-          Tutti i servizi si fermano e la dashboard non risponde per un paio di minuti. Download e ricodifiche in corso si
+          Tutti i servizi si fermano e la dashboard non risponde per un paio di minuti. Download in corso si
           interrompono.
         </p>
       </ConfirmDialog>

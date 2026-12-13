@@ -46,8 +46,8 @@ Percorso: brainstorming con Fabio sulle domande aperte → aggiornare lo spec �
   sulla sua CPU è lentissimo; i "lotti di ricodifica" citati nei requisiti), e se Varda deve
   solo elencare i candidati o anche avviare/seguire i lotti.
 
-### 5. Dopo
-- Togliere Filebrowser come Dockge e chiudere le regole 8082 dalla scheda Firewall.
+### 5. Dopo — SOSPESO per decisione di Fabio (Filebrowser resta); vedi `docs/superpowers/plans/2026-12-13-secondo-giro.md`
+- (Sospeso) Togliere Filebrowser come Dockge e chiudere le regole 8082 dalla scheda Firewall.
 
 ## Regole da ricordare
 - Repository pubblico: niente nomi utente, email, IP, nome della tailnet reali nel codice,

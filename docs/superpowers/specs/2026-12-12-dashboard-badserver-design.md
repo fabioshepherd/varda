@@ -25,7 +25,7 @@ Successo: in 5 secondi dall'apertura sa se c'è qualcosa da fare; ogni operazion
 - Qualunque modo di eseguire comandi arbitrari dalla dashboard.
 - Codice con privilegi root raggiungibile dalla rete.
 - Fabio che si chiude fuori dal server per una regola firewall.
-- Dashboard che appesantisce la Pi al punto da disturbare Emby o le ricodifiche.
+- Dashboard che appesantisce la Pi al punto da disturbare Emby.
 - Azioni scritte due volte (una per la dashboard, una per il server MCP).
 
 ## 3. Vincoli
@@ -100,15 +100,15 @@ Successo: in 5 secondi dall'apertura sa se c'è qualcosa da fare; ogni operazion
 - Interfaccia con **HeroUI v3** (`@heroui/react`, basato su React Aria e Tailwind CSS v4) [F]; la qualità di UX e UI è un requisito [F]. Lo sviluppo usa le skill ufficiali `heroui-react`/`heroui-theming` e il server MCP `@heroui/react-mcp`. [F]
 - Grafici dello storico con una libreria leggera (uPlot o equivalente), con i colori del tema HeroUI. [C]
 - Desktop first. **Organizzazione rivista con Fabio dopo la prima versione (12/12/2026), che risultava "molto confusionaria"** [F]:
-  - **Schede in alto** [F]: `Panoramica` · `Sicurezza` · `Firewall` · `Storico`. L'intestazione (BadServer, utente, "aggiornato HH:MM", Aggiorna) e la striscia "Da fare" restano visibili sopra le schede, su tutte. Un elemento della striscia porta alla scheda e al blocco giusti. La scheda attiva sta nell'indirizzo (`#sicurezza`), così il tasto indietro e un segnalibro funzionano. [C]
-  - **Panoramica = tutto in una pagina** [F], con solo ciò che Fabio usa spesso [F]: stato della Pi, download e aggiunta magnet, container (riavvio e **aggiornamento dell'immagine del singolo container**), aggiornamenti apt e immagini, riavvio della Pi. Sicurezza e rete, firewall e storico/registro hanno la loro scheda.
+  - **Schede in alto** [F]: `Panoramica` · `Libreria` · `Sicurezza` · `Firewall` · `Storico` (la scheda Libreria è del secondo giro, vedi `2026-12-13-secondo-giro-design.md`). L'intestazione (BadServer, utente, "aggiornato HH:MM", Aggiorna) e la striscia "Da fare" restano visibili sopra le schede, su tutte. Un elemento della striscia porta alla scheda e al blocco giusti. La scheda attiva sta nell'indirizzo (`#sicurezza`), così il tasto indietro e un segnalibro funzionano. [C]
+  - **Panoramica = tutto in una pagina** [F], con solo ciò che Fabio usa spesso [F]: stato della Pi, download e aggiunta magnet, container (riavvio e **aggiornamento dell'immagine del singolo container**), aggiornamenti apt e immagini, riavvio della Pi; sotto la riga dei numeri, il blocco Servizi con i collegamenti ai servizi. Libreria, sicurezza e rete, firewall e storico/registro hanno la loro scheda.
   - **Stile calmo e arioso** [F]: pochi numeri grandi e leggibili, molto spazio, colori solo per gli stati (verde/ambra/rosso), niente tabelle dense in Panoramica; i dettagli secondari (nome immagine, IP, versioni) in un `Tooltip` o in una riga espandibile. Ciò che funziona occupa poco (una riga), ciò che richiede attenzione si vede. [C]
   - Niente buchi: i blocchi di una riga hanno altezza coerente; le liste lunghe mostrano i primi elementi e "mostra tutti". [C]
 
 ```
 ┌ BadServer ─────────────────────────────────── fabio · aggiornato 12:43 [Aggiorna] ┐
 │ ⚠ Da fare: 61 aggiornamenti apt (toccano Docker) · disco 87% · 1 torrent in errore │
-│ [Panoramica]  Sicurezza   Firewall   Storico                                       │
+│ [Panoramica]  Libreria   Sicurezza   Firewall   Storico                            │
 ├───────────────────────────────────────────────────────────────────────────────────┤
 │  52 °C SoC      77 % disco (900 GB liberi)      alimentazione ok      su da 12 g   │
 ├──────────────────────────────────────────┬────────────────────────────────────────┤
@@ -133,7 +133,7 @@ Successo: in 5 secondi dall'apertura sa se c'è qualcosa da fare; ogni operazion
 
 ### 6.2 "Da fare"
 Fonti e soglie [P dei requisiti, adattate]:
-- aggiornamenti apt in sospeso (evidenziando quelli che toccano Docker: "da fare tra un lotto di ricodifica e l'altro");
+- aggiornamenti apt in sospeso (evidenziando quelli che toccano Docker: "i container verranno riavviati");
 - immagini aggiornabili;
 - container fermi, in errore o non sani;
 - disco `/mnt/badhd` ≥ 85% avviso, ≥ 95% critico;
@@ -161,6 +161,7 @@ Ogni comando che cambia qualcosa: conferma prima, esito e log dopo, voce nel reg
 
 **Riavvii**
 - Un container fra quelli in esecuzione sull'host (escluso `varda`). [C]
+- Dal secondo giro: avvio e arresto di container e progetti compose, lettura dei log, cancellazione di film, serie o stagioni dalla libreria (con il torrent collegato); dettagli in `2026-12-13-secondo-giro-design.md`. [F]
 - La Pi intera, con doppia conferma. [C]
 
 **Firewall**
