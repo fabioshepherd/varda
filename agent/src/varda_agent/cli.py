@@ -270,6 +270,10 @@ def config_errors(e: ValidationError) -> list[str]:
             msg = str(err["ctx"]["error"])  # messaggio italiano dei nostri validatori
         elif err["type"] == "greater_than_equal":
             msg = f"deve essere almeno {err['ctx']['ge']}"
+        elif err["type"] == "greater_than":
+            msg = f"deve essere maggiore di {err['ctx']['gt']}"
+        elif err["type"] == "less_than":
+            msg = f"deve essere minore di {err['ctx']['lt']}"
         elif err["type"] == "less_than_equal":
             msg = f"deve essere al massimo {err['ctx']['le']}"
         else:
