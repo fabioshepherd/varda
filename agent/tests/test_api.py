@@ -755,6 +755,34 @@ def test_library_delete_route_removes_and_refreshes(deps: Deps):
     assert "Serie completa" not in names  # il qBittorrent finto ha tolto il torrent
 
 
+def test_library_delete_during_scan_does_not_keep_deleted_item(deps: Deps):
+    """Una cancellazione durante una scansione in corso: quella scansione ha letto il
+    disco prima e non vale come dato fresco; la GET successiva ricalcola."""
+    real_scan = deps.library_scan
+    started, gate = threading.Event(), threading.Event()
+    blocked: list[int] = []
+
+    def scan(cfg, statvfs, is_mount):
+        lib = real_scan(cfg, statvfs, is_mount)
+        if not blocked:
+            blocked.append(1)
+            started.set()
+            assert gate.wait(10)
+        return lib
+
+    deps.library_scan = scan
+    threading.Thread(target=lambda: deps.library(force=True), daemon=True).start()
+    assert started.wait(5)
+    running = deps.library_cache.done
+    assert running is not None
+    body = {"section": "serie", "name": "Serie prima", "torrents": [SERIES_HASH]}
+    assert call(deps, "POST", "/actions/library/delete", json=body).status_code == 200
+    gate.set()
+    assert running.wait(5)  # la scansione partita prima della cancellazione è finita
+    names = [i["name"] for i in call(deps, "GET", "/library").json()["sections"]["serie"]]
+    assert "Serie prima" not in names
+
+
 def test_library_delete_changed_torrents_is_409(deps: Deps):
     body = {"section": "serie", "name": "Serie prima", "torrents": []}
     res = call(deps, "POST", "/actions/library/delete", json=body)
