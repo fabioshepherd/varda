@@ -26,7 +26,8 @@ from varda_azioni.downloads import QbitClient
 from varda_azioni.firewall import RuleSpec
 from varda_azioni.jobs import write_job_result
 from varda_azioni.models import Outcome
-from varda_azioni.runner import RunResult
+from varda_azioni.recode import Probe
+from varda_azioni.runner import RunResult, ToolMissing
 from varda_azioni.security import IP_ADDR, JOURNAL_SSH, SS, TAILSCALE, WHO
 from varda_azioni.updates import APT_SIM, APT_UPDATE
 
@@ -111,6 +112,9 @@ class FakeHostRunner:
         if argv[:2] == ["ufw", "--dry-run"]:
             # uscita simulata (non di ufw): l'argv dopo --dry-run, per riconoscerlo nei test
             return RunResult(0, f"(simulazione) {shlex.join(argv[2:])}\n", "")
+        if "ffprobe" in argv:
+            # niente video veri: il giro non tocca la cache dimostrativa (`_seed_probes`)
+            raise ToolMissing("ffprobe")
         if argv[:3] == ["smartctl", "-A", "-j"]:
             return RunResult(1, _fx("smartctl_mmcblk0.json"), "")
         return RunResult(0, "", "")
@@ -260,6 +264,27 @@ def _fake_library(root: Path, cfg: Config) -> Config:
     return cfg.model_copy(update={"library": section, "downloads_path": base / "download"})
 
 
+def _seed_probes(db: Db, cfg: Config) -> None:
+    """Cache di ffprobe dimostrativa per i file della libreria finta: tre gruppi candidati
+    (uno senza stima) e un file HEVC che non compare. I byte sono finti, i file veri no."""
+    gb = 10**9
+
+    def put(section: str, rel: str, size: int, **kw) -> None:
+        path = cfg.library[section].path / rel
+        probe = Probe(
+            codec="h264", width=1920, height=1080, duration_s=2700.0, video_bytes=int(size * 0.95),
+            other_bytes=size - int(size * 0.95), hdr=False, dolby_vision=False, interlaced=False,
+        )  # fmt: skip
+        probe = probe.model_copy(update=kw)
+        db.put_probe(str(path), 1, size, probe)
+
+    for ep in (1, 2):
+        put("serie", f"Serie prima/Season 1/Serie prima S01E{ep:02d}.mkv", 4 * gb)
+    put("film", "Film uno (2019)/Film uno (2019).mkv", 9 * gb)
+    put("film", "Film due (2021)/Film due (2021).mkv", 6 * gb, codec="hevc")
+    put("serie", "Serie seconda/Season 1/Serie seconda S01E01.mkv", 5 * gb, video_bytes=None)
+
+
 def build_fake_deps(cfg: Config, root: Path, background: bool = False) -> Deps:
     """Tutto sotto `root`: stato, database, finto /proc, finte regole ufw."""
     root.mkdir(parents=True, exist_ok=True)
@@ -282,6 +307,7 @@ def build_fake_deps(cfg: Config, root: Path, background: bool = False) -> Deps:
         ufw_dir=ufw_dir,
         background=background,
     )
+    _seed_probes(db, cfg)
     transport = qbit_transport(cfg, lambda: deps.clock())  # segue un orologio sostituito dopo
     deps.qbit_factory = lambda: QbitClient(QBIT_URL, "fake", "fake", transport=transport)
     return deps

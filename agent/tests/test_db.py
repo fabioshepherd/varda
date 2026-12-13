@@ -91,3 +91,47 @@ def test_update_audit_rejects_invalid_outcome(tmp_path: Path) -> None:
     with pytest.raises(ValueError):
         db.update_audit(i, "boh", "x")  # type: ignore[arg-type]
     assert db.audit_list()[0].outcome == "in_corso"
+
+
+# --- cache di ffprobe ------------------------------------------------------------------
+
+
+def _probe():
+    from varda_azioni.recode import Probe
+
+    return Probe(
+        codec="h264", width=1920, height=1080, duration_s=60.0, video_bytes=1000,
+        other_bytes=10, hdr=False, dolby_vision=False, interlaced=False,
+    )  # fmt: skip
+
+
+def test_probe_cache_hit_miss_and_error(tmp_path: Path) -> None:
+    db = make(tmp_path)
+    assert db.get_probe("/a.mkv", 5, 100) is None
+    db.put_probe("/a.mkv", 5, 100, _probe())
+    assert db.get_probe("/a.mkv", 5, 100) == _probe()
+    assert db.get_probe("/a.mkv", 6, 100) is None  # mtime cambiato
+    assert db.get_probe("/a.mkv", 5, 101) is None  # dimensione cambiata
+    db.put_probe("/a.mkv", 7, 100, None, error="ffprobe rc 1")
+    assert db.get_probe("/a.mkv", 7, 100) == "error"
+    assert db.get_probe("/a.mkv", 5, 100) is None  # la riga è una sola per percorso
+    rows = db.list_probes()
+    assert [(r.path, r.mtime, r.size, r.probe, r.error) for r in rows] == [
+        ("/a.mkv", 7, 100, None, "ffprobe rc 1")
+    ]
+
+
+def test_prune_probes_keeps_only_existing(tmp_path: Path) -> None:
+    db = make(tmp_path)
+    for name in ("a", "b", "c"):
+        db.put_probe(f"/{name}.mkv", 1, 1, _probe())
+    assert db.prune_probes({"/a.mkv", "/c.mkv", "/zzz.mkv"}) == 1
+    assert sorted(r.path for r in db.list_probes()) == ["/a.mkv", "/c.mkv"]
+
+
+def test_meta_get_set(tmp_path: Path) -> None:
+    db = make(tmp_path)
+    assert db.get_meta("recode_day") is None
+    db.set_meta("recode_day", "2026-12-13")
+    db.set_meta("recode_day", "2026-12-14")
+    assert db.get_meta("recode_day") == "2026-12-14"

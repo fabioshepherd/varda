@@ -54,6 +54,13 @@ def test_route_table() -> None:
     assert agent_path("GET", "/overview/") is None
 
 
+def test_library_recode_is_forwarded_only_as_get() -> None:
+    assert agent_path("GET", "/library/recode") == "/library/recode"
+    assert agent_path("POST", "/library/recode") is None
+    assert agent_path("GET", "/library/recode/") is None
+    assert agent_path("GET", "/library") == "/library"
+
+
 def test_firewall_revert_is_forwarded_only_as_post(client: TestClient, agent: FakeAgent) -> None:
     assert agent_path("POST", "/actions/firewall/revert") == "/actions/firewall/revert"
     assert agent_path("GET", "/actions/firewall/revert") is None

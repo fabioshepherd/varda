@@ -55,6 +55,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/library/recode": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Library Recode
+         * @description Solo dalla cache SQLite: nessun ffprobe nella richiesta.
+         */
+        get: operations["library_recode_library_recode_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/history": {
         parameters: {
             query?: never;
@@ -764,6 +784,61 @@ export interface components {
             /** All Interfaces */
             all_interfaces: boolean;
         };
+        /** RecodeFile */
+        RecodeFile: {
+            /** Name */
+            name: string;
+            /** Codec */
+            codec: string;
+            /** Width */
+            width: number;
+            /** Height */
+            height: number;
+            /** Video Mbps */
+            video_mbps: number | null;
+            /** Size Bytes */
+            size_bytes: number;
+            /** After Bytes */
+            after_bytes: number | null;
+            /** Saving Bytes */
+            saving_bytes: number | null;
+        };
+        /** RecodeGroup */
+        RecodeGroup: {
+            /** Section */
+            section: string;
+            /** Title */
+            title: string;
+            /** Season */
+            season: string | null;
+            /** Size Bytes */
+            size_bytes: number;
+            /** After Bytes */
+            after_bytes: number | null;
+            /** Saving Bytes */
+            saving_bytes: number | null;
+            /** Files */
+            files: components["schemas"]["RecodeFile"][];
+        };
+        /** RecodeReport */
+        RecodeReport: {
+            /** Groups */
+            groups: components["schemas"]["RecodeGroup"][];
+            /** Total Saving Bytes */
+            total_saving_bytes: number;
+            scan: components["schemas"]["RecodeScan"];
+        };
+        /** RecodeScan */
+        RecodeScan: {
+            /** Running */
+            running: boolean;
+            /** Done */
+            done: number;
+            /** Total */
+            total: number;
+            /** Finished At */
+            finished_at: number | null;
+        };
         /** RestartRequest */
         RestartRequest: {
             /** Name */
@@ -1111,6 +1186,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Library"];
+                };
+            };
+        };
+    };
+    library_recode_library_recode_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecodeReport"];
                 };
             };
         };

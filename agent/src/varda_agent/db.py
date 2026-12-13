@@ -6,9 +6,10 @@ import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
-from typing import get_args
+from typing import Literal, get_args
 
 from varda_azioni.models import AuditEntry, Outcome
+from varda_azioni.recode import Probe, ProbeRow
 
 LOG_MAX_BYTES = 64 * 1024
 DAY_S = 86400
@@ -36,6 +37,13 @@ CREATE TABLE IF NOT EXISTS seen_ips (
 CREATE TABLE IF NOT EXISTS meta (
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS probe_cache (
+    path TEXT PRIMARY KEY,
+    mtime INTEGER NOT NULL,
+    size INTEGER NOT NULL,
+    probe TEXT,
+    error TEXT
 );
 """
 
@@ -151,6 +159,62 @@ class Db:
     def mark_ips_initialised(self) -> None:
         with self._conn() as con:
             con.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('ips_initialised', '1')")
+
+    def get_meta(self, key: str) -> str | None:
+        with self._conn() as con:
+            row = con.execute("SELECT value FROM meta WHERE key = ?", (key,)).fetchone()
+        return None if row is None else str(row[0])
+
+    def set_meta(self, key: str, value: str) -> None:
+        with self._conn() as con:
+            con.execute("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)", (key, value))
+
+    def get_probe(self, path: str, mtime: int, size: int) -> Probe | None | Literal["error"]:
+        """Cache di ffprobe: `None` = da analizzare (assente o file cambiato)."""
+        with self._conn() as con:
+            row = con.execute(
+                "SELECT probe, error FROM probe_cache WHERE path = ? AND mtime = ? AND size = ?",
+                (path, mtime, size),
+            ).fetchone()
+        if row is None:
+            return None
+        if row[0] is None:
+            return "error"
+        return Probe.model_validate_json(row[0])
+
+    def put_probe(
+        self, path: str, mtime: int, size: int, probe: Probe | None, error: str | None = None
+    ) -> None:
+        with self._conn() as con:
+            con.execute(
+                "INSERT OR REPLACE INTO probe_cache (path, mtime, size, probe, error) "
+                "VALUES (?, ?, ?, ?, ?)",
+                (path, mtime, size, None if probe is None else probe.model_dump_json(), error),
+            )
+
+    def list_probes(self) -> list[ProbeRow]:
+        with self._conn() as con:
+            rows = con.execute(
+                "SELECT path, mtime, size, probe, error FROM probe_cache ORDER BY path"
+            ).fetchall()
+        return [
+            ProbeRow(
+                path=r[0],
+                mtime=r[1],
+                size=r[2],
+                probe=None if r[3] is None else Probe.model_validate_json(r[3]),
+                error=r[4],
+            )
+            for r in rows
+        ]
+
+    def prune_probes(self, existing: set[str]) -> int:
+        """Toglie dalla cache i file che non ci sono più."""
+        with self._conn() as con:
+            known = [r[0] for r in con.execute("SELECT path FROM probe_cache").fetchall()]
+            gone = [(p,) for p in known if p not in existing]
+            con.executemany("DELETE FROM probe_cache WHERE path = ?", gone)
+        return len(gone)
 
     def prune(self, now: int, retention_days: int) -> int:
         cutoff = now - retention_days * DAY_S

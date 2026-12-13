@@ -135,6 +135,12 @@ def _scan_section(path: Path) -> list[LibraryItem]:
     return items
 
 
+def is_inside(root: Path, path: Path) -> bool:
+    """`path` sta sotto `root` dopo `realpath` di entrambi (la radice stessa no)."""
+    real_root, real_path = Path(os.path.realpath(root)), Path(os.path.realpath(path))
+    return real_path != real_root and real_path.is_relative_to(real_root)
+
+
 def _under(path: Path, root: Path) -> bool:
     return path == root or root in path.parents
 

@@ -73,9 +73,30 @@ class LibraryCache:
     failed_at: float | None = None  # ultima scansione fallita (None = l'ultima è riuscita)
 
 
+@dataclass
+class RecodeState:
+    """Giro di ffprobe: avanzamento letto dalla rotta, `busy` = un solo giro alla volta."""
+
+    running: bool = False
+    done: int = 0
+    total: int = 0
+    finished_at: int | None = None
+    busy: threading.Lock = field(default_factory=threading.Lock)
+    again: bool = False  # un giro chiesto mentre ne girava un altro: se ne fa uno dopo
+
+
 def _empty_library() -> Library:
     space = LibrarySpace(sections={}, downloads_bytes=None, free_bytes=0, total_bytes=0)
     return Library(sections={}, space=space, computed_at=None, refreshing=True, errors={})
+
+
+def _has_new_names(before: Library, after: Library) -> bool:
+    """Nomi di primo livello comparsi in una sezione rispetto alla scansione precedente."""
+    for key, items in after.sections.items():
+        known = {i.name for i in before.sections.get(key, [])}
+        if any(i.name not in known for i in items):
+            return True
+    return False
 
 
 @dataclass
@@ -103,6 +124,9 @@ class Deps:
         [Config, Callable[[Path], os.statvfs_result], Callable[[Path], bool]], Library
     ] = library_mod.scan
     library_wait_s: float = LIBRARY_WAIT_S
+    recode: RecodeState = field(default_factory=RecodeState)
+    # chiamato quando un ricalcolo della libreria trova cartelle nuove (`loops.start` lo imposta)
+    on_new_library_items: Callable[[], None] | None = None
     jobs: JobRunner = field(init=False)
 
     def __post_init__(self) -> None:
@@ -149,15 +173,26 @@ class Deps:
         try:
             started = self.clock()
             lib = self.library_scan(self.cfg, self.statvfs, self.is_mount)
+            previous = c.value
             c.value = lib.model_copy(update={"computed_at": started, "refreshing": False})
             c.computed_at = started
             c.failed_at = None
+            if previous is not None and _has_new_names(previous, lib):
+                self._notify_new_items()
         except Exception:
             logger.exception("scansione della libreria non riuscita")
             c.failed_at = self.clock()
         finally:
             done.set()
             c.busy.release()
+
+    def _notify_new_items(self) -> None:
+        if self.on_new_library_items is None:
+            return
+        try:
+            self.on_new_library_items()
+        except Exception:
+            logger.exception("giro di ricodifica non richiesto")
 
     def qbit(self) -> QbitClient:
         """Un client nuovo per ogni panoramica o azione (non è thread-safe): chiuderlo."""
