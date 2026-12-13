@@ -2,13 +2,14 @@ import { Avatar, Badge, Button, Popover, Skeleton, Spinner, cn } from "@heroui/r
 import { useState } from "react";
 import { Button as AriaButton } from "react-aria-components";
 import { useApiMutation, useOverviewPart } from "../api/queries";
-import type { ActionResult, Container, ImagesUpdateRequest, Job, RestartRequest } from "../api/types";
+import type { ActionResult, Container, ContainerOpRequest, ImagesUpdateRequest, Job, ProjectOpRequest } from "../api/types";
 import { showActionError, showResult } from "../components/ActionResult";
 import { BlockCard, PartView } from "../components/Card";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { JobButton, useJobs } from "../components/JobLog";
 import { ShowMore } from "../components/ShowMore";
 import type { Tone } from "../components/StatusDot";
+import { ContainerLogs } from "./ContainerLogs";
 
 const STATE_IT: Record<Container["state"], string> = {
   running: "avviato",
@@ -101,6 +102,17 @@ export function dockerStatusIt(text: string): string {
   return text;
 }
 
+type Op = "start" | "stop" | "restart";
+
+const OP_VERB: Record<Op, { ask: string; label: string; done: string }> = {
+  start: { ask: "Avviare", label: "Avvia", done: "non avviato" },
+  stop: { ask: "Fermare", label: "Ferma", done: "non fermato" },
+  restart: { ask: "Riavviare", label: "Riavvia", done: "non riavviato" },
+};
+
+/** Fermo = tutto tranne acceso o in riavvio: lì si offre "Avvia", altrimenti "Ferma". */
+const isRunning = (c: Container) => c.state === "running" || c.state === "restarting";
+
 function RestartIcon() {
   return (
     <svg aria-hidden="true" viewBox="0 0 16 16" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.6">
@@ -117,27 +129,35 @@ function RestartIcon() {
  * progetto compose è noto e non escluso): una sola fermata di tabulazione per tessera, va
  * anche col tocco, e le azioni non compaiono e spariscono sotto al cursore.
  */
-function ContainerTile({ c, updatable }: { c: Container; updatable: boolean }) {
+function ContainerTile({ c, updatable, mates }: { c: Container; updatable: boolean; mates: Container[] }) {
   const status = containerStatus(c);
   const jobs = useJobs();
   const [open, setOpen] = useState(false);
-  const [confirm, setConfirm] = useState<"restart" | "update" | null>(null);
-  const restart = useApiMutation<ActionResult, RestartRequest>("/actions/container-restart");
+  const [confirm, setConfirm] = useState<"op" | "update" | "project" | null>(null);
+  const [op, setOp] = useState<Op>("restart");
+  const [logsOpen, setLogsOpen] = useState(false);
+  const restart = useApiMutation<ActionResult, ContainerOpRequest>("/actions/container");
+  const projectOp = useApiMutation<ActionResult, ProjectOpRequest>("/actions/project");
   const update = useApiMutation<Job, ImagesUpdateRequest>("/actions/images-update");
   // il progetto della dashboard e i container fuori da compose non si aggiornano da qui
   const project = c.restartable && c.project && c.project_dir ? c.project : null;
   const jobKind = project ? `images:${project}` : "";
   // anche "Aggiorna tutte" ricrea i container con un'immagine nuova
   const updating = project !== null && (jobs.isRunning(jobKind) || (updatable && jobs.isRunning("images")));
-  const transient = restart.isPending ? "riavvio in corso" : updating ? "aggiornamento in corso" : null;
+  // azioni sul progetto compose: solo con almeno due container e se non è escluso (restartable)
+  const projectName = c.project && mates.length >= 2 && mates.every((m) => m.restartable) ? c.project : null;
+  const pending = restart.isPending || projectOp.isPending;
+  const transient = pending ? "operazione in corso" : updating ? "aggiornamento in corso" : null;
   const busy = transient !== null;
-  const stateText = restart.isPending ? "riavvio…" : updating ? "aggiornamento…" : updatable && status.tone === "success" ? "aggiornabile" : status.label;
+  const stateText = pending ? "in corso…" : updating ? "aggiornamento…" : updatable && status.tone === "success" ? "aggiornabile" : status.label;
   const jobTitle = `Aggiornamento di ${c.name}`;
 
-  const ask = (what: "restart" | "update") => {
+  const ask = (what: "op" | "update" | "project", next: Op = "restart") => {
     setOpen(false);
+    setOp(next);
     setConfirm(what);
   };
+  const verb = OP_VERB[op];
 
   return (
     <li className="flex">
@@ -182,17 +202,54 @@ function ContainerTile({ c, updatable }: { c: Container; updatable: boolean }) {
                 </>
               )}
             </dl>
-            {(c.restartable || (updatable && project)) && (
-              <div className="flex flex-wrap gap-2 border-t border-separator pt-3">
-                {c.restartable && (
-                  <Button size="sm" variant="secondary" isDisabled={restart.isPending} onPress={() => ask("restart")}>
+            <div className="flex flex-wrap gap-2 border-t border-separator pt-3">
+              {c.restartable && (
+                <>
+                  {isRunning(c) ? (
+                    <Button size="sm" variant="secondary" isDisabled={pending} onPress={() => ask("op", "stop")}>
+                      Ferma
+                    </Button>
+                  ) : (
+                    <Button size="sm" variant="secondary" isDisabled={pending} onPress={() => ask("op", "start")}>
+                      Avvia
+                    </Button>
+                  )}
+                  <Button size="sm" variant="secondary" isDisabled={pending} onPress={() => ask("op", "restart")}>
                     <RestartIcon />
                     Riavvia
                   </Button>
-                )}
-                {updatable && project && (
-                  <JobButton kind={jobKind} label="Aggiorna immagine" isPending={update.isPending} onPress={() => ask("update")} />
-                )}
+                </>
+              )}
+              <Button
+                size="sm"
+                variant="tertiary"
+                onPress={() => {
+                  setOpen(false);
+                  setLogsOpen(true);
+                }}
+              >
+                Log
+              </Button>
+              {updatable && project && (
+                <JobButton kind={jobKind} label="Aggiorna immagine" isPending={update.isPending} onPress={() => ask("update")} />
+              )}
+            </div>
+            {projectName && (
+              <div className="flex flex-col gap-2 border-t border-separator pt-3">
+                <p className="text-xs text-muted">
+                  Progetto {projectName} ({mates.length} container)
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <Button size="sm" variant="secondary" isDisabled={pending} onPress={() => ask("project", "start")}>
+                    Avvia il progetto
+                  </Button>
+                  <Button size="sm" variant="secondary" isDisabled={pending} onPress={() => ask("project", "stop")}>
+                    Ferma il progetto
+                  </Button>
+                  <Button size="sm" variant="secondary" isDisabled={pending} onPress={() => ask("project", "restart")}>
+                    Riavvia il progetto
+                  </Button>
+                </div>
               </div>
             )}
             {!c.restartable && <p className="text-xs text-muted">La dashboard non riavvia né aggiorna sé stessa.</p>}
@@ -200,20 +257,42 @@ function ContainerTile({ c, updatable }: { c: Container; updatable: boolean }) {
         </Popover.Content>
       </Popover>
       <ConfirmDialog
-        isOpen={confirm === "restart"}
+        isOpen={confirm === "op"}
         onOpenChange={(o) => !o && setConfirm(null)}
-        title={`Riavviare ${c.name}?`}
-        confirmLabel="Riavvia"
-        tone="danger"
+        title={`${verb.ask} ${c.name}?`}
+        confirmLabel={verb.label}
+        tone={op === "start" ? "accent" : "danger"}
         onConfirm={() =>
           restart.mutate(
-            { name: c.name },
-            { onSuccess: (r) => showResult(r), onError: (err) => showActionError(`${c.name} non riavviato`, err) },
+            { name: c.name, op },
+            { onSuccess: (r) => showResult(r), onError: (err) => showActionError(`${c.name} ${verb.done}`, err) },
           )
         }
       >
-        <p className="text-muted">Il servizio resta fermo per qualche secondo.</p>
+        <p className="text-muted">
+          {op === "start" ? "Il container riparte subito." : op === "stop" ? "Il servizio resta fermo finché non lo riavvii." : "Il servizio resta fermo per qualche secondo."}
+        </p>
       </ConfirmDialog>
+      {projectName && (
+        <ConfirmDialog
+          isOpen={confirm === "project"}
+          onOpenChange={(o) => !o && setConfirm(null)}
+          title={`${verb.ask} il progetto ${projectName}?`}
+          confirmLabel={verb.label}
+          tone={op === "start" ? "accent" : "danger"}
+          onConfirm={() =>
+            projectOp.mutate(
+              { project: projectName, op },
+              { onSuccess: (r) => showResult(r), onError: (err) => showActionError(`Progetto ${projectName} ${verb.done}`, err) },
+            )
+          }
+        >
+          <p className="text-muted">
+            Riguarda tutti i container del progetto: <span className="font-medium text-foreground">{mates.map((m) => m.name).join(", ")}</span>.
+          </p>
+        </ConfirmDialog>
+      )}
+      <ContainerLogs name={c.name} isOpen={logsOpen} onOpenChange={setLogsOpen} />
       {project && (
         <ConfirmDialog
           isOpen={confirm === "update"}
@@ -286,7 +365,14 @@ export function ContainersCard({ className }: { className?: string }) {
               limit={CONTAINER_LIMIT}
               fill
               className={TILE_GRID}
-              render={(c) => <ContainerTile key={c.name} c={c} updatable={updatable.has(c.image)} />}
+              render={(c) => (
+                <ContainerTile
+                  key={c.name}
+                  c={c}
+                  updatable={updatable.has(c.image)}
+                  mates={c.project ? sorted.filter((m) => m.project === c.project) : []}
+                />
+              )}
             />
           );
         }}

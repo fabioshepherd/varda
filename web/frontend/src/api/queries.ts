@@ -1,6 +1,6 @@
 import { type UseQueryResult, useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ActionFailedError, ApiError, apiGet, apiPost } from "./client";
-import type { AuditEntry, HistoryPoint, Job, Me, Overview, Settings, Unavailable } from "./types";
+import type { AuditEntry, ContainerLogs, HistoryPoint, Job, Me, Overview, Settings, Unavailable } from "./types";
 
 export const overviewKey = ["overview"] as const;
 export const meKey = ["me"] as const;
@@ -72,6 +72,22 @@ export function useApiMutation<TResult, TBody = Record<string, unknown>>(path: s
       void client.invalidateQueries({ queryKey: auditKey }); // nuova voce nel registro
       return client.invalidateQueries({ queryKey: overviewKey });
     },
+  });
+}
+
+/**
+ * Log di un container (`GET /containers/logs`): nessun aggiornamento automatico, si rilegge
+ * solo dal pulsante "Rileggi" (`refetch`); a finestra chiusa non parte.
+ */
+export function useContainerLogs(name: string, lines: 100 | 500, enabled: boolean) {
+  return useQuery({
+    queryKey: ["container-logs", name, lines] as const,
+    queryFn: () => apiGet<ContainerLogs>(`/containers/logs?name=${encodeURIComponent(name)}&lines=${lines}`),
+    enabled,
+    retry: false,
+    gcTime: 0,
+    staleTime: 0,
+    refetchOnWindowFocus: false,
   });
 }
 
