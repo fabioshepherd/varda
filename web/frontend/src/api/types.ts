@@ -32,6 +32,7 @@ export type FirewallPreview = S["Preview"];
 export type FirewallPending = S["Pending"];
 export type FirewallLastChange = S["LastChange"];
 export type Settings = S["Settings"];
+export type ServiceLink = S["ServiceLink"];
 export type CategoryOption = S["CategoryOption"];
 export type AuditEntry = S["AuditEntry"];
 export type AuditOutcome = AuditEntry["outcome"];
