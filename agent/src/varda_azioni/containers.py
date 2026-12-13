@@ -172,6 +172,8 @@ def update_targets(
 
 
 MAX_LOG_BYTES = 256 * 1024
+# sotto il GET_TIMEOUT del proxy web (15 s): CommandTimeout diventa 503, non un 504 del proxy
+LOGS_TIMEOUT_S = 10
 LogLines = Literal[100, 500]
 
 
@@ -190,7 +192,9 @@ def read_logs(
     flussi non è quello di arrivo. Oltre 256 KiB si tiene la coda."""
     if not any(c.name == name for c in containers):
         raise ActionError(404, "container sconosciuto")
-    res = runner.run(["docker", "logs", "--tail", str(lines), "--timestamps", name], timeout=30)
+    res = runner.run(
+        ["docker", "logs", "--tail", str(lines), "--timestamps", name], timeout=LOGS_TIMEOUT_S
+    )
     if res.returncode != 0:
         raise ActionError(502, "docker logs non riuscito: " + res.stderr.strip()[:200])
     raw = (res.stdout + res.stderr).encode()

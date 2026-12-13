@@ -263,6 +263,20 @@ def test_logs_route_returns_fake_logs(deps: Deps) -> None:
     assert ["docker", "logs", "--tail", "100", "--timestamps", "emby"] in deps.runner.calls
 
 
+def test_logs_route_timeout_is_503(deps: Deps) -> None:
+    inner = deps.runner
+
+    class SlowLogs:
+        def run(self, argv, timeout=30):
+            if argv[:2] == ["docker", "logs"]:
+                raise CommandTimeout("docker")
+            return inner.run(argv, timeout)
+
+    deps.runner = SlowLogs()
+    res = call(deps, "GET", "/containers/logs", params={"name": "emby", "lines": 100})
+    assert res.status_code == 503 and res.json() == {"detail": "Docker non raggiungibile"}
+
+
 def test_logs_route_rejects_lines_200(deps: Deps) -> None:
     res = call(deps, "GET", "/containers/logs", params={"name": "emby", "lines": 200})
     assert res.status_code == 400

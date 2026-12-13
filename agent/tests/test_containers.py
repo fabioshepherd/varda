@@ -6,6 +6,7 @@ import pytest
 from varda_azioni.config import Config, LockedRule
 from varda_azioni.containers import (
     DOCKER_PS,
+    LOGS_TIMEOUT_S,
     MAX_LOG_BYTES,
     Container,
     compose_projects,
@@ -226,3 +227,16 @@ def test_read_logs_docker_failure_is_502(containers):
     with pytest.raises(ActionError) as e:
         read_logs(runner, list(containers.values()), "emby", 100)
     assert e.value.status == 502
+
+
+def test_read_logs_timeout_is_below_web_proxy(containers):
+    """Il proxy web aspetta 15 s una GET: `docker logs` deve rinunciare prima (10 s)."""
+    seen: list[float] = []
+
+    class Recording:
+        def run(self, argv: list[str], timeout: float = 30) -> RunResult:
+            seen.append(timeout)
+            return RunResult(0, "a\n", "")
+
+    read_logs(Recording(), list(containers.values()), "emby", 100)
+    assert LOGS_TIMEOUT_S == 10 and seen == [10]
