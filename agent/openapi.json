@@ -76,6 +76,24 @@
         }
       }
     },
+    "/library": {
+      "get": {
+        "summary": "Library",
+        "operationId": "library_library_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Library"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/history": {
       "get": {
         "summary": "History Metrics",
@@ -1163,6 +1181,133 @@
         "title": "LastChange",
         "description": "Esito dell'ultima modifica uscita dall'attesa (conferma o annullamento)."
       },
+      "Library": {
+        "properties": {
+          "sections": {
+            "additionalProperties": {
+              "items": {
+                "$ref": "#/components/schemas/LibraryItem"
+              },
+              "type": "array"
+            },
+            "type": "object",
+            "title": "Sections"
+          },
+          "space": {
+            "$ref": "#/components/schemas/LibrarySpace"
+          },
+          "computed_at": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Computed At"
+          },
+          "refreshing": {
+            "type": "boolean",
+            "title": "Refreshing"
+          },
+          "errors": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Errors"
+          }
+        },
+        "type": "object",
+        "required": [
+          "sections",
+          "space",
+          "computed_at",
+          "refreshing",
+          "errors"
+        ],
+        "title": "Library"
+      },
+      "LibraryItem": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "is_dir": {
+            "type": "boolean",
+            "title": "Is Dir"
+          },
+          "size_bytes": {
+            "type": "integer",
+            "title": "Size Bytes"
+          },
+          "mtime": {
+            "type": "integer",
+            "title": "Mtime"
+          },
+          "seasons": {
+            "items": {
+              "$ref": "#/components/schemas/Season"
+            },
+            "type": "array",
+            "title": "Seasons",
+            "default": []
+          },
+          "loose_bytes": {
+            "type": "integer",
+            "title": "Loose Bytes",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "is_dir",
+          "size_bytes",
+          "mtime"
+        ],
+        "title": "LibraryItem"
+      },
+      "LibrarySpace": {
+        "properties": {
+          "sections": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Sections"
+          },
+          "downloads_bytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Downloads Bytes"
+          },
+          "free_bytes": {
+            "type": "integer",
+            "title": "Free Bytes"
+          },
+          "total_bytes": {
+            "type": "integer",
+            "title": "Total Bytes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "sections",
+          "downloads_bytes",
+          "free_bytes",
+          "total_bytes"
+        ],
+        "title": "LibrarySpace"
+      },
       "Listener": {
         "properties": {
           "proto": {
@@ -1541,6 +1686,24 @@
           "name"
         ],
         "title": "RestartRequest"
+      },
+      "Season": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "size_bytes": {
+            "type": "integer",
+            "title": "Size Bytes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "size_bytes"
+        ],
+        "title": "Season"
       },
       "SecurityStatus": {
         "properties": {

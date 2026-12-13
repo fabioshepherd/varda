@@ -1,0 +1,173 @@
+"""Libreria multimediale: scansione delle cartelle (solo lettura, su richiesta)."""
+
+import logging
+import os
+from collections.abc import Callable
+from pathlib import Path
+
+from pydantic import BaseModel
+
+from varda_azioni.config import Config
+
+logger = logging.getLogger(__name__)
+
+Statvfs = Callable[[Path], os.statvfs_result]
+
+
+class Season(BaseModel):
+    name: str
+    size_bytes: int
+
+
+class LibraryItem(BaseModel):
+    name: str
+    is_dir: bool
+    size_bytes: int
+    mtime: int
+    seasons: list[Season] = []  # sottocartelle dirette (le serie)
+    loose_bytes: int = 0  # file sciolti nella cartella: la voce "altri file"
+
+
+class LibrarySpace(BaseModel):
+    sections: dict[str, int]  # byte per sezione
+    downloads_bytes: int | None
+    free_bytes: int
+    total_bytes: int
+
+
+class Library(BaseModel):
+    sections: dict[str, list[LibraryItem]]
+    space: LibrarySpace
+    computed_at: int | None
+    refreshing: bool
+    errors: dict[str, str]  # sezione illeggibile o non montata: le altre arrivano
+
+
+def _disk_bytes(st: os.stat_result) -> int:
+    return st.st_blocks * 512
+
+
+def tree_size(path: Path) -> int:
+    """Byte occupati su disco (blocchi da 512, come `du`); non segue i collegamenti."""
+    total = 0
+    stack = [path]
+    while stack:
+        current = stack.pop()
+        try:
+            total += _disk_bytes(os.lstat(current))
+            with os.scandir(current) as it:
+                for entry in it:
+                    try:
+                        if entry.is_symlink():
+                            continue
+                        if entry.is_dir(follow_symlinks=False):
+                            stack.append(Path(entry.path))
+                        else:
+                            total += _disk_bytes(entry.stat(follow_symlinks=False))
+                    except OSError as e:
+                        logger.warning("non leggibile: %s (%s)", entry.path, e)
+        except OSError as e:
+            logger.warning("non leggibile: %s (%s)", current, e)
+    return total
+
+
+def _dir_item(entry: os.DirEntry, mtime: int) -> LibraryItem:
+    seasons: list[Season] = []
+    loose = 0
+    size = 0
+    try:
+        size = _disk_bytes(entry.stat(follow_symlinks=False))
+        with os.scandir(entry.path) as it:
+            for child in it:
+                try:
+                    if child.is_symlink():
+                        continue
+                    if child.is_dir(follow_symlinks=False):
+                        seasons.append(
+                            Season(name=child.name, size_bytes=tree_size(Path(child.path)))
+                        )
+                    else:
+                        loose += _disk_bytes(child.stat(follow_symlinks=False))
+                except OSError as e:
+                    logger.warning("non leggibile: %s (%s)", child.path, e)
+    except OSError as e:
+        logger.warning("non leggibile: %s (%s)", entry.path, e)
+    seasons.sort(key=lambda s: s.name)
+    size += loose + sum(s.size_bytes for s in seasons)
+    return LibraryItem(
+        name=entry.name,
+        is_dir=True,
+        size_bytes=size,
+        mtime=mtime,
+        seasons=seasons,
+        loose_bytes=loose,
+    )
+
+
+def _scan_section(path: Path) -> list[LibraryItem]:
+    items: list[LibraryItem] = []
+    skipped = 0
+    with os.scandir(path) as it:
+        for entry in it:
+            try:
+                if entry.is_symlink():
+                    skipped += 1
+                    continue
+                st = entry.stat(follow_symlinks=False)
+                if entry.is_dir(follow_symlinks=False):
+                    items.append(_dir_item(entry, int(st.st_mtime)))
+                else:
+                    items.append(
+                        LibraryItem(
+                            name=entry.name,
+                            is_dir=False,
+                            size_bytes=_disk_bytes(st),
+                            mtime=int(st.st_mtime),
+                        )
+                    )
+            except OSError as e:
+                logger.warning("non leggibile: %s (%s)", entry.path, e)
+    if skipped:
+        logger.debug("%s: %d collegamenti simbolici ignorati", path, skipped)
+    items.sort(key=lambda i: (-i.mtime, i.name))
+    return items
+
+
+def _space(cfg: Config, sections: dict[str, list[LibraryItem]], statvfs: Statvfs) -> LibrarySpace:
+    total = free = 0
+    try:
+        st = statvfs(Path(cfg.media_mount))
+        # come df: f_bavail, i blocchi riservati non contano come liberi
+        total = st.f_blocks * st.f_frsize
+        free = st.f_bavail * st.f_frsize
+    except OSError as e:
+        logger.warning("spazio del disco non leggibile (%s)", e)
+    downloads = tree_size(cfg.downloads_path) if cfg.downloads_path.is_dir() else None
+    return LibrarySpace(
+        sections={k: sum(i.size_bytes for i in v) for k, v in sections.items()},
+        downloads_bytes=downloads,
+        free_bytes=free,
+        total_bytes=total,
+    )
+
+
+def scan(cfg: Config, statvfs: Statvfs = os.statvfs) -> Library:
+    sections: dict[str, list[LibraryItem]] = {}
+    errors: dict[str, str] = {}
+    for key, section in cfg.library.items():
+        if not section.path.is_dir():
+            errors[key] = f"cartella non trovata: {section.path}"
+            sections[key] = []
+            continue
+        try:
+            sections[key] = _scan_section(section.path)
+        except OSError as e:
+            errors[key] = f"cartella non leggibile: {section.path} ({e.strerror or e})"
+            sections[key] = []
+    return Library(
+        sections=sections,
+        space=_space(cfg, sections, statvfs),
+        computed_at=None,  # lo imposta la cache
+        refreshing=False,
+        errors=errors,
+    )
