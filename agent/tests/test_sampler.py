@@ -14,8 +14,6 @@ SDA = [*SMART, "/dev/sda"]
 SDA_SAT = [*SMART, "-d", "sat", "/dev/sda"]
 MMC = [*SMART, "/dev/mmcblk0"]
 MMC_SAT = [*SMART, "-d", "sat", "/dev/mmcblk0"]
-ZRAM = [*SMART, "/dev/zram0"]
-ZRAM_SAT = [*SMART, "-d", "sat", "/dev/zram0"]
 ONLY_SDA = '{"blockdevices": [{"name": "sda", "type": "disk"}]}'
 
 
@@ -72,7 +70,6 @@ def test_sampler_disk_temp_falls_back_to_sat(db: Db) -> None:
         tuple(SDA): RunResult(1, _fx("smartctl_sda_unknown.json"), ""),
         tuple(SDA_SAT): RunResult(0, _fx("smartctl_sda_sat.json"), ""),
         tuple(MMC): unknown, tuple(MMC_SAT): unknown,
-        tuple(ZRAM): unknown, tuple(ZRAM_SAT): RunResult(2, "", ""),
     })  # fmt: skip
     assert sampler.sample_disk_temps(db, runner, NOW) == 1
     assert db.metrics() == ["disk_temp:sda"]
@@ -163,3 +160,8 @@ def test_warning_again_after_recovery(db: Db, caplog) -> None:
         responses[tuple(SDA_SAT)] = failed
         sampler.sample_disk_temps(db, runner, NOW + 1200)
     assert len([r for r in caplog.records if r.levelname == "WARNING"]) == 2
+
+
+def test_list_disks_on_real_pi_skips_loop_and_zram() -> None:
+    runner = FakeRunner({tuple(sampler.LSBLK): RunResult(0, _fx("lsblk.json"), "")})
+    assert sampler.list_disks(runner) == ["sda", "mmcblk0"]  # zram0 è swap in RAM

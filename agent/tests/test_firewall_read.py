@@ -139,3 +139,14 @@ def test_comments_are_not_part_of_source(cfg):
     assert r[3].v6 and r[3].source == "Anywhere (v6)" and r[3].comment == "x"
     assert r[4].source == "Anywhere" and r[4].comment == "web ui"
     assert r[5].comment is None
+
+
+def test_real_pi_status_locks_ssh_and_dashboard(cfg):
+    """`ufw status numbered` sulla Pi dopo l'installazione e la rimozione di Plex (13/12/2026)."""
+    active, rules = parse_ufw_status((FIXTURES / "ufw_status_pi.txt").read_text(), cfg)
+    assert active is True
+    assert [r.number for r in rules] == [1, 2, 3, 4, 5, 6, 7, 8]
+    assert {r.number for r in rules if r.locked} == {1, 2, 6, 8}
+    r = {x.number: x for x in rules}
+    assert (r[6].port, r[6].proto, r[6].interface, r[6].v6) == ("443", "tcp", "tailscale0", False)
+    assert (r[8].port, r[8].interface, r[8].v6) == ("443", "tailscale0", True)

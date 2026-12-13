@@ -1,6 +1,9 @@
 {
    "blockdevices": [
       {
+         "name": "loop0",
+         "type": "loop"
+      },{
          "name": "sda",
          "type": "disk"
       },{

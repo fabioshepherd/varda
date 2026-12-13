@@ -255,6 +255,21 @@ def test_preview_delete_resolves_by_content(cfg):
     assert p.argv == ["ufw", "--force", "delete", "7"]
 
 
+def test_preview_delete_shows_real_dry_run_output(cfg):
+    # stato e simulazione reali della Pi (13/12/2026); la simulazione era di `delete 1`,
+    # qui la si usa come risposta all'eliminazione della 4 (8082 dalla LAN, non bloccata)
+    status = (FIXTURES / "ufw_status_pi.txt").read_text()
+    dry_out = (FIXTURES / "ufw_dry_run_delete_1_pi.txt").read_text()
+    _, rules = fw.parse_ufw_status(status, _plain_cfg())
+    target = next(r for r in rules if r.number == 4)
+    dry = ("ufw", "--dry-run", "--force", "delete", "4")
+    runner = make_runner({STATUS: RunResult(0, status, ""), dry: RunResult(0, dry_out, "")})
+    p = fw.preview(runner, cfg, RuleSpec(op="delete", rule=target))
+    assert p.argv == ["ufw", "--force", "delete", "4"]
+    assert p.dry_run_output.startswith("*filter") and "COMMIT" in p.dry_run_output
+    assert not cfg.state_dir.exists()
+
+
 def test_preview_ufw_error_is_400(cfg):
     dry = ("ufw", "--dry-run", *LAN_8080[1:])
     runner = make_runner({dry: RunResult(1, "", "ERROR: bad port")})

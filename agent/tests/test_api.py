@@ -77,7 +77,7 @@ def test_overview_shape(deps: Deps) -> None:
     assert body["settings"]["qbit_categories"][0] == {"key": "film", "label": "Film"}
     assert body["settings"]["fw_rollback_seconds"] == 120
     assert body["security"]["lan_ip"] == "192.168.1.10"
-    assert len(body["firewall"]["rules"]) == 10  # con la 443/tcp su tailscale0 (v4 e v6)
+    assert len(body["firewall"]["rules"]) == 8  # le regole reali della Pi (13/12/2026)
     assert {b["container"] for b in body["firewall"]["docker_bypass"]} >= {"dockge"}
     assert body["apt"] is None and body["images"] is None  # cache non ancora calcolata
     ids = [t["id"] for t in body["todo"]]

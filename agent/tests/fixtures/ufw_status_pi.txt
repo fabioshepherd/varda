@@ -4,12 +4,10 @@ Status: active
      --                         ------      ----
 [ 1] 22                         ALLOW IN    192.168.1.0/24            
 [ 2] 22                         ALLOW IN    100.64.0.0/10             
-[ 3] 443/tcp on tailscale0      ALLOW IN    Anywhere                  
-[ 4] 32400/tcp                  ALLOW IN    Anywhere                  
-[ 5] 8082 on tailscale0         ALLOW IN    Anywhere                  
-[ 6] 8082                       ALLOW IN    192.168.1.0/24            
-[ 7] 445/tcp                    ALLOW IN    192.168.1.0/24            
+[ 3] 8082 on tailscale0         ALLOW IN    Anywhere                  
+[ 4] 8082                       ALLOW IN    192.168.1.0/24            
+[ 5] 445/tcp                    ALLOW IN    192.168.1.0/24            
+[ 6] 443/tcp on tailscale0      ALLOW IN    Anywhere                  
+[ 7] 8082 (v6) on tailscale0    ALLOW IN    Anywhere (v6)             
 [ 8] 443/tcp (v6) on tailscale0 ALLOW IN    Anywhere (v6)             
-[ 9] 32400/tcp (v6)             ALLOW IN    Anywhere (v6)             
-[10] 8082 (v6) on tailscale0    ALLOW IN    Anywhere (v6)             
 

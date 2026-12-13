@@ -59,6 +59,7 @@ def list_disks(runner: Runner) -> list[str]:
         and d.get("type") == "disk"
         and isinstance(d.get("name"), str)
         and _DEV_RE.fullmatch(d["name"])
+        and not d["name"].startswith("zram")  # swap compressa in RAM: niente SMART
     ]
 
 

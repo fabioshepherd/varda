@@ -58,6 +58,7 @@ def web(handlers: dict) -> dict:
     return {"badserver.example.ts.net:443": {"Handlers": handlers}}
 
 
+# Stessa forma di `tailscale serve status --json` reale sulla Pi (13/12/2026), nome a parte.
 OUR_CONFIG = {"TCP": {"443": {"HTTPS": True}}, "Web": web({"/": {"Proxy": OURS}})}
 
 
