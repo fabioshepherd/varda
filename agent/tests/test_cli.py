@@ -193,6 +193,26 @@ def test_check_config_ok(example_config_path: Path, capsys) -> None:
             "mem_warn_pct: deve essere almeno 50",
         ),
         (
+            "# recode_reduction = 0.65",
+            "recode_reduction = 1.0",
+            "recode_reduction: deve essere minore di 1.0",
+        ),
+        (
+            "# recode_floor_1080p_mbps = 2.0",
+            "recode_floor_1080p_mbps = 0",
+            "recode_floor_1080p_mbps: deve essere maggiore di 0.0",
+        ),
+        (
+            "# recode_min_saving = 0.10",
+            "recode_min_saving = 1.0",
+            "recode_min_saving: deve essere minore di 1.0",
+        ),
+        (
+            'url = "http://badpi.example:8096"',
+            'url = "ftp://badpi.example:8096"',
+            "services.0.url: deve iniziare con http:// o https://",
+        ),
+        (
             "retention_days = 90",
             "retention_days = 90\nporta_strana = 1",
             "porta_strana: campo sconosciuto",

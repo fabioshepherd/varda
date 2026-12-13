@@ -1,6 +1,14 @@
 from typing import Any, Literal, Protocol
 
-from pydantic import AnyHttpUrl, BaseModel, ConfigDict, Field, TypeAdapter, field_validator
+from pydantic import (
+    AnyHttpUrl,
+    BaseModel,
+    ConfigDict,
+    Field,
+    TypeAdapter,
+    ValidationError,
+    field_validator,
+)
 
 # nomi dei container Docker (regex di Docker), senza "-" iniziale: finisce in argv
 CONTAINER_NAME_PATTERN = r"^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$"
@@ -76,7 +84,10 @@ class ServiceLink(BaseModel):
     @field_validator("url")
     @classmethod
     def _http_only(cls, v: str) -> str:
-        _HTTP_URL.validate_python(v)  # solo http/https; si conserva il testo scritto
+        try:
+            _HTTP_URL.validate_python(v)  # solo http/https; si conserva il testo scritto
+        except ValidationError:
+            raise ValueError("deve iniziare con http:// o https://") from None
         return v
 
 
