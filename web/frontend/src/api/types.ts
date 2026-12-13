@@ -8,6 +8,7 @@ export type Unavailable = S["Unavailable"];
 export type SystemStatus = S["SystemStatus"];
 export type Throttled = S["Throttled"];
 export type DiskUsage = S["DiskUsage"];
+export type Memory = S["Memory"];
 export type Container = S["Container"];
 export type PublishedPort = S["PublishedPort"];
 export type Torrent = S["Torrent"];

@@ -1,4 +1,5 @@
 import { screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import type { SystemStatus } from "../api/types";
 import { overview, overviewWith, throttled0x50000 } from "../test/fixtures";
@@ -86,13 +87,86 @@ describe("SystemCard", () => {
     expect(within(card).getByText("900 GB liberi su 4 TB")).toBeInTheDocument();
   });
 
-  it("puts the load in the stat row and labels the host", async () => {
+  it("puts the load in the stat row, against the cores, and labels the host", async () => {
     renderWithClient(<SystemCard />);
     const card = await screen.findByRole("region", { name: "Sistema" });
     const load = await within(card).findByRole("group", { name: "Carico" });
     expect(within(load).getByText("0,42")).toBeInTheDocument();
-    expect(within(load).getByText("5 min 0,55 · 15 min 0,61")).toBeInTheDocument();
+    expect(within(load).getByText("su 4 core · media 15 min 0,61")).toBeInTheDocument();
+    expect(within(load).getByText("0,42")).not.toHaveClass("text-warning-soft-foreground");
     expect(within(card).getByText("host vm")).toBeInTheDocument();
+  });
+
+  it("explains the load in a tooltip, with the real number of cores", async () => {
+    renderWithClient(<SystemCard />);
+    const load = await screen.findByRole("group", { name: "Carico" });
+    await userEvent.tab(); // React Aria apre il tooltip al fuoco solo con la tastiera
+    const info = within(load).getByRole("button", { name: "Cos'è il carico" });
+    info.focus();
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(
+      "Quanti processi in media vogliono la CPU. Con 4 core, 4 vuol dire CPU piena; sopra, qualcosa aspetta.",
+    );
+  });
+
+  it("load above the cores turns amber and says so in words", async () => {
+    serveOverview(overviewWith({ system: { ...system, load: [4.5, 3, 2.25], cpu_count: 4 } }));
+    renderWithClient(<SystemCard />);
+    const load = await screen.findByRole("group", { name: "Carico" });
+    expect(await within(load).findByText("4,50")).toHaveClass("text-warning-soft-foreground");
+    expect(within(load).getByText("sopra i 4 core · media 15 min 2,25")).toBeInTheDocument();
+  });
+
+  it("load without the number of cores: no core part, never amber", async () => {
+    serveOverview(overviewWith({ system: { ...system, load: [9, 3, 2.25], cpu_count: null } }));
+    renderWithClient(<SystemCard />);
+    const load = await screen.findByRole("group", { name: "Carico" });
+    expect(await within(load).findByText("media 15 min 2,25")).toBeInTheDocument();
+    expect(within(load).getByText("9,00")).not.toHaveClass("text-warning-soft-foreground");
+  });
+
+  it("RAM: used percent, used of total, meter with one tick at mem_warn_pct", async () => {
+    renderWithClient(<SystemCard />);
+    const ram = await screen.findByRole("group", { name: "RAM" });
+    expect(within(ram).getByText("3%")).toBeInTheDocument();
+    expect(within(ram).getByText("513,5 MB su 16,9 GB")).toBeInTheDocument();
+    expect(within(ram).queryByText(/swap/)).not.toBeInTheDocument();
+    const meter = within(ram).getByRole("meter", { name: "RAM" });
+    expect(meter).toHaveAttribute("aria-valuenow", "3");
+    expect(meter.closest(".meter")).toHaveClass("meter--success");
+    expect([...ram.querySelectorAll("[data-tick]")].map((t) => t.getAttribute("data-tick"))).toEqual(["90"]);
+  });
+
+  it("RAM over mem_warn_pct turns amber; swap in use is shown", async () => {
+    const memory = {
+      total_bytes: 4_000_000_000,
+      available_bytes: 280_000_000,
+      used_bytes: 3_720_000_000,
+      used_pct: 93,
+      swap_total_bytes: 1_000_000_000,
+      swap_used_bytes: 120_000_000,
+    };
+    serveOverview(overviewWith({ system: { ...system, memory } }));
+    renderWithClient(<SystemCard />);
+    const ram = await screen.findByRole("group", { name: "RAM" });
+    expect(await within(ram).findByText("93%")).toBeInTheDocument();
+    expect(within(ram).getByText("3,7 GB su 4 GB")).toBeInTheDocument();
+    expect(within(ram).getByText("swap 120 MB")).toBeInTheDocument();
+    expect(within(ram).getByRole("meter").closest(".meter")).toHaveClass("meter--warning");
+  });
+
+  it("RAM tick follows the agent's settings", async () => {
+    serveOverview(overviewWith({ settings: { ...overview.settings, mem_warn_pct: 80 } }));
+    renderWithClient(<SystemCard />);
+    const ram = await screen.findByRole("group", { name: "RAM" });
+    expect([...ram.querySelectorAll("[data-tick]")].map((t) => t.getAttribute("data-tick"))).toEqual(["80"]);
+  });
+
+  it("RAM not read: a dash, like the other tiles", async () => {
+    serveOverview(overviewWith({ system: { ...system, memory: null } }));
+    renderWithClient(<SystemCard />);
+    const ram = await screen.findByRole("group", { name: "RAM" });
+    expect(await within(ram).findByText("non letta")).toBeInTheDocument();
+    expect(within(ram).queryByRole("meter")).not.toBeInTheDocument();
   });
 
   it("gives every stat the same rows: label, big number, caption", async () => {
@@ -103,6 +177,7 @@ describe("SystemCard", () => {
     expect(tiles.map((t) => t.getAttribute("aria-label"))).toEqual([
       "Temperatura SoC",
       "Disco /mnt/badhd",
+      "RAM",
       "Alimentazione",
       "Carico",
       "Acceso da",

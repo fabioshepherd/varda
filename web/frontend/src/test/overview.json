@@ -18,6 +18,15 @@
             0.55,
             0.61
         ],
+        "cpu_count": 4,
+        "memory": {
+            "total_bytes": 16868577280,
+            "available_bytes": 16355094528,
+            "used_bytes": 513482752,
+            "used_pct": 3.0,
+            "swap_total_bytes": 0,
+            "swap_used_bytes": 0
+        },
         "disk": {
             "path": "/mnt/badhd",
             "total_bytes": 4000000000000,
@@ -25,6 +34,9 @@
             "free_bytes": 899999997952,
             "used_pct": 77.5
         },
+        "reboot_required": [
+            "dbus"
+        ],
         "hostname": "vm"
     },
     "containers": [
@@ -742,6 +754,12 @@
             "block": "container"
         },
         {
+            "id": "reboot-required",
+            "level": "avviso",
+            "text": "Riavvio necessario dopo gli aggiornamenti (dbus)",
+            "block": "aggiornamenti"
+        },
+        {
             "id": "torrent:bloccato",
             "level": "avviso",
             "text": "1 torrent bloccato",
@@ -763,6 +781,7 @@
     "settings": {
         "disk_warn_pct": 85,
         "disk_crit_pct": 95,
+        "mem_warn_pct": 90,
         "soc_temp_warn_c": 65.0,
         "soc_temp_max_c": 75.0,
         "fw_rollback_seconds": 120,

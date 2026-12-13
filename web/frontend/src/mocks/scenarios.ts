@@ -36,6 +36,7 @@ function allOk(): Overview {
   const s = sec(o);
   s.ssh_recent = s.ssh_recent.filter((a) => a.ok);
   s.ssh_failed_24h = 0;
+  sys(o).reboot_required = null;
   o.todo = [];
   return o;
 }
@@ -47,6 +48,16 @@ function manyAlerts(): Overview {
   s.throttled = { ...s.throttled!, raw: "0x50005", undervoltage_now: true, throttled_now: true };
   const total = s.disk!.total_bytes;
   s.disk = { ...s.disk!, used_bytes: total * 0.962, free_bytes: total * 0.038, used_pct: 96.2 };
+  // Pi 4 da 4 GB con la RAM quasi piena e un po' di swap; carico sopra i 4 core
+  s.memory = {
+    total_bytes: 3_978_485_760,
+    available_bytes: 306_343_403,
+    used_bytes: 3_672_142_357,
+    used_pct: 92.3,
+    swap_total_bytes: 104_853_504,
+    swap_used_bytes: 41_943_040,
+  };
+  s.load = [5.12, 4.4, 3.05];
   const torrents = o.downloads as Torrent[];
   torrents.push({
     hash: "dddddddddddddddddddddddddddddddddddddddd",
@@ -66,7 +77,9 @@ function manyAlerts(): Overview {
     { id: "throttled", level: "critico", text: "throttling o sottotensione in corso", block: "sistema" },
     { id: "ssh-new:198.51.100.7", level: "critico", text: "accesso SSH da IP nuovo: 198.51.100.7", block: "sicurezza" },
     fwErrorTodo,
-    ...overview.todo.filter((t) => t.level === "avviso" && t.id !== "torrent:bloccato" && t.id !== "ssh-failed"),
+    ...overview.todo.filter((t) => t.level === "avviso" && t.block !== "sistema" && t.id !== "reboot-required" && t.id !== "torrent:bloccato" && t.id !== "ssh-failed"),
+    { id: "memory", level: "avviso", text: "RAM quasi piena (92 %)", block: "sistema" },
+    ...overview.todo.filter((t) => t.id === "reboot-required"),
     { id: "soc", level: "avviso", text: "SoC 78 °C", block: "sistema" },
     { id: "torrent:errore", level: "avviso", text: "1 torrent in errore", block: "download" },
     ...overview.todo.filter((t) => t.id === "torrent:bloccato" || t.id === "ssh-failed"),

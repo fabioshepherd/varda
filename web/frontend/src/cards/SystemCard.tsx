@@ -1,11 +1,12 @@
-import { Chip, Meter, Skeleton, cn } from "@heroui/react";
+import { Chip, Meter, Skeleton, Tooltip, cn } from "@heroui/react";
 import type { ReactNode } from "react";
+import { Button as AriaButton } from "react-aria-components";
 import { useOverviewPart, useSettings } from "../api/queries";
-import type { DiskUsage, SystemStatus, Throttled } from "../api/types";
+import type { DiskUsage, Memory, SystemStatus, Throttled } from "../api/types";
 import { BlockCard, PartView } from "../components/Card";
 import { StatusDot } from "../components/StatusDot";
 import { formatBytes, formatDuration, formatLoad, formatPercent, formatShortDateTime, formatTemp } from "../format";
-import { type Level, SOC_SCALE_MAX_C, type Thresholds, diskLevel, tempLevel } from "../thresholds";
+import { type Level, SOC_SCALE_MAX_C, type Thresholds, diskLevel, memLevel, tempLevel } from "../thresholds";
 
 /** Bit di `vcgencmd get_throttled`, già decodificati dall'agente. */
 const THROTTLED_FLAGS: [keyof Throttled, string][] = [
@@ -31,6 +32,8 @@ function Tile({
   caption,
   adornment,
   badge,
+  hint,
+  tone,
   extra,
 }: {
   label: string;
@@ -39,19 +42,33 @@ function Tile({
   adornment?: ReactNode;
   /** Chip a destra dell'etichetta (stato della temperatura): la riga ha altezza fissa. */
   badge?: ReactNode;
+  /** Spiegazione accanto all'etichetta (`InfoHint`). */
+  hint?: ReactNode;
+  /** Colore del numero quando non è nella norma; la didascalia lo dice anche a parole. */
+  tone?: "warning";
   extra?: ReactNode;
 }) {
   return (
-    <div role="group" aria-label={label} className="flex min-w-0 flex-col gap-1.5 xl:px-5 xl:first:ps-0">
+    <div role="group" aria-label={label} className="flex min-w-0 flex-col gap-1.5">
       <div className="flex h-5 items-center justify-between gap-2">
-        <p data-slot="stat-label" className="truncate text-xs font-medium tracking-wide text-muted uppercase">
-          {label}
-        </p>
+        <div className="flex min-w-0 items-center gap-1">
+          <p data-slot="stat-label" className="truncate text-xs font-medium tracking-wide text-muted uppercase">
+            {label}
+          </p>
+          {hint}
+        </div>
         {badge}
       </div>
       <div data-slot="stat-value" className="flex h-10 items-center gap-2.5">
         {adornment}
-        <span className="truncate text-3xl font-semibold tracking-tight tabular-nums">{value}</span>
+        <span
+          className={cn(
+            "truncate text-3xl font-semibold tracking-tight tabular-nums",
+            tone === "warning" && "text-warning-soft-foreground",
+          )}
+        >
+          {value}
+        </span>
       </div>
       <p data-slot="stat-caption" className="min-h-4 truncate text-xs text-muted tabular-nums">
         {caption}
@@ -183,6 +200,53 @@ function DiskTile({ disk, t }: { disk: DiskUsage | null; t: Thresholds }) {
   );
 }
 
+function MemoryTile({ memory, t }: { memory: Memory | null; t: Thresholds }) {
+  if (memory === null) return <Tile label="RAM" value={dash} caption="non letta" />;
+  const level = memLevel(memory.used_pct, t);
+  return (
+    <Tile
+      label="RAM"
+      value={formatPercent(memory.used_pct)}
+      caption={`${formatBytes(memory.used_bytes)} su ${formatBytes(memory.total_bytes)}`}
+      extra={
+        <>
+          <ThresholdBar max={100} marks={[{ at: t.mem_warn_pct, level: "warning" }]}>
+            <Meter aria-label="RAM" value={memory.used_pct} color={level} size="sm">
+              <Meter.Track>
+                <Meter.Fill />
+              </Meter.Track>
+            </Meter>
+          </ThresholdBar>
+          {memory.swap_used_bytes > 0 && (
+            <p className="text-xs text-muted tabular-nums">swap {formatBytes(memory.swap_used_bytes)}</p>
+          )}
+        </>
+      }
+    />
+  );
+}
+
+/** "i" accanto a un'etichetta: pulsante raggiungibile da tastiera, spiegazione nel tooltip. */
+function InfoHint({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <Tooltip delay={200}>
+      <AriaButton
+        aria-label={label}
+        className="inline-flex size-4 shrink-0 cursor-(--cursor-interactive) items-center justify-center rounded-2xl text-muted outline-none focus-visible:focus-ring data-[hovered=true]:text-foreground"
+      >
+        <svg aria-hidden="true" viewBox="0 0 16 16" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="1.5">
+          <circle cx="8" cy="8" r="6.25" />
+          <path d="M8 7.25v4" strokeLinecap="round" />
+          <circle cx="8" cy="4.9" r="0.4" fill="currentColor" />
+        </svg>
+      </AriaButton>
+      <Tooltip.Content className="max-w-64">
+        <p>{children}</p>
+      </Tooltip.Content>
+    </Tooltip>
+  );
+}
+
 function PowerTile({ throttled }: { throttled: Throttled | null }) {
   if (throttled === null) return <Tile label="Alimentazione" value={dash} caption="non letta" />;
   const active = THROTTLED_FLAGS.filter(([key]) => throttled[key] === true);
@@ -208,9 +272,29 @@ function PowerTile({ throttled }: { throttled: Throttled | null }) {
   );
 }
 
-function LoadTile({ load }: { load: SystemStatus["load"] }) {
-  const [one, five, fifteen] = load.map((v) => formatLoad([v]));
-  return <Tile label="Carico" value={one} caption={`5 min ${five} · 15 min ${fifteen}`} />;
+/**
+ * Carico medio (processi che vogliono la CPU) letto contro i core: con 4 core, 4 = CPU piena.
+ * Ambra solo sopra i core; senza il numero dei core resta neutro.
+ */
+function LoadTile({ load, cores }: { load: SystemStatus["load"]; cores: number | null }) {
+  const [one, , fifteen] = load.map((v) => formatLoad([v]));
+  const over = cores !== null && load[0] > cores;
+  const coresText = cores === null ? null : `${over ? "sopra i" : "su"} ${cores} core`;
+  return (
+    <Tile
+      label="Carico"
+      value={one}
+      tone={over ? "warning" : undefined}
+      hint={
+        <InfoHint label="Cos'è il carico">
+          {cores === null
+            ? "Quanti processi in media vogliono la CPU. Un valore pari al numero di core vuol dire CPU piena; sopra, qualcosa aspetta."
+            : `Quanti processi in media vogliono la CPU. Con ${cores} core, ${cores} vuol dire CPU piena; sopra, qualcosa aspetta.`}
+        </InfoHint>
+      }
+      caption={[coresText, `media 15 min ${fifteen}`].filter(Boolean).join(" · ")}
+    />
+  );
 }
 
 function UptimeTile({ sys }: { sys: SystemStatus }) {
@@ -219,8 +303,8 @@ function UptimeTile({ sys }: { sys: SystemStatus }) {
 }
 
 const skeleton = (
-  <div className="grid grid-cols-2 gap-6 lg:grid-cols-3 xl:grid-cols-5">
-    {[0, 1, 2, 3, 4].map((i) => (
+  <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+    {[0, 1, 2, 3, 4, 5].map((i) => (
       <div key={i} className="flex flex-col gap-2.5">
         <Skeleton className="h-3 w-24 rounded-2xl" />
         <Skeleton className="h-8 w-24 rounded-2xl" />
@@ -230,7 +314,7 @@ const skeleton = (
   </div>
 );
 
-/** Riga dei numeri grandi in cima alla Panoramica: SoC, disco, alimentazione, carico, uptime. */
+/** Riga dei numeri grandi in cima alla Panoramica: SoC, disco, RAM, alimentazione, carico, uptime. */
 export function SystemCard() {
   const part = useOverviewPart("system");
   // arrivano con la stessa panoramica della parte: pronta la parte, pronte le soglie
@@ -245,11 +329,14 @@ export function SystemCard() {
       <PartView part={part} skeleton={skeleton}>
         {(sys) =>
           settings && (
-            <div className="grid grid-cols-1 items-start gap-x-8 gap-y-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 xl:gap-x-0 xl:divide-x xl:divide-separator">
+            // sei celle in una riga non ci stanno (max 1280 px: etichetta e chip della temperatura,
+            // tacche 85/95 del disco): da lg due righe da tre, le tre barre in alto
+            <div className="grid grid-cols-1 items-start gap-x-10 gap-y-6 sm:grid-cols-2 lg:grid-cols-3">
               <TempTile temp={sys.soc_temp_c} t={settings} />
               <DiskTile disk={sys.disk} t={settings} />
+              <MemoryTile memory={sys.memory} t={settings} />
               <PowerTile throttled={sys.throttled} />
-              <LoadTile load={sys.load} />
+              <LoadTile load={sys.load} cores={sys.cpu_count} />
               <UptimeTile sys={sys} />
             </div>
           )
