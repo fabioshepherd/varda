@@ -1,6 +1,6 @@
 import { type UseQueryResult, useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ActionFailedError, ApiError, apiGet, apiPost } from "./client";
-import type { AuditEntry, ContainerLogs, HistoryPoint, Job, Library, Me, Overview, Settings, Unavailable } from "./types";
+import type { AuditEntry, ContainerLogs, HistoryPoint, Job, Library, RecodeReport, Me, Overview, Settings, Unavailable } from "./types";
 
 export const overviewKey = ["overview"] as const;
 export const meKey = ["me"] as const;
@@ -232,5 +232,23 @@ export function useLibrary(enabled = true) {
     queryFn: () => apiGet<Library>("/library"),
     enabled,
     refetchInterval: (query) => libraryRefetchMs(query.state.data),
+  });
+}
+
+/** Candidati alla ricodifica (Task 13): ogni 60 s, ogni 10 s mentre l'analisi gira. */
+export const RECODE_REFETCH_MS = 60_000;
+export const RECODE_SCANNING_MS = 10_000;
+export const recodeKey = ["library", "recode"] as const;
+
+export function recodeRefetchMs(data: RecodeReport | undefined): number {
+  return data?.scan.running ? RECODE_SCANNING_MS : RECODE_REFETCH_MS;
+}
+
+/** Il pannello esiste solo da attivo: fuori dalla scheda nessuna richiesta. */
+export function useRecode() {
+  return useQuery({
+    queryKey: recodeKey,
+    queryFn: () => apiGet<RecodeReport>("/library/recode"),
+    refetchInterval: (query) => recodeRefetchMs(query.state.data),
   });
 }

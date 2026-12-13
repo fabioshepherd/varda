@@ -2,8 +2,9 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { LIBRARY_REFETCH_MS, LIBRARY_REFRESHING_MS, libraryRefetchMs } from "../../api/queries";
-import { library } from "../../test/fixtures";
-import { serveLibrary } from "../../test/handlers";
+import { http, HttpResponse } from "msw";
+import { library, recode } from "../../test/fixtures";
+import { server, serveLibrary } from "../../test/handlers";
 import { renderWithClient } from "../../test/render";
 import { LibraryCard } from "./LibraryCard";
 
@@ -46,7 +47,24 @@ describe("LibraryCard", () => {
     expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Film", "Serie", "Da ricodificare"]);
     expect(screen.getByRole("tab", { name: "Film", selected: true })).toBeInTheDocument();
     await userEvent.click(screen.getByRole("tab", { name: "Da ricodificare" }));
-    expect(screen.getByText(/in arrivo/)).toBeInTheDocument();
+    expect(await screen.findByText(/recuperabili/)).toBeInTheDocument();
+  });
+
+  it("reads the recode candidates only while their tab is shown", async () => {
+    const calls: string[] = [];
+    server.use(
+      http.get("/api/library/recode", () => {
+        calls.push("recode");
+        return HttpResponse.json(recode);
+      }),
+    );
+    renderWithClient(<LibraryCard />);
+    await screen.findByRole("tab", { name: "Film" });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(calls).toEqual([]);
+    await userEvent.click(screen.getByRole("tab", { name: "Da ricodificare" }));
+    await screen.findByText(/recuperabili/);
+    expect(calls).toEqual(["recode"]);
   });
 
   it("lists a section and expands the seasons of a series", async () => {

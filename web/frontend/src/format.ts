@@ -147,3 +147,29 @@ export function formatPointTime(ms: number): string {
   const day = new Intl.DateTimeFormat(LOCALE, { weekday: "long", day: "numeric", month: "long" }).format(ms);
   return `${day}, ${formatClock(ms)}`;
 }
+
+/** Sempre in GB con una cifra (decimali con la virgola): 32000000000 → "32,0 GB". */
+export function formatGigabytes(bytes: number): string {
+  return `${new Intl.NumberFormat(LOCALE, { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(bytes / 1e9)} GB`;
+}
+
+/** Risparmio con il meno tipografico (U+2212): 21600000000 → "−21,6 GB". */
+export function formatSaving(bytes: number): string {
+  return `−${formatGigabytes(bytes)}`;
+}
+
+/** Bitrate video: 11.259 → "11,3 Mbps". */
+export function formatMbps(mbps: number): string {
+  return `${new Intl.NumberFormat(LOCALE, { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(mbps)} Mbps`;
+}
+
+/** Quando è finita un'analisi (secondi della Pi): "oggi 03:32", "ieri 03:32", "8 dic 03:32". */
+export function formatScanTime(seconds: number, now: number = Date.now()): string {
+  const ms = seconds * 1000;
+  const startOfDay = (t: number) => new Date(t).setHours(0, 0, 0, 0);
+  const days = Math.round((startOfDay(now) - startOfDay(ms)) / 86_400_000);
+  const clock = formatClock(ms);
+  if (days === 0) return `di oggi ${clock}`;
+  if (days === 1) return `di ieri ${clock}`;
+  return `del ${new Intl.DateTimeFormat(LOCALE, { day: "numeric", month: "short" }).format(ms)} ${clock}`;
+}

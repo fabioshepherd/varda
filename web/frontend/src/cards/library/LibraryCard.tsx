@@ -9,6 +9,7 @@ import { Unavailable } from "../../components/Unavailable";
 import { formatBytes, formatPercent } from "../../format";
 import { diskLevel } from "../../thresholds";
 import { LibraryTable } from "./LibraryTable";
+import { RecodeList } from "./RecodeList";
 
 const RECODE_TAB = "recode";
 const dash = <span className="text-muted">—</span>;
@@ -106,7 +107,7 @@ function LibraryBody({ data, settings }: { data: Library; settings: Settings }) 
           </Tabs.Panel>
         ))}
         <Tabs.Panel id={RECODE_TAB} className="rounded-2xl outline-none focus-visible:focus-ring">
-          <p className="text-sm text-muted">Candidati alla ricodifica H.265: in arrivo.</p>
+          {selected === RECODE_TAB && <RecodeList />}
         </Tabs.Panel>
       </Tabs>
     </>

@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   formatAxisTime,
+  formatGigabytes,
+  formatMbps,
+  formatSaving,
+  formatScanTime,
   formatBytes,
   formatEvery,
   formatNumber,
@@ -87,5 +91,20 @@ describe("formatWindow", () => {
     expect(formatAxisTime(t, 86_400)).toBe("11:05");
     expect(formatAxisTime(t, 7 * 86_400)).toBe("mar 8");
     expect(formatAxisTime(t, 30 * 86_400)).toBe("8 dic");
+  });
+});
+
+describe("recode formats", () => {
+  it("formats GB with one decimal and a comma, saving with U+2212", () => {
+    expect(formatGigabytes(32_000_000_000)).toBe("32,0 GB");
+    expect(formatGigabytes(10_400_000_000)).toBe("10,4 GB");
+    expect(formatSaving(21_600_000_000)).toBe("\u221221,6 GB");
+    expect(formatMbps(11.259)).toBe("11,3 Mbps");
+  });
+  it("says today, yesterday or the date", () => {
+    const now = new Date(2026, 11, 13, 10, 0).getTime();
+    expect(formatScanTime(new Date(2026, 11, 13, 3, 32).getTime() / 1000, now)).toBe("di oggi 03:32");
+    expect(formatScanTime(new Date(2026, 11, 12, 23, 59).getTime() / 1000, now)).toBe("di ieri 23:59");
+    expect(formatScanTime(new Date(2026, 11, 8, 3, 32).getTime() / 1000, now)).toBe("del 8 dic 03:32");
   });
 });
