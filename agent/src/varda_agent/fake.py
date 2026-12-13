@@ -103,6 +103,8 @@ class FakeHostRunner:
             job_id = next(a for a in argv if a.startswith("--unit=")).partition("=")[2]
             write_job_result(self._state_dir, job_id, 0)
             return RunResult(0, f"Running as unit: {job_id}.service\n", "")
+        if argv[:2] == ["docker", "logs"]:
+            return RunResult(0, _fake_logs(argv[-1]), "")
         if argv[:2] == ["journalctl", "-u"]:
             return RunResult(0, "Lettura degli elenchi dei pacchetti...\nFatto.\n", "")
         if argv[:2] == ["ufw", "--dry-run"]:
@@ -111,6 +113,14 @@ class FakeHostRunner:
         if argv[:3] == ["smartctl", "-A", "-j"]:
             return RunResult(1, _fx("smartctl_mmcblk0.json"), "")
         return RunResult(0, "", "")
+
+
+def _fake_logs(name: str) -> str:
+    """20 righe nel formato di `docker logs --timestamps` (RFC 3339 con nanosecondi)."""
+    return "".join(
+        f"2026-12-12T10:{i:02d}:00.123456789Z {name}: riga di log finta {i + 1}\n"
+        for i in range(20)
+    )
 
 
 def _torrents(now: int) -> list[dict]:

@@ -30,3 +30,4 @@ Container non root, senza segreti. Sta fra `tailscale serve` e l'agente: autenti
 ## Test
 - `cd web && uv run pytest -q && uv run ruff check`
 - Agente finto con `httpx.MockTransport` (`tests/conftest.py`); login nei test solo `fabio@example.com`. `TestClient` di Starlette usa `httpx2` (dipendenza di sviluppo).
+- Rotte inoltrate all'agente per i container: `POST /actions/container`, `POST /actions/project`, `GET /containers/logs` (la query string passa già com'è, vedi `proxy.py`).

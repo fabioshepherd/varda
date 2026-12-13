@@ -11,7 +11,7 @@ from varda_azioni.containers import Container
 from varda_azioni.downloads import MagnetRequest, QbitClient
 from varda_azioni.jobs import JobRunner, write_job_result
 from varda_azioni.models import ActionError
-from varda_azioni.runner import FakeRunner, RunResult
+from varda_azioni.runner import FakeRunner, RunResult, ToolMissing
 
 HASH = "a" * 40
 URI = f"magnet:?xt=urn:btih:{HASH}&dn=Segreto"
@@ -36,10 +36,17 @@ def db_of(tmp_path: Path) -> Db:
     return Db(tmp_path / "h.db", clock=lambda: 1_700_000_000)
 
 
-def ctr(name: str, restartable: bool = True) -> Container:
+def ctr(
+    name: str,
+    restartable: bool = True,
+    state: str = "running",
+    project: str | None = None,
+    project_dir: str | None = None,
+) -> Container:
     return Container(
-        name=name, image="i", state="running", raw_state="running", health=None,
-        status_text="Up", project=None, project_dir=None, published=[], restartable=restartable,
+        name=name, image="i", state=state, raw_state=state, health=None,
+        status_text="Up", project=project, project_dir=project_dir, published=[],
+        restartable=restartable,
     )  # fmt: skip
 
 
@@ -137,6 +144,87 @@ def test_restart_ok_and_failure(tmp_path: Path) -> None:
     assert not r2.ok
     outs = [e.outcome for e in db.audit_list()]
     assert outs == ["errore", "ok"]
+
+
+def test_start_runs_docker_start_and_audits(tmp_path: Path) -> None:
+    db = db_of(tmp_path)
+    runner = FakeRunner({})
+    runner.responses = Auto()
+    r = actions.container_op(runner, db, [ctr("emby", state="exited")], "emby", "start")
+    assert r.ok and runner.calls == [["docker", "start", "emby"]]
+    entry = db.audit_list()[0]
+    assert entry.action == "start_container" and entry.outcome == "ok"
+
+
+def test_stop_runs_docker_stop_and_audits(tmp_path: Path) -> None:
+    db = db_of(tmp_path)
+    runner = FakeRunner({})
+    runner.responses = Auto()
+    assert actions.container_op(runner, db, [ctr("emby")], "emby", "stop").ok
+    assert runner.calls == [["docker", "stop", "emby"]]
+    assert db.audit_list()[0].action == "stop_container"
+
+
+def test_stop_already_stopped_is_409(tmp_path: Path) -> None:
+    runner = FakeRunner({})
+    with pytest.raises(ActionError) as e:
+        actions.container_op(runner, db_of(tmp_path), [ctr("a", state="exited")], "a", "stop")
+    assert e.value.status == 409 and "già fermo" in str(e.value) and runner.calls == []
+
+
+def test_start_already_running_is_409(tmp_path: Path) -> None:
+    runner = FakeRunner({})
+    with pytest.raises(ActionError) as e:
+        actions.container_op(runner, db_of(tmp_path), [ctr("a")], "a", "start")
+    assert e.value.status == 409 and "già acceso" in str(e.value) and runner.calls == []
+
+
+@pytest.mark.parametrize("op", ["start", "stop", "restart"])
+def test_op_on_excluded_container_is_409(tmp_path: Path, op) -> None:
+    runner = FakeRunner({})
+    with pytest.raises(ActionError) as e:
+        actions.container_op(runner, db_of(tmp_path), [ctr("varda", False)], "varda", op)
+    assert e.value.status == 409 and runner.calls == []
+
+
+def test_op_failure_and_missing_docker_are_audited_as_errors(tmp_path: Path) -> None:
+    db = db_of(tmp_path)
+    runner = FakeRunner({})
+    runner.responses = Auto(1)
+    assert not actions.container_op(runner, db, [ctr("a")], "a", "stop").ok
+    runner2 = FakeRunner({("docker", "stop", "a"): ToolMissing("docker")})
+    assert not actions.container_op(runner2, db, [ctr("a")], "a", "stop").ok
+    assert [e.outcome for e in db.audit_list()] == ["errore", "errore"]
+
+
+def test_project_op_uses_project_directory(tmp_path: Path) -> None:
+    db = db_of(tmp_path)
+    runner = FakeRunner({})
+    runner.responses = Auto()
+    cs = [ctr("emby", project="emby", project_dir="/home/x/docker/emby")]
+    r = actions.project_op(runner, db, cs, CFG, "emby", "stop")
+    assert r.ok
+    assert runner.calls == [
+        ["docker", "compose", "--project-directory", "/home/x/docker/emby", "stop"]
+    ]
+    entry = db.audit_list()[0]
+    assert entry.action == "project_stop" and entry.params == {"project": "emby"}
+
+
+def test_project_without_dir_is_404(tmp_path: Path) -> None:
+    runner = FakeRunner({})
+    with pytest.raises(ActionError) as e:
+        actions.project_op(runner, db_of(tmp_path), [ctr("a", project="p")], CFG, "p", "start")
+    assert e.value.status == 404 and "sconosciuto o escluso" in str(e.value)
+    assert runner.calls == []
+
+
+def test_project_excluded_is_404(tmp_path: Path) -> None:
+    runner = FakeRunner({})
+    cs = [ctr("varda", project="varda", project_dir="/x")]
+    with pytest.raises(ActionError) as e:
+        actions.project_op(runner, db_of(tmp_path), cs, CFG, "varda", "stop")
+    assert e.value.status == 404 and runner.calls == []
 
 
 def test_reboot_scheduled_with_delay(tmp_path: Path) -> None:

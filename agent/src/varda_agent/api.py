@@ -4,12 +4,12 @@ import asyncio
 import logging
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
-from typing import Annotated, Literal, TypeVar
+from typing import Annotated, Literal, TypeVar, cast, get_args
 
 from fastapi import Body, FastAPI, Path, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from varda_agent import loops
@@ -18,14 +18,17 @@ from varda_agent.overview import Overview, build_overview
 from varda_azioni import actions, firewall
 from varda_azioni.containers import (
     Container,
+    ContainerLogs,
+    LogLines,
     compose_projects,
     list_containers,
+    read_logs,
     update_targets,
 )
 from varda_azioni.downloads import MagnetRequest
 from varda_azioni.firewall import Pending, Preview
 from varda_azioni.jobs import Job
-from varda_azioni.models import ActionError, ActionResult, AuditEntry
+from varda_azioni.models import CONTAINER_NAME_PATTERN, ActionError, ActionResult, AuditEntry
 from varda_azioni.runner import CommandTimeout, ToolMissing
 
 logger = logging.getLogger(__name__)
@@ -36,6 +39,7 @@ RANGES: dict[str, tuple[int, int]] = {  # finestra, secchio (s)
     "7d": (7 * 24 * 3600, 1800),
     "30d": (30 * 24 * 3600, 3600),
 }
+PROJECT_NAME_PATTERN = r"^[a-z0-9][a-z0-9_-]{0,63}$"  # nomi di progetto compose
 METRIC_PATTERN = r"^[a-z0-9:_-]{1,64}$"
 _HTTP_IT = {404: "non trovato", 405: "metodo non consentito"}
 
@@ -50,6 +54,20 @@ class RestartRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     name: str
+
+
+class ContainerOpRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(pattern=CONTAINER_NAME_PATTERN)
+    op: actions.ContainerOp
+
+
+class ProjectOpRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    project: str = Field(pattern=PROJECT_NAME_PATTERN)
+    op: actions.ContainerOp
 
 
 def _validation_detail(exc: RequestValidationError) -> str:
@@ -124,6 +142,24 @@ def create_app(deps: Deps) -> FastAPI:
 
     # --- lettura -----------------------------------------------------------------------
 
+    @app.get("/containers/logs")
+    async def container_logs(
+        name: Annotated[str, Query(pattern=CONTAINER_NAME_PATTERN)],
+        lines: Annotated[int, Query(json_schema_extra={"enum": [100, 500]})],
+    ) -> ContainerLogs:
+        # i parametri di query arrivano come testo: Literal[100, 500] non li accetta
+        if lines not in get_args(LogLines):
+            raise ActionError(400, "richiesta non valida: 'lines' deve essere 100 o 500")
+
+        def run() -> ContainerLogs:
+            containers = containers_or_503()
+            try:
+                return read_logs(deps.runner, containers, name, cast(LogLines, lines))
+            except (ToolMissing, CommandTimeout) as e:
+                raise ActionError(503, "Docker non raggiungibile") from e
+
+        return await asyncio.to_thread(run)
+
     @app.get("/overview")
     async def overview() -> Overview:
         return await build_overview(deps)
@@ -195,6 +231,22 @@ def create_app(deps: Deps) -> FastAPI:
     async def container_restart(req: RestartRequest) -> ActionResult:
         return await locked(
             lambda: actions.restart_container(deps.runner, deps.db, containers_or_503(), req.name)
+        )
+
+    @app.post("/actions/container")
+    async def container_action(req: ContainerOpRequest) -> ActionResult:
+        return await locked(
+            lambda: actions.container_op(
+                deps.runner, deps.db, containers_or_503(), req.name, req.op
+            )
+        )
+
+    @app.post("/actions/project")
+    async def project_action(req: ProjectOpRequest) -> ActionResult:
+        return await locked(
+            lambda: actions.project_op(
+                deps.runner, deps.db, containers_or_503(), deps.cfg, req.project, req.op
+            )
         )
 
     @app.post("/actions/reboot")
