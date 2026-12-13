@@ -133,6 +133,10 @@ def _scan_section(path: Path) -> list[LibraryItem]:
     return items
 
 
+def _under(path: Path, root: Path) -> bool:
+    return path == root or root in path.parents
+
+
 def _space(cfg: Config, sections: dict[str, list[LibraryItem]], statvfs: Statvfs) -> LibrarySpace:
     total = free = 0
     try:
@@ -151,10 +155,20 @@ def _space(cfg: Config, sections: dict[str, list[LibraryItem]], statvfs: Statvfs
     )
 
 
-def scan(cfg: Config, statvfs: Statvfs = os.statvfs) -> Library:
+def scan(
+    cfg: Config,
+    statvfs: Statvfs = os.statvfs,
+    is_mount: Callable[[Path], bool] = os.path.ismount,
+) -> Library:
     sections: dict[str, list[LibraryItem]] = {}
     errors: dict[str, str] = {}
+    media = Path(cfg.media_mount)
+    unmounted = not is_mount(media)
     for key, section in cfg.library.items():
+        if unmounted and _under(section.path, media):
+            errors[key] = f"disco non montato: {media}"
+            sections[key] = []
+            continue
         if not section.path.is_dir():
             errors[key] = f"cartella non trovata: {section.path}"
             sections[key] = []
@@ -164,9 +178,18 @@ def scan(cfg: Config, statvfs: Statvfs = os.statvfs) -> Library:
         except OSError as e:
             errors[key] = f"cartella non leggibile: {section.path} ({e.strerror or e})"
             sections[key] = []
+    if unmounted:
+        # niente numeri dal disco di sistema al posto di quelli della chiavetta
+        space = LibrarySpace(sections={}, downloads_bytes=None, free_bytes=0, total_bytes=0)
+        if not _under(cfg.downloads_path, media):
+            space.downloads_bytes = (
+                tree_size(cfg.downloads_path) if cfg.downloads_path.is_dir() else None
+            )
+    else:
+        space = _space(cfg, sections, statvfs)
     return Library(
         sections=sections,
-        space=_space(cfg, sections, statvfs),
+        space=space,
         computed_at=None,  # lo imposta la cache
         refreshing=False,
         errors=errors,

@@ -31,6 +31,8 @@ LOCK_WAIT_S = 90.0
 QBIT_MISSING = "credenziali qBittorrent mancanti"
 LIBRARY_TTL_S = 600
 LIBRARY_WAIT_S = 5.0
+LIBRARY_RETRY_S = 60  # attesa minima dopo una scansione fallita
+LIBRARY_SCAN_FAILED = "scansione della libreria non riuscita"
 
 
 class QbitCredentialsMissing(Exception):
@@ -68,6 +70,7 @@ class LibraryCache:
     computed_at: float = 0.0
     busy: threading.Lock = field(default_factory=threading.Lock)
     done: threading.Event | None = None  # scatta a fine del ricalcolo in corso
+    failed_at: float | None = None  # ultima scansione fallita (None = l'ultima è riuscita)
 
 
 def _empty_library() -> Library:
@@ -96,9 +99,9 @@ class Deps:
     cache: UpdatesCache = field(default_factory=UpdatesCache)
     mounts: MountsCache = field(default_factory=MountsCache)
     library_cache: LibraryCache = field(default_factory=LibraryCache)
-    library_scan: Callable[[Config, Callable[[Path], os.statvfs_result]], Library] = (
-        library_mod.scan
-    )
+    library_scan: Callable[
+        [Config, Callable[[Path], os.statvfs_result], Callable[[Path], bool]], Library
+    ] = library_mod.scan
     library_wait_s: float = LIBRARY_WAIT_S
     jobs: JobRunner = field(init=False)
 
@@ -115,6 +118,8 @@ class Deps:
         c = self.library_cache
         if not force and c.value is not None and self.clock() - c.computed_at < LIBRARY_TTL_S:
             return c.value
+        if not force and c.failed_at is not None and self.clock() - c.failed_at < LIBRARY_RETRY_S:
+            return self._library_answer(refreshing=False)
         if c.busy.acquire(blocking=False):
             done = c.done = threading.Event()
             threading.Thread(target=self._refresh_library, args=(done,), daemon=True).start()
@@ -122,26 +127,27 @@ class Deps:
             done = c.done
         if done is not None:
             done.wait(self.library_wait_s)
-        value = c.value
-        if done is not None and done.is_set():
-            return (
-                value
-                if value is not None
-                else _empty_library().model_copy(update={"refreshing": False})
-            )
-        if value is None:
-            return _empty_library()
-        return value.model_copy(update={"refreshing": True})
+        return self._library_answer(refreshing=not (done is not None and done.is_set()))
+
+    def _library_answer(self, refreshing: bool) -> Library:
+        c = self.library_cache
+        lib = c.value if c.value is not None else _empty_library()
+        update: dict[str, object] = {"refreshing": refreshing}
+        if c.failed_at is not None and not refreshing:
+            update["errors"] = {**lib.errors, "_scan": LIBRARY_SCAN_FAILED}
+        return lib.model_copy(update=update)
 
     def _refresh_library(self, done: threading.Event) -> None:
         c = self.library_cache
         try:
             started = self.clock()
-            lib = self.library_scan(self.cfg, self.statvfs)
+            lib = self.library_scan(self.cfg, self.statvfs, self.is_mount)
             c.value = lib.model_copy(update={"computed_at": started, "refreshing": False})
             c.computed_at = started
+            c.failed_at = None
         except Exception:
             logger.exception("scansione della libreria non riuscita")
+            c.failed_at = self.clock()
         finally:
             done.set()
             c.busy.release()

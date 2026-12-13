@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from varda_agent.deps import LIBRARY_TTL_S, Deps
+from varda_agent.deps import LIBRARY_RETRY_S, LIBRARY_TTL_S, Deps
 from varda_agent.fake import build_fake_deps
 from varda_azioni import library
 from varda_azioni.config import Config, LibrarySection, load_config
@@ -38,6 +38,10 @@ def make_cfg(tmp_path: Path, example_config_path: Path) -> Config:
     )
 
 
+def mounted(_path: Path) -> bool:
+    return True
+
+
 def fake_statvfs(_path: Path) -> os.statvfs_result:
     return os.statvfs_result((4096, 4096, 1000, 400, 300, 0, 0, 0, 0, 255))
 
@@ -50,7 +54,7 @@ def test_scan_lists_direct_children_newest_first(tmp_path: Path, example_config_
     (tmp_path / "tv").mkdir()
     os.utime(tmp_path / "movies" / "Vecchio", (1000, 1000))
     os.utime(tmp_path / "movies" / "Nuovo", (3000, 3000))
-    lib = library.scan(cfg, fake_statvfs)
+    lib = library.scan(cfg, fake_statvfs, mounted)
     items = lib.sections["film"]
     assert [i.name for i in items] == ["Nuovo", "Singolo.mkv", "Vecchio"]
     nuovo, singolo, _ = items
@@ -70,7 +74,7 @@ def test_scan_series_has_seasons_and_loose_bytes(tmp_path: Path, example_config_
     write(serie / "Season 2" / "e1.mkv", 4000)
     write(serie / "poster.jpg", 300)
     (tmp_path / "movies").mkdir()
-    lib = library.scan(cfg, fake_statvfs)
+    lib = library.scan(cfg, fake_statvfs, mounted)
     (item,) = lib.sections["serie"]
     assert [s.name for s in item.seasons] == ["Season 1", "Season 2"]
     assert item.seasons[0].size_bytes == library.tree_size(serie / "Season 1")
@@ -99,7 +103,7 @@ def test_scan_skips_symlinked_children(tmp_path: Path, example_config_path: Path
     write(tmp_path / "movies" / "Vero" / "a.mkv", 10)
     (tmp_path / "movies" / "Collegamento").symlink_to(outside)
     (tmp_path / "tv").mkdir()
-    lib = library.scan(cfg, fake_statvfs)
+    lib = library.scan(cfg, fake_statvfs, mounted)
     assert [i.name for i in lib.sections["film"]] == ["Vero"]
 
 
@@ -108,7 +112,7 @@ def test_scan_space(tmp_path: Path, example_config_path: Path):
     write(tmp_path / "movies" / "F" / "f.mkv", 5000)
     (tmp_path / "tv").mkdir()
     write(tmp_path / "download" / "d.part", 7000)
-    lib = library.scan(cfg, fake_statvfs)
+    lib = library.scan(cfg, fake_statvfs, mounted)
     assert lib.space.total_bytes == 1000 * 4096
     assert lib.space.free_bytes == 300 * 4096  # f_bavail, come df
     assert lib.space.downloads_bytes == library.tree_size(tmp_path / "download")
@@ -116,13 +120,13 @@ def test_scan_space(tmp_path: Path, example_config_path: Path):
     assert lib.space.sections["serie"] == 0
     (tmp_path / "download" / "d.part").unlink()
     (tmp_path / "download").rmdir()
-    assert library.scan(cfg, fake_statvfs).space.downloads_bytes is None
+    assert library.scan(cfg, fake_statvfs, mounted).space.downloads_bytes is None
 
 
 def test_missing_section_goes_in_errors(tmp_path: Path, example_config_path: Path):
     cfg = make_cfg(tmp_path, example_config_path)
     write(tmp_path / "movies" / "F" / "f.mkv", 10)
-    lib = library.scan(cfg, fake_statvfs)
+    lib = library.scan(cfg, fake_statvfs, mounted)
     assert lib.errors == {"serie": f"cartella non trovata: {tmp_path / 'tv'}"}
     assert [i.name for i in lib.sections["film"]] == ["F"]
     assert lib.sections["serie"] == []
@@ -147,7 +151,7 @@ def lib_marker(n: int) -> Library:
 def test_library_uses_cache_within_ttl(deps: Deps):
     calls: list[int] = []
 
-    def scan(cfg, statvfs):
+    def scan(cfg, statvfs, is_mount):
         calls.append(1)
         return lib_marker(len(calls))
 
@@ -167,7 +171,7 @@ def test_library_returns_stale_while_refreshing(deps: Deps):
     gate = threading.Event()
     calls: list[int] = []
 
-    def scan(cfg, statvfs):
+    def scan(cfg, statvfs, is_mount):
         calls.append(1)
         if len(calls) > 1:
             assert gate.wait(10)
@@ -191,7 +195,7 @@ def test_library_returns_stale_while_refreshing(deps: Deps):
 def test_library_first_call_slow_is_empty_and_refreshing(deps: Deps):
     gate = threading.Event()
 
-    def scan(cfg, statvfs):
+    def scan(cfg, statvfs, is_mount):
         assert gate.wait(10)
         return lib_marker(7)
 
@@ -205,7 +209,7 @@ def test_library_first_call_slow_is_empty_and_refreshing(deps: Deps):
 def test_library_refresh_does_not_hold_agent_lock(deps: Deps):
     seen: list[bool] = []
 
-    def scan(cfg, statvfs):
+    def scan(cfg, statvfs, is_mount):
         seen.append(deps.lock.locked())
         return lib_marker(1)
 
@@ -217,7 +221,7 @@ def test_library_refresh_does_not_hold_agent_lock(deps: Deps):
 def test_library_scan_failure_keeps_previous_value(deps: Deps):
     results: list = [lib_marker(1), RuntimeError("disco scollegato")]
 
-    def scan(cfg, statvfs):
+    def scan(cfg, statvfs, is_mount):
         r = results.pop(0)
         if isinstance(r, Exception):
             raise r
@@ -228,3 +232,71 @@ def test_library_scan_failure_keeps_previous_value(deps: Deps):
     deps.clock = lambda: NOW + LIBRARY_TTL_S + 1
     again = deps.library()
     assert again.space.free_bytes == 1 and again.computed_at == NOW
+
+
+def test_unmounted_media_mount_reports_error(tmp_path: Path, example_config_path: Path):
+    cfg = make_cfg(tmp_path, example_config_path)
+    mount = tmp_path / "usb"
+    cfg = cfg.model_copy(
+        update={
+            "media_mount": str(mount),
+            "library": {
+                "film": LibrarySection(path=mount / "movies", qbit_category="film"),
+                "serie": LibrarySection(path=mount / "tv", qbit_category="serie"),
+            },
+            "downloads_path": mount / "download",
+        }
+    )
+    write(mount / "movies" / "F" / "f.mkv", 100)  # cartella sul disco di sistema
+    lib = library.scan(cfg, fake_statvfs, lambda p: False)
+    assert lib.errors == {
+        "film": f"disco non montato: {mount}",
+        "serie": f"disco non montato: {mount}",
+    }
+    assert lib.sections == {"film": [], "serie": []}
+    assert lib.space.sections == {} and lib.space.downloads_bytes is None
+    assert lib.space.free_bytes == 0 and lib.space.total_bytes == 0
+    mounted = library.scan(cfg, fake_statvfs, lambda p: True)
+    assert [i.name for i in mounted.sections["film"]] == ["F"]
+    assert mounted.space.total_bytes == 1000 * 4096
+
+
+def test_failed_scan_is_reported(deps: Deps):
+    def scan(cfg, statvfs, is_mount):
+        raise RuntimeError("disco scollegato")
+
+    deps.library_scan = scan
+    first = deps.library()
+    assert first.refreshing is False
+    assert first.errors == {"_scan": "scansione della libreria non riuscita"}
+    results: list = [lib_marker(1), RuntimeError("x")]
+
+    def scan2(cfg, statvfs, is_mount):
+        r = results.pop(0)
+        if isinstance(r, Exception):
+            raise r
+        return r
+
+    deps.library_scan = scan2
+    assert deps.library(force=True).errors == {}
+    deps.clock = lambda: NOW + LIBRARY_TTL_S + 1
+    again = deps.library()  # dato precedente più l'errore
+    assert again.space.free_bytes == 1 and again.refreshing is False
+    assert again.errors == {"_scan": "scansione della libreria non riuscita"}
+
+
+def test_failed_scan_backs_off(deps: Deps):
+    calls: list[int] = []
+
+    def scan(cfg, statvfs, is_mount):
+        calls.append(1)
+        raise RuntimeError("disco scollegato")
+
+    deps.library_scan = scan
+    deps.library()
+    deps.clock = lambda: NOW + LIBRARY_RETRY_S - 1
+    deps.library()
+    assert len(calls) == 1
+    deps.clock = lambda: NOW + LIBRARY_RETRY_S
+    assert "_scan" in deps.library().errors
+    assert len(calls) == 2
