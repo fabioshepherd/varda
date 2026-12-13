@@ -384,6 +384,25 @@ def test_resolve_rejects_dangling_symlink_child(tcfg: Config, tmp_path: Path) ->
     assert e.value.status == 409
 
 
+def test_resolve_rejects_realpath_outside_parent(
+    tcfg: Config, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Il bersaglio non è un collegamento ma il suo realpath esce dalla radice (ad esempio
+    un componente cambiato fra lstat e realpath): 409."""
+    write(tmp_path / "movies" / "Film" / "f.mkv", 1)
+    real = os.path.realpath
+
+    def fake_realpath(p, *a, **kw):
+        if Path(p) == tmp_path / "movies" / "Film":
+            return str(tmp_path / "fuori" / "Film")
+        return real(p, *a, **kw)
+
+    monkeypatch.setattr(library.os.path, "realpath", fake_realpath)
+    with pytest.raises(ActionError, match="percorso fuori dalla cartella prevista") as e:
+        library.resolve_target(tcfg, target(name="Film"))
+    assert e.value.status == 409
+
+
 def test_resolve_symlinked_root_is_fine(tcfg: Config, tmp_path: Path) -> None:
     real = tmp_path / "reale"
     write(real / "Film" / "f.mkv", 1)
