@@ -216,6 +216,15 @@ class Db:
             con.executemany("DELETE FROM probe_cache WHERE path = ?", gone)
         return len(gone)
 
+    def forget_probes_under(self, path: Path) -> int:
+        """Toglie dalla cache `path` e tutto ciò che sta sotto (dopo una cancellazione).
+        Confronto per componenti di percorso, mai per prefisso di testo né `LIKE`."""
+        with self._conn() as con:
+            known = [r[0] for r in con.execute("SELECT path FROM probe_cache").fetchall()]
+            gone = [(p,) for p in known if Path(p).is_relative_to(path)]
+            con.executemany("DELETE FROM probe_cache WHERE path = ?", gone)
+        return len(gone)
+
     def prune(self, now: int, retention_days: int) -> int:
         cutoff = now - retention_days * DAY_S
         with self._conn() as con:

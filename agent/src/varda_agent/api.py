@@ -258,7 +258,14 @@ def create_app(deps: Deps) -> FastAPI:
         def run() -> ActionResult:
             client = qbit_for(req.section)
             try:
-                return library_delete.delete(deps.cfg, client, deps.db, target, req.torrents)
+                return library_delete.delete(
+                    deps.cfg,
+                    client,
+                    deps.db,
+                    target,
+                    req.torrents,
+                    on_removed=deps.db.forget_probes_under,
+                )
             finally:
                 if client is not None:
                     client.close()

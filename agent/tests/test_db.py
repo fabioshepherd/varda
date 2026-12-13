@@ -129,6 +129,21 @@ def test_prune_probes_keeps_only_existing(tmp_path: Path) -> None:
     assert sorted(r.path for r in db.list_probes()) == ["/a.mkv", "/c.mkv"]
 
 
+def test_forget_probes_under_compares_path_components(tmp_path: Path) -> None:
+    db = make(tmp_path)
+    for p in (
+        "/m/Film/a.mkv", "/m/Film/sub/b.mkv", "/m/Film 2/c.mkv", "/m/Film_x/d.mkv",
+        "/m/Filmato.mkv", "/m/Altro/Film/e.mkv", "/m/100%/f.mkv",
+    ):  # fmt: skip
+        db.put_probe(p, 1, 1, _probe())
+    assert db.forget_probes_under(Path("/m/Film")) == 2
+    assert db.forget_probes_under(Path("/m/100%")) == 1  # niente caratteri jolly
+    assert sorted(r.path for r in db.list_probes()) == [
+        "/m/Altro/Film/e.mkv", "/m/Film 2/c.mkv", "/m/Film_x/d.mkv", "/m/Filmato.mkv",
+    ]  # fmt: skip
+    assert db.forget_probes_under(Path("/m/Filmato.mkv")) == 1  # un file singolo
+
+
 def test_meta_get_set(tmp_path: Path) -> None:
     db = make(tmp_path)
     assert db.get_meta("recode_day") is None

@@ -434,3 +434,23 @@ def test_remove_item_refuses_target_swapped_after_last_check(
     assert e.value.status == 409
     assert (precious / "non-toccare.txt").exists() and folder.is_symlink()
     assert db.audit_list(1)[0].outcome == "errore"
+
+
+def test_delete_calls_on_removed_only_after_success(cfg: Config, tmp_path: Path, db: Db) -> None:
+    write(tmp_path / "altro" / "X" / "f.bin")
+    seen: list[Path] = []
+    with pytest.raises(ActionError):
+        library_delete.delete(cfg, None, db, T("altro", "X"), [H1], on_removed=seen.append)
+    assert seen == []
+    res = library_delete.delete(cfg, None, db, T("altro", "X"), [], on_removed=seen.append)
+    assert res.ok is True and seen == [tmp_path / "altro" / "X"]
+
+
+def test_delete_on_removed_failure_keeps_ok(cfg: Config, tmp_path: Path, db: Db) -> None:
+    write(tmp_path / "altro" / "X" / "f.bin")
+
+    def boom(_path: Path) -> None:
+        raise RuntimeError("database bloccato")
+
+    res = library_delete.delete(cfg, None, db, T("altro", "X"), [], on_removed=boom)
+    assert res.ok is True and db.audit_list(1)[0].outcome == "ok"

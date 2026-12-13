@@ -170,10 +170,12 @@ def delete(
     db: AuditLog,
     target: LibraryTarget,
     expected_hashes: list[str],
+    on_removed: Callable[[Path], None] | None = None,
 ) -> ActionResult:
     """Ricalcola bersaglio e torrent; se i torrent non sono quelli confermati 409 e nulla
     toccato. Poi toglie i torrent (senza file) e solo dopo cancella. Da chiamare sotto
-    `locked()`."""
+    `locked()`. `on_removed(percorso)` dopo una cancellazione riuscita (cache di ffprobe):
+    un suo errore finisce solo nel log."""
     path = resolve_target(cfg, target)
     expected = sorted({h.lower() for h in expected_hashes})
     params: dict = {
@@ -210,5 +212,10 @@ def delete(
             audit_id=audit_id,
         )
     audit_id = db.audit(ACTION, params, "ok")
+    if on_removed is not None:
+        try:
+            on_removed(path)
+        except Exception:
+            logger.exception("pulizia dopo la cancellazione non riuscita: %s", path)
     label = f"{target.name} / {target.season}" if target.season else target.name
     return ActionResult(ok=True, message=f"Cancellato: {label}", audit_id=audit_id)
