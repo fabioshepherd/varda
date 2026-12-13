@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
-import type { AptStatus, ImageStatus } from "../api/types";
+import type { AptStatus, ImageStatus, SystemStatus } from "../api/types";
 import { aptJobRunning, imagesJobRunning, overview, overviewWith, rebootResult } from "../test/fixtures";
 import { JOB_STORAGE_KEY } from "../components/JobLog";
 import { recordPost, serveJob, serveOverview } from "../test/handlers";
@@ -14,6 +14,8 @@ const apt = overview.apt as AptStatus;
 const images = overview.images as ImageStatus[];
 const noAptUpdates = { ...apt, packages: [], touches_docker: [] };
 const noImageUpdates = images.map((i) => ({ ...i, update_available: false }));
+const system = overview.system as SystemStatus;
+const noReboot = { ...system, reboot_required: null };
 
 /** Gli Alert non hanno `role="alert"` (non sono urgenti): si trovano dal titolo. */
 const alertOf = (el: HTMLElement) => el.closest(".alert") as HTMLElement;
@@ -28,7 +30,8 @@ describe("UpdatesCard", () => {
     const c = await card();
     const aptAlert = alertOf(await within(c).findByText("4 pacchetti apt da aggiornare"));
     const imgAlert = alertOf(within(c).getByText("1 immagine aggiornabile"));
-    expect(c.querySelectorAll(".alert")).toHaveLength(2);
+    // l'agente finto chiede il riavvio per dbus, come oggi la Pi
+    expect(c.querySelectorAll(".alert")).toHaveLength(3);
     expect(aptAlert).toHaveTextContent("docker-ce tocca Docker: meglio tra un lotto di ricodifica e l'altro.");
     expect(aptAlert).toHaveClass("alert--warning");
     expect(within(aptAlert).getByRole("button", { name: "Aggiorna apt" })).toBeInTheDocument();
@@ -40,7 +43,7 @@ describe("UpdatesCard", () => {
   });
 
   it("is a single calm line when nothing needs updating", async () => {
-    serveOverview(overviewWith({ apt: noAptUpdates, images: noImageUpdates }));
+    serveOverview(overviewWith({ apt: noAptUpdates, images: noImageUpdates, system: noReboot }));
     renderWithClient(<UpdatesCard />);
     const c = await card();
     expect(await within(c).findByText("Tutto aggiornato")).toBeInTheDocument();
@@ -49,11 +52,53 @@ describe("UpdatesCard", () => {
   });
 
   it("says which side is up to date when only the other needs work", async () => {
-    serveOverview(overviewWith({ apt: noAptUpdates }));
+    serveOverview(overviewWith({ apt: noAptUpdates, system: noReboot }));
     renderWithClient(<UpdatesCard />);
     const c = await card();
     expect(await within(c).findByText("Pacchetti apt aggiornati")).toBeInTheDocument();
     expect(c.querySelectorAll(".alert")).toHaveLength(1);
+  });
+
+  it("asks for a reboot in an Alert, with the packages and the reboot button inside", async () => {
+    serveOverview(overviewWith({ system: { ...system, reboot_required: ["dbus", "libc6", "systemd"] } }));
+    renderWithClient(<UpdatesCard />);
+    const c = await card();
+    const alert = alertOf(await within(c).findByText("Riavvio necessario"));
+    expect(alert).toHaveClass("alert--warning");
+    expect(alert).not.toHaveAttribute("role", "alert");
+    expect(alert).toHaveTextContent("Per completare l'aggiornamento di dbus, libc6, systemd.");
+    expect(within(alert).getByRole("button", { name: "Riavvia la Pi" })).toBeInTheDocument();
+    // un solo "Riavvia la Pi": quello del blocco sparisce
+    expect(within(c).getAllByRole("button", { name: "Riavvia la Pi" })).toHaveLength(1);
+  });
+
+  it("reboot Alert without the list of packages", async () => {
+    serveOverview(overviewWith({ system: { ...system, reboot_required: [] } }));
+    renderWithClient(<UpdatesCard />);
+    const alert = alertOf(await screen.findByText("Riavvio necessario"));
+    expect(alert).toHaveTextContent("Per completare gli aggiornamenti.");
+  });
+
+  it("no reboot needed: no Alert, the block keeps its own reboot button", async () => {
+    serveOverview(overviewWith({ system: noReboot }));
+    renderWithClient(<UpdatesCard />);
+    const c = await card();
+    await within(c).findByText("4 pacchetti apt da aggiornare");
+    expect(within(c).queryByText("Riavvio necessario")).not.toBeInTheDocument();
+    const button = within(c).getByRole("button", { name: "Riavvia la Pi" });
+    expect(button.closest(".alert")).toBeNull();
+  });
+
+  it("the reboot button in the Alert asks for RIAVVIA like the other one", async () => {
+    const calls = recordPost("/actions/reboot", rebootResult);
+    renderWithClient(<UpdatesCard />);
+    const c = await card();
+    const alert = alertOf(await within(c).findByText("Riavvio necessario"));
+    await userEvent.click(within(alert).getByRole("button", { name: "Riavvia la Pi" }));
+    const dialog = await screen.findByRole("alertdialog", { name: "Riavviare la Pi?" });
+    await userEvent.type(within(dialog).getByRole("textbox", { name: /Scrivi RIAVVIA/ }), "RIAVVIA");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Riavvia" }));
+    await waitFor(() => expect(calls).toEqual([{}]));
   });
 
   it("explains when the agent has not checked yet", async () => {

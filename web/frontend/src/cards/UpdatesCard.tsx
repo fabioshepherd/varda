@@ -295,14 +295,17 @@ function ImagesUpdateButton({
   );
 }
 
-/** "Riavvia la Pi": pericoloso, conferma doppia scrivendo RIAVVIA. */
-function RebootButton() {
+/**
+ * "Riavvia la Pi": pericoloso, conferma doppia scrivendo RIAVVIA. Uno solo per volta: dentro
+ * l'Alert "Riavvio necessario" se la Pi lo chiede, altrimenti nelle `actions` del blocco.
+ */
+function RebootButton({ inAlert = false }: { inAlert?: boolean }) {
   const [confirming, setConfirming] = useState(false);
   const reboot = useApiMutation<ActionResult, Record<string, never>>("/actions/reboot");
   const jobs = useJobs();
   return (
     <>
-      <div className="ms-auto">
+      <div className={inAlert ? undefined : "ms-auto"}>
         <DisabledReason reason={jobs.busyReason}>
           <Button
             size="sm"
@@ -341,12 +344,34 @@ function RebootButton() {
   );
 }
 
+/** Debian ha creato /run/reboot-required: i pacchetti (senza doppioni) li elenca l'agente. */
+function RebootAlert({ packages }: { packages: string[] }) {
+  return (
+    <Alert status="warning">
+      <Alert.Indicator />
+      <Alert.Content>
+        <Alert.Title>Riavvio necessario</Alert.Title>
+        <Alert.Description>
+          {packages.length > 0
+            ? `Per completare l'aggiornamento di ${packages.join(", ")}.`
+            : "Per completare gli aggiornamenti."}
+        </Alert.Description>
+      </Alert.Content>
+      <AlertAction>
+        <RebootButton inAlert />
+      </AlertAction>
+    </Alert>
+  );
+}
+
 const skeleton = <Skeleton className="h-16 w-full rounded-3xl" />;
 
 export function UpdatesCard({ className }: { className?: string }) {
   const apt = useOverviewPart("apt");
   const images = useOverviewPart("images");
   const containers = useOverviewPart("containers");
+  const system = useOverviewPart("system");
+  const reboot = system.kind === "ready" ? system.value.reboot_required : null;
   const containerList = containers.kind === "ready" ? containers.value : [];
   const containersError =
     containers.kind === "unavailable" ? containers.error : containers.kind === "error" ? "Container non leggibili" : null;
@@ -356,9 +381,11 @@ export function UpdatesCard({ className }: { className?: string }) {
       title="Aggiornamenti"
       className={className}
       busy={apt.kind === "loading" || images.kind === "loading"}
-      actions={<RebootButton />}
+      // mentre la panoramica arriva nessun pulsante: potrebbe spostarsi subito dentro l'Alert
+      actions={system.kind !== "loading" && reboot === null ? <RebootButton /> : undefined}
     >
       <div className="flex flex-col gap-3">
+        {reboot !== null && <RebootAlert packages={reboot} />}
         <PartView part={apt} skeleton={skeleton} pending="Primo controllo dei pacchetti in corso.">
           {(value) => (value.packages.length > 0 ? <AptAlert apt={value} /> : null)}
         </PartView>

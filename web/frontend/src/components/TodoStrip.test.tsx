@@ -27,6 +27,14 @@ describe("TodoStrip", () => {
     expect(screen.queryByRole("region", { name: /da fare/i })).not.toBeInTheDocument();
   });
 
+  it("short labels for the reboot and RAM items", () => {
+    expect(shortTodoText({ id: "reboot-required", text: "Riavvio necessario dopo gli aggiornamenti (dbus, libc6…)" })).toBe(
+      "Riavvio necessario",
+    );
+    expect(shortTodoText({ id: "reboot-required", text: "Riavvio necessario dopo gli aggiornamenti" })).toBe("Riavvio necessario");
+    expect(shortTodoText({ id: "memory", text: "RAM quasi piena (92 %)" })).toBe("RAM quasi piena");
+  });
+
   it("colours items by level", async () => {
     serveOverview(
       overviewWith({

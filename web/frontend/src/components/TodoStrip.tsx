@@ -19,7 +19,8 @@ const HIGHLIGHT_MS = 1600;
  */
 export function shortTodoText(item: Pick<TodoItem, "id" | "text">): string {
   if (item.id.startsWith("qbit-setup:")) return "qBittorrent da configurare";
-  // "4 aggiornamenti apt (toccano Docker: …)", "3 accessi SSH falliti (24 h)": via la parentesi finale
+  if (item.id === "reboot-required") return "Riavvio necessario";
+  // "4 aggiornamenti apt (toccano Docker: …)", "RAM quasi piena (92 %)": via la parentesi finale
   return item.text.replace(/\s*\([^()]*\)$/, "");
 }
 
