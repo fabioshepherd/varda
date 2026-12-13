@@ -1,6 +1,7 @@
 """Storico campioni, registro azioni e IP visti (SQLite, modalità WAL)."""
 
 import json
+import logging
 import sqlite3
 import time
 from collections.abc import Callable, Iterator
@@ -8,8 +9,12 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Literal, get_args
 
+from pydantic import ValidationError
+
 from varda_azioni.models import AuditEntry, Outcome
 from varda_azioni.recode import Probe, ProbeRow
+
+logger = logging.getLogger(__name__)
 
 LOG_MAX_BYTES = 64 * 1024
 DAY_S = 86400
@@ -180,7 +185,10 @@ class Db:
             return None
         if row[0] is None:
             return "error"
-        return Probe.model_validate_json(row[0])
+        try:
+            return Probe.model_validate_json(row[0])
+        except ValidationError:
+            return None  # riga non più valida: si rianalizza e `put_probe` la sostituisce
 
     def put_probe(
         self, path: str, mtime: int, size: int, probe: Probe | None, error: str | None = None
@@ -197,16 +205,15 @@ class Db:
             rows = con.execute(
                 "SELECT path, mtime, size, probe, error FROM probe_cache ORDER BY path"
             ).fetchall()
-        return [
-            ProbeRow(
-                path=r[0],
-                mtime=r[1],
-                size=r[2],
-                probe=None if r[3] is None else Probe.model_validate_json(r[3]),
-                error=r[4],
-            )
-            for r in rows
-        ]
+        out: list[ProbeRow] = []
+        for path, mtime, size, probe, error in rows:
+            try:
+                parsed = None if probe is None else Probe.model_validate_json(probe)
+            except ValidationError:
+                logger.warning("cache di ffprobe: riga non valida per %s, saltata", path)
+                continue
+            out.append(ProbeRow(path=path, mtime=mtime, size=size, probe=parsed, error=error))
+        return out
 
     def prune_probes(self, existing: set[str]) -> int:
         """Toglie dalla cache i file che non ci sono più."""

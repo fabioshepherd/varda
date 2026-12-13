@@ -1,5 +1,8 @@
+import logging
 import sqlite3
 from pathlib import Path
+
+import pytest
 
 from varda_agent.db import Db
 
@@ -119,6 +122,26 @@ def test_probe_cache_hit_miss_and_error(tmp_path: Path) -> None:
     assert [(r.path, r.mtime, r.size, r.probe, r.error) for r in rows] == [
         ("/a.mkv", 7, 100, None, "ffprobe rc 1")
     ]
+
+
+@pytest.mark.parametrize("stored", ['{"codec": "h264"}', "non è json", '{"width": "x"}'])
+def test_invalid_stored_probe_is_a_miss(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, stored: str
+) -> None:
+    """Una riga che non è più un `Probe` valido (schema cambiato, file rovinato) non fa
+    cadere la rotta: `get_probe` la tratta come assente (si rianalizza), `list_probes`
+    la salta con un avviso."""
+    db = make(tmp_path)
+    db.put_probe("/a.mkv", 1, 1, _probe())
+    db.put_probe("/b.mkv", 1, 1, _probe())
+    with sqlite3.connect(tmp_path / "sub" / "h.db") as con:
+        con.execute("UPDATE probe_cache SET probe = ? WHERE path = ?", (stored, "/b.mkv"))
+    assert db.get_probe("/b.mkv", 1, 1) is None
+    assert db.get_probe("/a.mkv", 1, 1) == _probe()
+    with caplog.at_level(logging.WARNING, logger="varda_agent.db"):
+        rows = db.list_probes()
+    assert [r.path for r in rows] == ["/a.mkv"]
+    assert "/b.mkv" in caplog.text
 
 
 def test_prune_probes_keeps_only_existing(tmp_path: Path) -> None:
