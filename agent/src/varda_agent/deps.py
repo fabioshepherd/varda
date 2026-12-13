@@ -117,7 +117,8 @@ class Deps:
         `locked()`."""
         c = self.library_cache
         if not force and c.value is not None and self.clock() - c.computed_at < LIBRARY_TTL_S:
-            return c.value
+            # anche col dato ancora valido, una scansione forzata fallita si vede
+            return self._library_answer(refreshing=False)
         if not force and c.failed_at is not None and self.clock() - c.failed_at < LIBRARY_RETRY_S:
             return self._library_answer(refreshing=False)
         if c.busy.acquire(blocking=False):
@@ -128,6 +129,12 @@ class Deps:
         if done is not None:
             done.wait(self.library_wait_s)
         return self._library_answer(refreshing=not (done is not None and done.is_set()))
+
+    def refresh_library_soon(self) -> None:
+        """Dopo una cancellazione: il dato in cache non vale più (chi legge aspetta il
+        ricalcolo o riceve `refreshing=True`); il ricalcolo forzato parte in un thread."""
+        self.library_cache.computed_at = 0.0
+        threading.Thread(target=lambda: self.library(force=True), daemon=True).start()
 
     def _library_answer(self, refreshing: bool) -> Library:
         c = self.library_cache

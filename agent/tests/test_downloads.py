@@ -13,6 +13,7 @@ from varda_azioni.downloads import (
     QbitAuthError,
     QbitClient,
     QbitRejected,
+    TorrentLocation,
     missing_mounts,
     qbit_inspect_argv,
     setup_problems,
@@ -480,3 +481,43 @@ def test_login_rejections_raise_auth_error(status, text):
     client = QbitClient(BASE, "u", "p", transport=httpx.MockTransport(handler))
     with pytest.raises(QbitAuthError):
         client.torrents(now=NOW)
+
+
+# --- posizioni e rimozione dei torrent (libreria) --------------------------------------
+
+
+def test_locations_reads_content_path():
+    fake = FakeQbit(torrents=[row(hash=HEX40, name="Film", content_path="/movies/Film")])
+    got = client(fake).locations()
+    assert got == [TorrentLocation(hash=HEX40, name="Film", content_path="/movies/Film")]
+
+
+@pytest.mark.parametrize(
+    "bad", [{"hash": HEX40, "name": "x"}, {"hash": 1, "name": "x", "content_path": "/m"}, "x"]
+)
+def test_locations_malformed_row_fails_whole_call(bad):
+    # una riga illeggibile non si salta: si cancellerebbe una cartella ancora condivisa
+    with pytest.raises(RuntimeError):
+        client(FakeQbit(torrents=[bad])).locations()
+
+
+def test_delete_torrents_sends_hashes_without_files():
+    fake = FakeQbit()
+    client(fake).delete_torrents([HEX40, "B" * 40])
+    req = fake.requests[-1]
+    assert req.url.path == "/api/v2/torrents/delete" and req.method == "POST"
+    assert fake.form(req) == {"hashes": f"{HEX40}|{'B' * 40}", "deleteFiles": "false"}
+
+
+@pytest.mark.parametrize("bad", [["all"], [HEX40 + "|" + HEX40], ["a" * 39], [HEX64], [""]])
+def test_delete_torrents_rejects_bad_hashes(bad):
+    fake = FakeQbit()
+    with pytest.raises(ValueError):
+        client(fake).delete_torrents(bad)
+    assert fake.requests == []
+
+
+def test_delete_torrents_empty_list_sends_nothing():
+    fake = FakeQbit()
+    client(fake).delete_torrents([])
+    assert fake.requests == []

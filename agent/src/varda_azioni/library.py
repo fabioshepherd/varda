@@ -249,6 +249,10 @@ def resolve_target(cfg: Config, t: LibraryTarget) -> Path:
     item = _checked_child(section.path, t.name, "nome")
     if t.season is None:
         return item
-    if not stat.S_ISDIR(os.lstat(item).st_mode):
+    try:
+        is_dir = stat.S_ISDIR(os.lstat(item).st_mode)
+    except OSError:  # sparita fra un controllo e l'altro
+        raise ActionError(404, "non trovato") from None
+    if not is_dir:
         raise ActionError(400, "la stagione si indica solo per una cartella")
     return _checked_child(item, t.season, "nome della stagione")

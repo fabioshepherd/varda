@@ -140,6 +140,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/actions/library/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Library Preview
+         * @description Lettura: niente lucchetto né registro.
+         */
+        post: operations["library_preview_actions_library_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/actions/library/delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Library Delete Route */
+        post: operations["library_delete_route_actions_library_delete_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/actions/apt-upgrade": {
         parameters: {
             query?: never;
@@ -441,6 +478,19 @@ export interface components {
              */
             op: "start" | "stop" | "restart";
         };
+        /** DeletePreview */
+        DeletePreview: {
+            /** Section */
+            section: string;
+            /** Name */
+            name: string;
+            /** Season */
+            season: string | null;
+            /** Size Bytes */
+            size_bytes: number;
+            /** Torrents */
+            torrents: components["schemas"]["InvolvedTorrent"][];
+        };
         /** DiskUsage */
         DiskUsage: {
             /** Path */
@@ -496,6 +546,15 @@ export interface components {
             /** Project */
             project?: string | null;
         };
+        /** InvolvedTorrent */
+        InvolvedTorrent: {
+            /** Hash */
+            hash: string;
+            /** Name */
+            name: string;
+            /** Covers More */
+            covers_more: boolean;
+        };
         /** Job */
         Job: {
             /** Id */
@@ -545,6 +604,20 @@ export interface components {
                 [key: string]: string;
             };
         };
+        /**
+         * LibraryDeleteRequest
+         * @description Bersaglio più i torrent mostrati nella conferma (`extra="forbid"` ereditato).
+         */
+        LibraryDeleteRequest: {
+            /** Section */
+            section: string;
+            /** Name */
+            name: string;
+            /** Season */
+            season?: string | null;
+            /** Torrents */
+            torrents: string[];
+        };
         /** LibraryItem */
         LibraryItem: {
             /** Name */
@@ -578,6 +651,18 @@ export interface components {
             free_bytes: number;
             /** Total Bytes */
             total_bytes: number;
+        };
+        /**
+         * LibraryTarget
+         * @description Bersaglio di un'azione sulla libreria: mai un percorso, solo chiavi e nomi.
+         */
+        LibraryTarget: {
+            /** Section */
+            section: string;
+            /** Name */
+            name: string;
+            /** Season */
+            season?: string | null;
         };
         /** Listener */
         Listener: {
@@ -1158,6 +1243,72 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["MagnetRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActionResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    library_preview_actions_library_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LibraryTarget"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeletePreview"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    library_delete_route_actions_library_delete_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LibraryDeleteRequest"];
             };
         };
         responses: {

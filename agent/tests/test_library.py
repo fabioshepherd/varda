@@ -427,3 +427,31 @@ def test_resolve_season_of_a_file_is_400(tcfg: Config, tmp_path: Path) -> None:
     with pytest.raises(ActionError, match="la stagione si indica solo per una cartella") as e:
         library.resolve_target(tcfg, target(name="film.mkv", season="S01"))
     assert e.value.status == 400
+
+
+def test_resolve_series_vanishing_between_checks_is_404(
+    tcfg: Config, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # la serie sparisce fra il primo controllo e quello "stagione di un file"
+    monkeypatch.setattr(library, "_checked_child", lambda parent, name, what: parent / "sparita")
+    with pytest.raises(ActionError) as e:
+        library.resolve_target(tcfg, target("serie", "Serie", "S01"))
+    assert e.value.status == 404
+
+
+def test_failed_forced_scan_is_reported_on_cache_hits(deps: Deps):
+    results: list = [lib_marker(1), RuntimeError("disco scollegato")]
+
+    def scan(cfg, statvfs, is_mount):
+        r = results.pop(0)
+        if isinstance(r, Exception):
+            raise r
+        return r
+
+    deps.library_scan = scan
+    assert deps.library().errors == {}
+    forced = deps.library(force=True)  # fallisce col dato ancora entro il TTL
+    assert forced.errors == {"_scan": "scansione della libreria non riuscita"}
+    cached = deps.library()
+    assert cached.space.free_bytes == 1
+    assert cached.errors == {"_scan": "scansione della libreria non riuscita"}
