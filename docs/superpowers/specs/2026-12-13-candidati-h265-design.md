@@ -43,14 +43,14 @@ H.264 (White Lotus S01–S03 89 → 26 GB, Ted Lasso 90 → 43 GB). La scala di 
 - `video_dopo` = max(`video_attuale` × (1 − 0,65), `pavimento_mbps` × durata), con il pavimento scalato
   sui pixel rispetto al 1080p.
 - `risparmio` = `video_attuale` − `video_dopo`; audio e sottotitoli restano invariati.
-- In `config.toml`, sezione `[ricodifica]`: `riduzione = 0.65`, `pavimento_1080p_mbps = 2.0`,
-  `soglia_minima = 0.10`. I valori iniziali sono [C]: il pavimento si tara al primo giro sulla Pi
+- In `config.toml`: `recode_reduction = 0.65`, `recode_floor_1080p_mbps = 2.0`,
+  `recode_min_saving = 0.10`. I valori iniziali sono [C]: il pavimento si tara al primo giro sulla Pi
   guardando i bitrate video dei file che Fabio ha già ricodificato (tutta la serie White Lotus).
 
 **Raccolta dei dati** [C]:
 - `ffprobe` installato sull'host da `install.sh`; argv fisso
   (`ffprobe -v error -print_format json -show_streams -show_format <percorso>`), percorso sotto le
-  cartelle Film e Serie configurate, `realpath` controllato, niente collegamenti che escono, timeout.
+  cartelle di `[library]` (vedi `2026-12-13-secondo-giro-design.md` §4.3), `realpath` controllato, niente collegamenti che escono, timeout.
 - Cache in SQLite (percorso, mtime, dimensione → risultato): si analizzano solo i file nuovi o cambiati.
   Un file ricodificato e rimesso al suo posto cambia mtime e dimensione, quindi esce da solo dall'elenco.
 - Giro in background **una volta al giorno di notte** e quando la scheda Libreria vede cartelle nuove,
