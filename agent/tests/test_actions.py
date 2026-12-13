@@ -227,6 +227,21 @@ def test_project_excluded_is_404(tmp_path: Path) -> None:
     assert e.value.status == 404 and runner.calls == []
 
 
+def test_project_with_excluded_container_is_409(tmp_path: Path) -> None:
+    runner = FakeRunner({})
+    db = db_of(tmp_path)
+    cs = [
+        ctr("app", project="p", project_dir="/x"),
+        ctr("db", project="p", project_dir="/x", restartable=False),  # escluso
+        ctr("altro", project="q", project_dir="/y"),
+    ]
+    with pytest.raises(ActionError) as e:
+        actions.project_op(runner, db, cs, CFG, "p", "restart")
+    assert e.value.status == 409
+    assert str(e.value) == "questo progetto contiene un container escluso"
+    assert runner.calls == [] and db.audit_list() == []
+
+
 def test_reboot_scheduled_with_delay(tmp_path: Path) -> None:
     runner = FakeRunner({})
     runner.responses = Auto()

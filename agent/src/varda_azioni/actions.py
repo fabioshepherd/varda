@@ -101,10 +101,13 @@ def project_op(
     op: ContainerOp,
 ) -> ActionResult:
     """`docker compose <op>` nella cartella del progetto; i progetti esclusi o senza
-    `working_dir` non compaiono in `compose_projects` e danno 404."""
+    `working_dir` non compaiono in `compose_projects` e danno 404. Un progetto con un
+    container escluso (non `restartable`) → 409: `compose` lo toccherebbe."""
     directory = compose_projects(containers, cfg).get(project)
     if directory is None:
         raise ActionError(404, "progetto sconosciuto o escluso")
+    if any(c.project == project and not c.restartable for c in containers):
+        raise ActionError(409, "questo progetto contiene un container escluso")
     argv = ["docker", "compose", "--project-directory", directory, op]
     ok, log = _run_docker(runner, argv, 180)
     audit_id = db.audit(f"project_{op}", {"project": project}, "ok" if ok else "errore", log)
