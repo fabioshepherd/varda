@@ -110,19 +110,19 @@ describe("ContainersCard", () => {
   });
 
   it("restarts a container after confirming and shows the outcome", async () => {
-    const calls = recordPost("/actions/container-restart", restartResult);
+    const calls = recordPost("/actions/container", restartResult);
     renderWithClient(<ContainersCard />);
     const pop = await openTile("emby");
     await userEvent.click(within(pop).getByRole("button", { name: "Riavvia" }));
     const dialog = await screen.findByRole("alertdialog", { name: "Riavviare emby?" });
     expect(within(dialog).getByRole("button", { name: "Riavvia" })).toHaveClass("button--danger");
     await userEvent.click(within(dialog).getByRole("button", { name: "Riavvia" }));
-    await waitFor(() => expect(calls).toEqual([{ name: "emby" }]));
+    await waitFor(() => expect(calls).toEqual([{ name: "emby", op: "restart" }]));
     expect(await screen.findByText("Container emby riavviato")).toBeInTheDocument();
   });
 
   it("a restart answered with ok: false is a visible failure, not a success", async () => {
-    recordPost("/actions/container-restart", { ok: false, message: "docker restart emby: errore 1", audit_id: 4 });
+    recordPost("/actions/container", { ok: false, message: "docker restart emby: errore 1", audit_id: 4 });
     renderWithClient(<ContainersCard />);
     const pop = await openTile("emby");
     await userEvent.click(within(pop).getByRole("button", { name: "Riavvia" }));
@@ -133,7 +133,7 @@ describe("ContainersCard", () => {
   });
 
   it("restart cancel does not call api", async () => {
-    const calls = recordPost("/actions/container-restart", restartResult);
+    const calls = recordPost("/actions/container", restartResult);
     renderWithClient(<ContainersCard />);
     const pop = await openTile("emby");
     await userEvent.click(within(pop).getByRole("button", { name: "Riavvia" }));
@@ -151,7 +151,7 @@ describe("ContainersCard", () => {
     await userEvent.keyboard("{Enter}");
     const pop = await screen.findByRole("dialog", { name: "emby" });
     await userEvent.tab();
-    expect(within(pop).getByRole("button", { name: "Riavvia" })).toHaveFocus();
+    expect(within(pop).getByRole("button", { name: "Ferma" })).toHaveFocus();
   });
 
   it("gives the focus back to the tile after the confirm", async () => {
@@ -165,7 +165,7 @@ describe("ContainersCard", () => {
 
   it("the tile says when it is restarting", async () => {
     server.use(
-      http.post("/api/actions/container-restart", async () => {
+      http.post("/api/actions/container", async () => {
         await delay(300);
         return HttpResponse.json(restartResult);
       }),
@@ -175,7 +175,7 @@ describe("ContainersCard", () => {
     await userEvent.click(within(pop).getByRole("button", { name: "Riavvia" }));
     await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Riavvia" }));
     const card = screen.getByRole("region", { name: "Container" });
-    await waitFor(() => expect(tile(card, "emby")).toHaveAccessibleName(/^emby, \w+, riavvio in corso/));
+    await waitFor(() => expect(tile(card, "emby")).toHaveAccessibleName(/^emby, \w+, operazione in corso/));
   });
 
   it("the tile shows the update during 'Aggiorna tutte' too", async () => {
@@ -206,5 +206,136 @@ describe("ContainersCard", () => {
     expect(dockerStatusIt("Up 2 days (Paused)")).toBe("in pausa, attivo da 2 giorni");
     expect(dockerStatusIt("Created")).toBe("creato");
     expect(dockerStatusIt("Removal In Progress")).toBe("Removal In Progress");
+  });
+
+  describe("avvio, arresto e log", () => {
+    const withProject = (): Container[] =>
+      (overview.containers as Container[]).map((c) =>
+        c.name === "plex" || c.name === "emby" ? { ...c, project: "media", project_dir: "/srv/media" } : c,
+      );
+
+    it("offers Ferma only on a running container and Avvia only on a stopped one", async () => {
+      renderWithClient(<ContainersCard />);
+      let pop = await openTile("emby");
+      expect(within(pop).getByRole("button", { name: "Ferma" })).toBeInTheDocument();
+      expect(within(pop).queryByRole("button", { name: "Avvia" })).not.toBeInTheDocument();
+      expect(within(pop).getByRole("button", { name: "Log" })).toBeInTheDocument();
+      await userEvent.keyboard("{Escape}");
+      pop = await openTile("filebrowser");
+      expect(within(pop).getByRole("button", { name: "Avvia" })).toBeInTheDocument();
+      expect(within(pop).queryByRole("button", { name: "Ferma" })).not.toBeInTheDocument();
+    });
+
+    it("excluded containers only get Log", async () => {
+      renderWithClient(<ContainersCard />);
+      const pop = await openTile("varda");
+      expect(within(pop).getByRole("button", { name: "Log" })).toBeInTheDocument();
+      expect(within(pop).queryByRole("button", { name: "Ferma" })).not.toBeInTheDocument();
+      expect(within(pop).queryByRole("button", { name: "Avvia" })).not.toBeInTheDocument();
+      expect(within(pop).queryByRole("button", { name: "Riavvia" })).not.toBeInTheDocument();
+    });
+
+    it("Ferma asks a danger confirmation and sends op stop", async () => {
+      const calls = recordPost("/actions/container", { ok: true, message: "Container emby fermato", audit_id: 7 });
+      renderWithClient(<ContainersCard />);
+      const pop = await openTile("emby");
+      await userEvent.click(within(pop).getByRole("button", { name: "Ferma" }));
+      const dialog = await screen.findByRole("alertdialog", { name: "Fermare emby?" });
+      expect(within(dialog).getByRole("button", { name: "Ferma" })).toHaveClass("button--danger");
+      await userEvent.click(within(dialog).getByRole("button", { name: "Ferma" }));
+      await waitFor(() => expect(calls).toEqual([{ name: "emby", op: "stop" }]));
+      expect(await screen.findByText("Container emby fermato")).toBeInTheDocument();
+    });
+
+    it("cancelling Ferma does not call the api", async () => {
+      const calls = recordPost("/actions/container", restartResult);
+      renderWithClient(<ContainersCard />);
+      const pop = await openTile("emby");
+      await userEvent.click(within(pop).getByRole("button", { name: "Ferma" }));
+      await userEvent.click(await screen.findByRole("button", { name: "Annulla" }));
+      await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+      await new Promise((r) => setTimeout(r, 50));
+      expect(calls).toEqual([]);
+    });
+
+    it("Avvia confirms with a normal button and sends op start", async () => {
+      const calls = recordPost("/actions/container", { ok: true, message: "Container filebrowser avviato", audit_id: 8 });
+      renderWithClient(<ContainersCard />);
+      const pop = await openTile("filebrowser");
+      await userEvent.click(within(pop).getByRole("button", { name: "Avvia" }));
+      const dialog = await screen.findByRole("alertdialog", { name: "Avviare filebrowser?" });
+      expect(within(dialog).getByRole("button", { name: "Avvia" })).not.toHaveClass("button--danger");
+      await userEvent.click(within(dialog).getByRole("button", { name: "Avvia" }));
+      await waitFor(() => expect(calls).toEqual([{ name: "filebrowser", op: "start" }]));
+    });
+
+    it("a 409 from the agent is a toast with its detail", async () => {
+      recordPost("/actions/container", { detail: "il container è già fermo" }, 409);
+      renderWithClient(<ContainersCard />);
+      const pop = await openTile("emby");
+      await userEvent.click(within(pop).getByRole("button", { name: "Ferma" }));
+      await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Ferma" }));
+      expect(await screen.findByText("il container è già fermo")).toBeInTheDocument();
+      expect(screen.getByText("emby non fermato")).toBeInTheDocument();
+    });
+
+    it("project actions appear only with at least two containers and list them", async () => {
+      serveOverview(overviewWith({ containers: withProject() }));
+      const calls = recordPost("/actions/project", { ok: true, message: "Progetto media fermato", audit_id: 9 });
+      renderWithClient(<ContainersCard />);
+      const pop = await openTile("emby");
+      await userEvent.click(within(pop).getByRole("button", { name: "Ferma il progetto" }));
+      const dialog = await screen.findByRole("alertdialog", { name: "Fermare il progetto media?" });
+      expect(within(dialog).getByText(/emby/)).toBeInTheDocument();
+      expect(within(dialog).getByText(/plex/)).toBeInTheDocument();
+      expect(within(dialog).getByRole("button", { name: "Ferma" })).toHaveClass("button--danger");
+      await userEvent.click(within(dialog).getByRole("button", { name: "Ferma" }));
+      await waitFor(() => expect(calls).toEqual([{ project: "media", op: "stop" }]));
+    });
+
+    it("project Avvia and Riavvia are available and not danger-only", async () => {
+      serveOverview(overviewWith({ containers: withProject() }));
+      const calls = recordPost("/actions/project", { ok: true, message: "Progetto media avviato", audit_id: 9 });
+      renderWithClient(<ContainersCard />);
+      const pop = await openTile("emby");
+      await userEvent.click(within(pop).getByRole("button", { name: "Avvia il progetto" }));
+      const dialog = await screen.findByRole("alertdialog", { name: "Avviare il progetto media?" });
+      expect(within(dialog).getByRole("button", { name: "Avvia" })).not.toHaveClass("button--danger");
+      await userEvent.click(within(dialog).getByRole("button", { name: "Avvia" }));
+      await waitFor(() => expect(calls).toEqual([{ project: "media", op: "start" }]));
+      expect(within(await openTile("emby")).getByRole("button", { name: "Riavvia il progetto" })).toBeInTheDocument();
+    });
+
+    it("no project actions for a single-container project", async () => {
+      renderWithClient(<ContainersCard />);
+      const pop = await openTile("emby");
+      expect(within(pop).queryByRole("button", { name: /il progetto/ })).not.toBeInTheDocument();
+    });
+
+    it("no project actions for an excluded project", async () => {
+      const containers = (overview.containers as Container[]).map((c) =>
+        c.name === "varda" || c.name === "adhoc" ? { ...c, project: "varda" } : c,
+      );
+      serveOverview(overviewWith({ containers }));
+      renderWithClient(<ContainersCard />);
+      const pop = await openTile("adhoc");
+      expect(within(pop).queryByRole("button", { name: /il progetto/ })).not.toBeInTheDocument();
+    });
+
+    it("Log opens the logs modal and asks for 100 lines", async () => {
+      const urls: string[] = [];
+      server.use(
+        http.get("/api/containers/logs", ({ request }) => {
+          urls.push(new URL(request.url).search);
+          return HttpResponse.json({ name: "emby", lines: 100, text: "riga uno\nriga due\n", truncated: false });
+        }),
+      );
+      renderWithClient(<ContainersCard />);
+      const pop = await openTile("emby");
+      await userEvent.click(within(pop).getByRole("button", { name: "Log" }));
+      const dialog = await screen.findByRole("dialog", { name: /Log di emby/ });
+      expect(await within(dialog).findByText(/riga uno/)).toBeInTheDocument();
+      expect(urls).toEqual(["?name=emby&lines=100"]);
+    });
   });
 });

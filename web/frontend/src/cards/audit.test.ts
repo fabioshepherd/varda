@@ -52,4 +52,13 @@ describe("audit entries in plain Italian", () => {
     expect(outcomeOf({ ...byId(1), outcome: "in_corso" })).toEqual({ label: "in corso", color: "accent" });
     expect(outcomeOf({ ...byId(1), outcome: "annullato" })).toEqual({ label: "annullata", color: "default" });
   });
+
+  it("describes start, stop and project actions", () => {
+    const e = (action: string, params: Record<string, unknown>) => ({ ...byId(1), action, params }) as AuditEntry;
+    expect(actionText(e("start_container", { container: "emby" }), categories)).toBe("Avvio del container emby");
+    expect(actionText(e("stop_container", { container: "emby" }), categories)).toBe("Arresto del container emby");
+    expect(actionText(e("project_start", { project: "media" }), categories)).toBe("Avvio del progetto media");
+    expect(actionText(e("project_stop", { project: "media" }), categories)).toBe("Arresto del progetto media");
+    expect(actionText(e("project_restart", { project: "media" }), categories)).toBe("Riavvio del progetto media");
+  });
 });

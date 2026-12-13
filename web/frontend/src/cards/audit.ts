@@ -35,6 +35,16 @@ export function actionText(entry: AuditEntry, categories: readonly CategoryOptio
     }
     case "restart_container":
       return `Riavvio del container ${str(p.container) ?? "?"}`;
+    case "start_container":
+      return `Avvio del container ${str(p.container) ?? "?"}`;
+    case "stop_container":
+      return `Arresto del container ${str(p.container) ?? "?"}`;
+    case "project_start":
+      return `Avvio del progetto ${str(p.project) ?? "?"}`;
+    case "project_stop":
+      return `Arresto del progetto ${str(p.project) ?? "?"}`;
+    case "project_restart":
+      return `Riavvio del progetto ${str(p.project) ?? "?"}`;
     case "reboot":
       return "Riavvio della Pi";
     case "apt_upgrade":
