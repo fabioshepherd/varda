@@ -45,6 +45,11 @@ export function actionText(entry: AuditEntry, categories: readonly CategoryOptio
       return `Arresto del progetto ${str(p.project) ?? "?"}`;
     case "project_restart":
       return `Riavvio del progetto ${str(p.project) ?? "?"}`;
+    case "library_delete": {
+      const name = str(p.name) ?? "?";
+      const season = str(p.season);
+      return `Cancellazione dalla libreria: ${season ? `${name} · ${season}` : name}`;
+    }
     case "reboot":
       return "Riavvio della Pi";
     case "apt_upgrade":
