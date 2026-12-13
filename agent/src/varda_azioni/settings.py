@@ -21,4 +21,9 @@ def build_settings(cfg: Config) -> Settings:
             CategoryOption(key=k, label=category_label(cfg, k)) for k in cfg.qbit_categories
         ],
         access_ports=sorted(protected_ports(cfg)),
+        services=list(cfg.services),
+        library_sections=[
+            CategoryOption(key=k, label=sec.label or k[:1].upper() + k[1:])
+            for k, sec in cfg.library.items()
+        ],
     )

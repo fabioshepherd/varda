@@ -24,6 +24,14 @@ excluded_containers = ["varda"]
 state_dir = "/var/lib/varda-agent"
 docker_packages = ["docker-ce", "docker-ce-cli", "containerd.io", "docker-compose-plugin", "docker-buildx-plugin", "docker.io", "containerd", "runc"]
 
+# cartella dei download (fuori dalle sezioni della libreria)
+downloads_path = "/mnt/badhd/download"
+# ricodifica H.265: stima del bitrate = bitrate attuale * recode_reduction, ma non sotto la
+# soglia (scalata sui pixel) di recode_floor_1080p_mbps; si propone se il risparmio >= recode_min_saving
+# recode_reduction = 0.65
+# recode_floor_1080p_mbps = 2.0
+# recode_min_saving = 0.10
+
 # categorie offerte nel form del magnet, in quest'ordine (la prima è preselezionata);
 # chiave: lettere, cifre, "_" o "-"; valore: cartella dentro il container di qBittorrent
 [qbit_categories]
@@ -32,6 +40,22 @@ serie = "/tv"
 
 # etichette facoltative; senza, la chiave con l'iniziale maiuscola ("film" → "Film")
 [qbit_category_labels]
+
+# blocco "Servizi": collegamenti (solo http/https); `container` (facoltativo) li lega a un container
+[[services]]
+name = "Emby"
+url = "http://badpi.example:8096"
+container = "emby"
+
+# sezioni della libreria: cartella sull'host (assoluta, mai una dentro l'altra) e categoria
+# qBittorrent collegata (chiave di [qbit_categories]); `label` facoltativa
+[library.film]
+path = "/mnt/badhd/movies"
+qbit_category = "film"
+
+[library.serie]
+path = "/mnt/badhd/tv"
+qbit_category = "serie"
 
 [[locked_rules]]
 port = "22"

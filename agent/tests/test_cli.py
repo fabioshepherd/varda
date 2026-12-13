@@ -308,3 +308,20 @@ def test_serve_process_removes_socket_on_sigterm(tmp_path: Path, example_config_
     finally:
         proc.kill()
     assert not path.exists()
+
+
+def test_check_config_reports_library_error(
+    tmp_path: Path, example_config_path: Path, capsys
+) -> None:
+    cfg = tmp_path / "config.toml"
+    cfg.write_text(
+        example_config_path.read_text().replace(
+            'path = "/mnt/badhd/movies"\nqbit_category = "film"',
+            'path = "/mnt/badhd/movies"\nqbit_category = "boh"',
+            1,
+        )
+    )
+    assert cli.main(["check-config", "--config", str(cfg)]) == 1
+    err = capsys.readouterr().err
+    assert "library.film: categoria qBittorrent sconosciuta" in err
+    assert "Value error" not in err

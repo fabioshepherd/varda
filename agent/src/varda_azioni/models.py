@@ -1,6 +1,10 @@
 from typing import Any, Literal, Protocol
 
-from pydantic import BaseModel
+from pydantic import AnyHttpUrl, BaseModel, ConfigDict, Field, TypeAdapter, field_validator
+
+# nomi dei container Docker (regex di Docker), senza "-" iniziale: finisce in argv
+CONTAINER_NAME_PATTERN = r"^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$"
+_HTTP_URL = TypeAdapter(AnyHttpUrl)
 
 
 class Unavailable(BaseModel):
@@ -60,6 +64,22 @@ class CategoryOption(BaseModel):
     label: str
 
 
+class ServiceLink(BaseModel):
+    """Collegamento a un servizio (blocco "Servizi"); `container` lo lega a un container."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(min_length=1, max_length=40)
+    url: str
+    container: str | None = Field(default=None, pattern=CONTAINER_NAME_PATTERN)
+
+    @field_validator("url")
+    @classmethod
+    def _http_only(cls, v: str) -> str:
+        _HTTP_URL.validate_python(v)  # solo http/https; si conserva il testo scritto
+        return v
+
+
 class Settings(BaseModel):
     """Valori di `/etc/varda-agent/config.toml` che l'interfaccia usa (soglie per i colori,
     categorie, porte d'accesso, finestra del firewall): l'interfaccia non li duplica."""
@@ -72,3 +92,5 @@ class Settings(BaseModel):
     fw_rollback_seconds: int
     qbit_categories: list[CategoryOption]
     access_ports: list[int]
+    services: list[ServiceLink]
+    library_sections: list[CategoryOption]

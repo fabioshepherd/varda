@@ -798,6 +798,23 @@
         "access_ports": [
             22,
             443
+        ],
+        "services": [
+            {
+                "name": "Emby",
+                "url": "http://badpi.example:8096",
+                "container": "emby"
+            }
+        ],
+        "library_sections": [
+            {
+                "key": "film",
+                "label": "Film"
+            },
+            {
+                "key": "serie",
+                "label": "Serie"
+            }
         ]
     }
 }
