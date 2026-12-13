@@ -9,7 +9,7 @@ import { renderWithClient } from "../test/render";
 import { UpdatesCard } from "./UpdatesCard";
 
 const DOCKER_WARNING =
-  "Tocca Docker: i container verranno riavviati. Meglio farlo tra un lotto di ricodifica e l'altro.";
+  "Tocca Docker: i container verranno riavviati.";
 const apt = overview.apt as AptStatus;
 const images = overview.images as ImageStatus[];
 const noAptUpdates = { ...apt, packages: [], touches_docker: [] };
@@ -32,7 +32,7 @@ describe("UpdatesCard", () => {
     const imgAlert = alertOf(within(c).getByText("1 immagine aggiornabile"));
     // l'agente finto chiede il riavvio per dbus, come oggi la Pi
     expect(c.querySelectorAll(".alert")).toHaveLength(3);
-    expect(aptAlert).toHaveTextContent("docker-ce tocca Docker: meglio tra un lotto di ricodifica e l'altro.");
+    expect(aptAlert).toHaveTextContent("docker-ce tocca Docker: i container verranno riavviati.");
     expect(aptAlert).toHaveClass("alert--warning");
     expect(within(aptAlert).getByRole("button", { name: "Aggiorna apt" })).toBeInTheDocument();
     expect(imgAlert).toHaveTextContent("emby");

@@ -1,7 +1,7 @@
 # Varda
 
 ## Cos'è
-Dashboard di BadServer (Raspberry Pi 4, Debian 13 aarch64): un solo utente, accesso solo via Tailscale. Stato, striscia "Da fare", comandi da elenco chiuso, storico 90 giorni.
+Dashboard di BadServer (Raspberry Pi 4, Debian 13 aarch64): un solo utente, accesso solo via Tailscale. Stato, striscia "Da fare", scheda Libreria (cancellazione, candidati H.265), comandi da elenco chiuso, storico 90 giorni.
 Spec e piano: `docs/superpowers/` (spec in `specs/`, piano in `plans/`). Leggili prima di cambiare il comportamento.
 
 ## Architettura
@@ -20,6 +20,7 @@ Spec e piano: `docs/superpowers/` (spec in `specs/`, piano in `plans/`). Leggili
 - Web (backend): `cd web && uv run pytest -q`
 - Frontend: `cd web/frontend && npm run typecheck && npm test && npm run build`
 - Dopo ogni modifica alle rotte dell'agente: `npm run gen:api` (in `web/frontend`) e versionare `agent/openapi.json` e `schema.d.ts` (la CI controlla che siano aggiornati).
+- `ffprobe` (pacchetto `ffmpeg`) è installato sull'host da `agent/install.sh`: serve alla Libreria.
 - Pacchetto: `shellcheck agent/install.sh`; immagine `docker build -f web/Dockerfile .` (dalla radice). L'immagine arm64 la pubblica la CI (job `image`, solo push su `main`).
 
 ## Modo di lavorare

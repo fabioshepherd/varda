@@ -66,8 +66,8 @@ def build_todo(ov: OverviewParts, cfg: Config) -> list[TodoItem]:
         n = len(apt.packages)
         text = _n(n, "aggiornamento apt", "aggiornamenti apt")
         if apt.touches_docker:
-            verb, obj = ("tocca", "farlo") if n == 1 else ("toccano", "farli")
-            text += f" ({verb} Docker: {obj} tra un lotto di ricodifica e l'altro)"
+            verb = "tocca" if n == 1 else "toccano"
+            text += f" ({verb} Docker: i container verranno riavviati)"
         add("apt", "avviso", text, "aggiornamenti")
 
     if isinstance(ov.images, list):

@@ -738,7 +738,7 @@
         {
             "id": "apt",
             "level": "avviso",
-            "text": "4 aggiornamenti apt (toccano Docker: farli tra un lotto di ricodifica e l'altro)",
+            "text": "4 aggiornamenti apt (toccano Docker: i container verranno riavviati)",
             "block": "aggiornamenti"
         },
         {
