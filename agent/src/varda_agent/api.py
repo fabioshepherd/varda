@@ -31,6 +31,7 @@ from varda_azioni.jobs import Job
 from varda_azioni.library import Library, LibraryTarget
 from varda_azioni.library_delete import DeletePreview
 from varda_azioni.models import CONTAINER_NAME_PATTERN, ActionError, ActionResult, AuditEntry
+from varda_azioni.recode import RecodeReport, RecodeScan, build_report
 from varda_azioni.runner import CommandTimeout, ToolMissing
 
 logger = logging.getLogger(__name__)
@@ -94,6 +95,12 @@ def _validation_detail(exc: RequestValidationError) -> str:
         else:
             msgs.append(f"campo '{loc}' non valido" if loc else "valore non valido")
     return "richiesta non valida: " + "; ".join(msgs)
+
+
+def _recode_report(deps: Deps) -> RecodeReport:
+    st = deps.recode
+    scan = RecodeScan(running=st.running, done=st.done, total=st.total, finished_at=st.finished_at)
+    return build_report(deps.cfg, deps.db.list_probes(), scan)
 
 
 def create_app(deps: Deps) -> FastAPI:
@@ -175,6 +182,11 @@ def create_app(deps: Deps) -> FastAPI:
     @app.get("/library")
     async def library() -> Library:
         return await asyncio.to_thread(deps.library)
+
+    @app.get("/library/recode")
+    async def library_recode() -> RecodeReport:
+        """Solo dalla cache SQLite: nessun ffprobe nella richiesta."""
+        return await asyncio.to_thread(_recode_report, deps)
 
     @app.get("/history")
     async def history_metrics() -> list[str]:

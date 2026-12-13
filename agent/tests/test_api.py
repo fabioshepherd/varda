@@ -791,3 +791,50 @@ def test_library_delete_section_without_category_skips_qbit(deps: Deps):
     res = call(deps, "POST", "/actions/library/delete",
                json={"section": "altro", "name": "X", "torrents": []})  # fmt: skip
     assert res.status_code == 200 and not (root / "X").exists()
+
+
+# --- ricodifica ------------------------------------------------------------------------
+
+
+def test_recode_route_fake_deps(deps: Deps):
+    res = call(deps, "GET", "/library/recode")
+    assert res.status_code == 200
+    body = res.json()
+    assert set(body) == {"groups", "total_saving_bytes", "scan"}
+    assert set(body["scan"]) == {"running", "done", "total", "finished_at"}
+    assert body["scan"]["running"] is False
+    groups = body["groups"]
+    assert len(groups) == 3
+    assert groups[-1]["saving_bytes"] is None  # senza stima in fondo
+    savings = [g["saving_bytes"] for g in groups[:-1]]
+    assert savings == sorted(savings, reverse=True) and all(s > 0 for s in savings)
+    assert body["total_saving_bytes"] == sum(savings)
+    assert set(groups[0]) == {
+        "section", "title", "season", "size_bytes", "after_bytes", "saving_bytes", "files",
+    }  # fmt: skip
+    assert set(groups[0]["files"][0]) == {
+        "name", "codec", "width", "height", "video_mbps", "size_bytes", "after_bytes",
+        "saving_bytes",
+    }  # fmt: skip
+
+
+def test_route_never_runs_ffprobe(deps: Deps):
+    deps.runner = RecordingRunner(deps.runner)
+    assert call(deps, "GET", "/library/recode").status_code == 200
+    assert not [c for c in deps.runner.calls if "ffprobe" in c]
+    assert deps.runner.calls == []  # nessun comando nella richiesta
+
+
+def test_recode_route_reports_running_scan(deps: Deps):
+    deps.recode.running, deps.recode.done, deps.recode.total = True, 4, 9
+    scan = call(deps, "GET", "/library/recode").json()["scan"]
+    assert scan == {"running": True, "done": 4, "total": 9, "finished_at": None}
+
+
+class RecordingRunner:
+    def __init__(self, inner):
+        self.inner, self.calls = inner, []
+
+    def run(self, argv, timeout=30):
+        self.calls.append(list(argv))
+        return self.inner.run(argv, timeout)

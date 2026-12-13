@@ -94,6 +94,25 @@
         }
       }
     },
+    "/library/recode": {
+      "get": {
+        "summary": "Library Recode",
+        "description": "Solo dalla cache SQLite: nessun ffprobe nella richiesta.",
+        "operationId": "library_recode_library_recode_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecodeReport"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/history": {
       "get": {
         "summary": "History Metrics",
@@ -1891,6 +1910,202 @@
           "all_interfaces"
         ],
         "title": "PublishedPort"
+      },
+      "RecodeFile": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "codec": {
+            "type": "string",
+            "title": "Codec"
+          },
+          "width": {
+            "type": "integer",
+            "title": "Width"
+          },
+          "height": {
+            "type": "integer",
+            "title": "Height"
+          },
+          "video_mbps": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Video Mbps"
+          },
+          "size_bytes": {
+            "type": "integer",
+            "title": "Size Bytes"
+          },
+          "after_bytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "After Bytes"
+          },
+          "saving_bytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Saving Bytes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "codec",
+          "width",
+          "height",
+          "video_mbps",
+          "size_bytes",
+          "after_bytes",
+          "saving_bytes"
+        ],
+        "title": "RecodeFile"
+      },
+      "RecodeGroup": {
+        "properties": {
+          "section": {
+            "type": "string",
+            "title": "Section"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "season": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Season"
+          },
+          "size_bytes": {
+            "type": "integer",
+            "title": "Size Bytes"
+          },
+          "after_bytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "After Bytes"
+          },
+          "saving_bytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Saving Bytes"
+          },
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/RecodeFile"
+            },
+            "type": "array",
+            "title": "Files"
+          }
+        },
+        "type": "object",
+        "required": [
+          "section",
+          "title",
+          "season",
+          "size_bytes",
+          "after_bytes",
+          "saving_bytes",
+          "files"
+        ],
+        "title": "RecodeGroup"
+      },
+      "RecodeReport": {
+        "properties": {
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/RecodeGroup"
+            },
+            "type": "array",
+            "title": "Groups"
+          },
+          "total_saving_bytes": {
+            "type": "integer",
+            "title": "Total Saving Bytes"
+          },
+          "scan": {
+            "$ref": "#/components/schemas/RecodeScan"
+          }
+        },
+        "type": "object",
+        "required": [
+          "groups",
+          "total_saving_bytes",
+          "scan"
+        ],
+        "title": "RecodeReport"
+      },
+      "RecodeScan": {
+        "properties": {
+          "running": {
+            "type": "boolean",
+            "title": "Running"
+          },
+          "done": {
+            "type": "integer",
+            "title": "Done"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "running",
+          "done",
+          "total",
+          "finished_at"
+        ],
+        "title": "RecodeScan"
       },
       "RestartRequest": {
         "properties": {

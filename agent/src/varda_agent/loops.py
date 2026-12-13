@@ -9,7 +9,7 @@ from collections.abc import Callable
 from varda_agent import sampler
 from varda_agent.deps import Deps
 from varda_agent.overview import unavailable
-from varda_azioni import firewall
+from varda_azioni import firewall, recode
 from varda_azioni.containers import list_containers
 from varda_azioni.downloads import missing_mounts, setup_problems
 from varda_azioni.registry import check_images
@@ -24,6 +24,9 @@ DISK_TEMP_S = 600
 PRUNE_S = 24 * 3600
 UPDATES_S = 6 * 3600
 BUSY_RETRY_S = 5
+RECODE_AT = "03:30"  # ora locale della Pi
+RECODE_CHECK_S = 60
+RECODE_DAY_KEY = "recode_done_day"
 UPDATE_ACTIONS = frozenset({"apt_upgrade", "images_update"})
 
 
@@ -81,6 +84,47 @@ def job_finished(deps: Deps, job_id: str, action: str) -> None:
     if action in UPDATE_ACTIONS and job_id not in deps.cache.seen_jobs:
         deps.cache.seen_jobs.add(job_id)
         request_refresh(deps)
+
+
+# --- giro di ffprobe -------------------------------------------------------------------
+
+
+def recode_scan(deps: Deps) -> bool:
+    """Giro di ffprobe (lento: bloccante, da un thread). Se ne gira già uno ne chiede un altro
+    dopo e torna False. Mai sotto `deps.locked()`: non cambia nulla."""
+    state = deps.recode
+    if not state.busy.acquire(blocking=False):
+        state.again = True
+        return False
+    try:
+        while True:
+            state.again = False
+            recode.scan(
+                deps.cfg, deps.runner, deps.db, state, is_mount=deps.is_mount, clock=deps.clock
+            )
+            if not state.again:
+                return True
+    finally:
+        state.busy.release()
+
+
+def request_recode(deps: Deps) -> None:
+    """Dopo un ricalcolo della libreria con cartelle nuove: giro in un thread."""
+    threading.Thread(target=recode_scan, args=(deps,), daemon=True).start()
+
+
+def recode_tick(deps: Deps) -> None:
+    """Ogni minuto: dopo le `RECODE_AT` (ora locale) e se oggi non è già fatto, un giro.
+    Il segno del giorno sta nel Db (sopravvive ai riavvii) e si scrive prima di partire."""
+    lt = time.localtime(deps.clock())
+    hour, minute = (int(x) for x in RECODE_AT.split(":"))
+    if (lt.tm_hour, lt.tm_min) < (hour, minute):
+        return
+    today = time.strftime("%Y-%m-%d", lt)
+    if deps.db.get_meta(RECODE_DAY_KEY) == today:
+        return
+    deps.db.set_meta(RECODE_DAY_KEY, today)
+    recode_scan(deps)
 
 
 # --- riconciliazione -----------------------------------------------------------------
@@ -161,7 +205,9 @@ def start(deps: Deps) -> list[asyncio.Task]:
         (DISK_TEMP_S, lambda: sampler.sample_disk_temps(db, runner, clock()), "smart", 0),
         (PRUNE_S, lambda: prune(deps), "pulizia", 0),
         (UPDATES_S, lambda: refresh_updates(deps), "aggiornamenti", 0),
+        (RECODE_CHECK_S, lambda: recode_tick(deps), "ricodifica", RECODE_CHECK_S),
     ]
+    deps.on_new_library_items = lambda: request_recode(deps)
     return [
         asyncio.create_task(_every(interval, fn, name, delay), name=name)
         for interval, fn, name, delay in jobs

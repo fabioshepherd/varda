@@ -8,7 +8,7 @@ from varda_agent.deps import LIBRARY_RETRY_S, LIBRARY_TTL_S, Deps
 from varda_agent.fake import build_fake_deps
 from varda_azioni import library
 from varda_azioni.config import Config, LibrarySection, load_config
-from varda_azioni.library import Library, LibrarySpace
+from varda_azioni.library import Library, LibraryItem, LibrarySpace
 from varda_azioni.models import ActionError
 
 NOW = 1797069600
@@ -455,3 +455,75 @@ def test_failed_forced_scan_is_reported_on_cache_hits(deps: Deps):
     cached = deps.library()
     assert cached.space.free_bytes == 1
     assert cached.errors == {"_scan": "scansione della libreria non riuscita"}
+
+
+# --- is_inside e nomi nuovi ------------------------------------------------------------
+
+
+def test_is_inside(tmp_path: Path):
+    root = tmp_path / "tv"
+    (root / "S").mkdir(parents=True)
+    (tmp_path / "tv2").mkdir()
+    outside = tmp_path / "out"
+    outside.mkdir()
+    (root / "link").symlink_to(outside)
+    (root / "okfile").write_text("x")
+    assert library.is_inside(root, root / "S")
+    assert library.is_inside(root, root / "okfile")
+    assert library.is_inside(root, root / "S" / "nuovo.mkv")  # anche se non esiste ancora
+    assert not library.is_inside(root, root)  # la radice stessa no
+    assert not library.is_inside(root, tmp_path / "tv2")  # prefisso di testo ma non sotto
+    assert not library.is_inside(root, root / "link")  # il collegamento esce
+    assert not library.is_inside(root, root / "link" / "x.mkv")
+    assert not library.is_inside(root, root / ".." / "out")
+
+
+def named_lib(film: list[str], serie: list[str]) -> Library:
+    def items(names):
+        return [LibraryItem(name=n, is_dir=True, size_bytes=1, mtime=1) for n in names]
+
+    lib = lib_marker(1)
+    return lib.model_copy(update={"sections": {"film": items(film), "serie": items(serie)}})
+
+
+def test_library_requests_recode_only_for_new_names(deps: Deps):
+    requested: list[int] = []
+    deps.on_new_library_items = lambda: requested.append(1)
+    scans = iter(
+        [
+            named_lib(["A"], ["S"]),  # prima scansione dopo l'avvio: nessuna richiesta
+            named_lib(["A"], ["S"]),  # uguale
+            named_lib([], ["S"]),  # un nome in meno (cancellazione)
+            named_lib(["B"], ["S"]),  # B è nuovo
+            named_lib(["B", "C"], ["S"]),  # C è nuovo
+        ]
+    )
+    deps.library_scan = lambda cfg, statvfs, is_mount: next(scans)
+    counts = []
+    for _ in range(5):
+        deps.library(force=True)
+        counts.append(len(requested))
+    assert counts == [0, 0, 0, 1, 2]
+
+
+def test_library_scan_failure_does_not_request_recode(deps: Deps):
+    requested: list[int] = []
+    deps.on_new_library_items = lambda: requested.append(1)
+
+    def scan(cfg, statvfs, is_mount):
+        raise OSError("disco")
+
+    deps.library_scan = scan
+    deps.library(force=True)
+    assert requested == []
+
+
+def test_library_survives_failing_recode_hook(deps: Deps):
+    def boom():
+        raise RuntimeError("no")
+
+    deps.on_new_library_items = boom
+    deps.library_scan = lambda cfg, statvfs, is_mount: named_lib(["A"], [])
+    deps.library(force=True)
+    deps.library_scan = lambda cfg, statvfs, is_mount: named_lib(["A", "B"], [])
+    assert deps.library(force=True).sections["film"][1].name == "B"
