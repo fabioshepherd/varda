@@ -34,7 +34,7 @@ export function LibraryTable({ section, label, items, withSeasons }: LibraryTabl
   const [all, setAll] = useState(false);
 
   const rows = useMemo(
-    () => items.filter((i) => matchesQuery(i.name, query)).sort((a, b) => b.mtime - a.mtime),
+    () => items.filter((i) => matchesQuery(i.name, query)).sort((a, b) => b.mtime - a.mtime || a.name.localeCompare(b.name, "it")),
     [items, query],
   );
   const shown = all ? rows : rows.slice(0, VISIBLE_ROWS);
