@@ -22,6 +22,7 @@ logger = logging.getLogger(__name__)
 FFPROBE_ARGV = [
     "nice", "-n", "19", "ionice", "-c3",
     "ffprobe", "-v", "error", "-print_format", "json", "-show_streams", "-show_format",
+    "-protocol_whitelist", "file",
 ]  # fmt: skip
 
 VIDEO_EXT = {".mkv", ".mp4", ".m4v", ".avi", ".mov", ".ts", ".wmv"}
