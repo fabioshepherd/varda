@@ -450,3 +450,33 @@ def test_configured_container_name_used(cfg: Config):
     cfg = cfg.model_copy(update={"qbit_container": "qbit"})
     runner = FakeRunner({tuple(qbit_inspect_argv("qbit")): mounts("qbit_mounts_all.json")})
     assert missing_mounts(runner, cfg) == []
+
+
+# Risposta reale di qBittorrent 5.x sulla Pi (13/12/2026): login riuscito = 204 senza corpo,
+# cookie di sessione QBT_SID_<porta> al posto di SID.
+def _qbit5(req: httpx.Request) -> httpx.Response:
+    if req.url.path == "/api/v2/auth/login":
+        return httpx.Response(
+            204,
+            headers={"set-cookie": "QBT_SID_8080=abc123; HttpOnly; SameSite=Lax; path=/"},
+        )
+    if "QBT_SID_8080=abc123" not in req.headers.get("cookie", ""):
+        return httpx.Response(403, text="Forbidden")
+    return httpx.Response(200, json=[])
+
+
+def test_login_accepts_qbittorrent5_204_and_keeps_its_cookie():
+    client = QbitClient(BASE, "u", "pw", transport=httpx.MockTransport(_qbit5))
+    assert client.torrents(now=NOW) == []
+
+
+@pytest.mark.parametrize(
+    ("status", "text"), [(200, "Fails."), (401, ""), (403, "Your IP address has been banned")]
+)
+def test_login_rejections_raise_auth_error(status, text):
+    def handler(req: httpx.Request) -> httpx.Response:
+        return httpx.Response(status, text=text)
+
+    client = QbitClient(BASE, "u", "p", transport=httpx.MockTransport(handler))
+    with pytest.raises(QbitAuthError):
+        client.torrents(now=NOW)

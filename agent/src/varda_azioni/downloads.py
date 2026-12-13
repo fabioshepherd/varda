@@ -114,8 +114,12 @@ class QbitClient:
         res = self._http.post(
             "/api/v2/auth/login", data={"username": self._user, "password": self._password}
         )
+        # 4.x: 200 "Ok." / 200 "Fails."; 5.x: 204 senza corpo se riesce.
+        # 401 = credenziali errate, 403 = indirizzo bloccato dopo troppi tentativi.
+        if res.status_code in (401, 403):
+            raise QbitAuthError(f"login a qBittorrent rifiutato (HTTP {res.status_code})")
         res.raise_for_status()
-        if res.text.strip() != "Ok.":
+        if res.status_code != 204 and res.text.strip() != "Ok.":
             raise QbitAuthError("login a qBittorrent rifiutato")
         self._logged_in = True
 
