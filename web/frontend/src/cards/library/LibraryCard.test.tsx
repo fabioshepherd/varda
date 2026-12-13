@@ -90,4 +90,17 @@ describe("LibraryCard", () => {
     renderWithClient(<LibraryCard />);
     expect(await screen.findByText("aggiornamento in corso…")).toBeInTheDocument();
   });
+
+  it("shows the scan failure, not the pending message, when the first scan failed", async () => {
+    serveLibrary({
+      ...library,
+      sections: {},
+      computed_at: null,
+      refreshing: false,
+      errors: { _scan: "scansione della libreria non riuscita" },
+    });
+    renderWithClient(<LibraryCard />);
+    expect(await screen.findByText("scansione della libreria non riuscita")).toBeInTheDocument();
+    expect(screen.queryByText(/il primo calcolo è in corso/)).toBeNull();
+  });
 });

@@ -114,8 +114,8 @@ function LibraryBody({ data, settings }: { data: Library; settings: Settings }) 
 }
 
 /** Scheda Libreria (spec secondo giro §4.1): spazio in cima, poi Film / Serie / Da ricodificare. */
-export function LibraryCard({ enabled = true }: { enabled?: boolean }) {
-  const q = useLibrary(enabled);
+export function LibraryCard() {
+  const q = useLibrary();
   const settings = useSettings();
   const data = q.data;
   const part: Part<{ library: Library; settings: Settings }> =
@@ -125,7 +125,10 @@ export function LibraryCard({ enabled = true }: { enabled?: boolean }) {
         : { kind: "loading" }
       : settings === undefined
         ? { kind: "loading" }
-        : data.computed_at === null && Object.keys(data.sections).length === 0
+        : data.computed_at === null &&
+        Object.keys(data.sections).length === 0 &&
+        data.refreshing &&
+        !data.errors[SCAN_ERROR]
           ? { kind: "pending" }
           : { kind: "ready", value: { library: data, settings } };
   const description = data?.refreshing ? (

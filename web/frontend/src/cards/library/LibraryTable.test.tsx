@@ -44,6 +44,13 @@ describe("LibraryTable", () => {
     expect(screen.getAllByRole("columnheader").map((c) => c.textContent)).toEqual(["Nome", "Dimensione", "Arrivo"]);
   });
 
+  it("orders equal arrival times by name", () => {
+    renderWithClient(
+      <LibraryTable section="film" label="Film" items={[item("Zeta", 5), item("Alfa", 5), item("Èra", 5)]} withSeasons={false} />,
+    );
+    expect(names()).toEqual(["Alfa", "Èra", "Zeta"]);
+  });
+
   it("filters by name without case or accents", async () => {
     renderWithClient(<LibraryTable section="serie" label="Serie" items={items} withSeasons />);
     await userEvent.type(screen.getByRole("searchbox", { name: "Cerca in Serie" }), "WHITE");
