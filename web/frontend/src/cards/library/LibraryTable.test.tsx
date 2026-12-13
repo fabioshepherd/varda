@@ -131,4 +131,20 @@ describe("LibraryTable, cancellazione", () => {
     await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
     await waitFor(() => expect(button).toHaveFocus());
   });
+
+  it("returns the focus to the opener after a delete that reports ok:false", async () => {
+    server.use(
+      http.post("/api/actions/library/preview", () =>
+        HttpResponse.json({ section: "film", name: "Recente (2024)", season: null, size_bytes: 1_000_000_000, torrents: [] }),
+      ),
+      http.post("/api/actions/library/delete", () => HttpResponse.json({ ok: false, message: "permesso negato" })),
+    );
+    renderWithClient(<LibraryTable section="film" label="Film" items={[item("Recente (2024)", 5)]} withSeasons={false} />);
+    const button = screen.getByRole("button", { name: "Cancella Recente (2024)" });
+    await userEvent.click(button);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Cancella" })).toBeEnabled());
+    await userEvent.click(screen.getByRole("button", { name: "Cancella" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog", { name: /^Cancellare/ })).toBeNull());
+    await waitFor(() => expect(button).toHaveFocus());
+  });
 });
