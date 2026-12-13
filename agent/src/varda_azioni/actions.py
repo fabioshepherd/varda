@@ -1,11 +1,12 @@
 """Azioni da elenco chiuso: validano, scrivono il registro, restituiscono Job o ActionResult."""
 
 import re
+from typing import Literal
 
 import httpx
 
 from varda_azioni.config import AGENT_BIN, Config
-from varda_azioni.containers import Container
+from varda_azioni.containers import Container, compose_projects
 from varda_azioni.downloads import MagnetRequest, QbitAuthError, QbitClient, QbitRejected
 from varda_azioni.jobs import Job, JobRunner
 from varda_azioni.models import ActionError, ActionResult, AuditLog
@@ -46,22 +47,71 @@ def images_update(
     return jobs.start("images_update", params, [AGENT_BIN, "run-compose-update", *dirs])
 
 
-def restart_container(
-    runner: Runner, db: AuditLog, containers: list[Container], name: str
+ContainerOp = Literal["start", "stop", "restart"]
+_OP_AUDIT = {"start": "start_container", "stop": "stop_container", "restart": "restart_container"}
+_OP_DONE = {"start": "avviato", "stop": "fermato", "restart": "riavviato"}
+_OP_FAIL = {"start": "Avvio", "stop": "Arresto", "restart": "Riavvio"}
+_UP_STATES = ("running", "restarting")
+_DOWN_STATES = ("exited", "created", "dead")
+
+
+def _run_docker(runner: Runner, argv: list[str], timeout: float) -> tuple[bool, str]:
+    try:
+        res = runner.run(argv, timeout=timeout)
+        return res.returncode == 0, (res.stderr or res.stdout).strip()
+    except (ToolMissing, CommandTimeout) as e:
+        return False, f"docker non disponibile: {e}"
+
+
+def container_op(
+    runner: Runner, db: AuditLog, containers: list[Container], name: str, op: ContainerOp
 ) -> ActionResult:
+    """Avvia, ferma o riavvia un container (mai quelli esclusi). Avvio di uno acceso e
+    arresto di uno fermo sono 409 senza lanciare nulla (il popover può essere rimasto aperto)."""
     target = next((c for c in containers if c.name == name), None)
     if target is None:
         raise ActionError(404, "container sconosciuto")
     if not target.restartable:
         raise ActionError(409, "questo container non si può riavviare da qui")
-    params = {"container": name}
-    try:
-        res = runner.run(["docker", "restart", name], timeout=120)
-        ok, log = res.returncode == 0, (res.stderr or res.stdout).strip()
-    except (ToolMissing, CommandTimeout) as e:
-        ok, log = False, f"docker non disponibile: {e}"
-    audit_id = db.audit("restart_container", params, "ok" if ok else "errore", log)
-    message = f"Container {name} riavviato" if ok else f"Riavvio di {name} non riuscito"
+    if op == "start" and target.state in _UP_STATES:
+        raise ActionError(409, "il container è già acceso")
+    if op == "stop" and target.state in _DOWN_STATES:
+        raise ActionError(409, "il container è già fermo")
+    ok, log = _run_docker(runner, ["docker", op, name], 120)
+    audit_id = db.audit(_OP_AUDIT[op], {"container": name}, "ok" if ok else "errore", log)
+    if ok:
+        message = f"Container {name} {_OP_DONE[op]}"
+    else:
+        message = f"{_OP_FAIL[op]} di {name} non riuscito"
+    return ActionResult(ok=ok, message=message, audit_id=audit_id)
+
+
+def restart_container(
+    runner: Runner, db: AuditLog, containers: list[Container], name: str
+) -> ActionResult:
+    return container_op(runner, db, containers, name, "restart")
+
+
+def project_op(
+    runner: Runner,
+    db: AuditLog,
+    containers: list[Container],
+    cfg: Config,
+    project: str,
+    op: ContainerOp,
+) -> ActionResult:
+    """`docker compose <op>` nella cartella del progetto; i progetti esclusi o senza
+    `working_dir` non compaiono in `compose_projects` e danno 404."""
+    directory = compose_projects(containers, cfg).get(project)
+    if directory is None:
+        raise ActionError(404, "progetto sconosciuto o escluso")
+    argv = ["docker", "compose", "--project-directory", directory, op]
+    ok, log = _run_docker(runner, argv, 180)
+    audit_id = db.audit(f"project_{op}", {"project": project}, "ok" if ok else "errore", log)
+    if ok:
+        message = f"Progetto {project} {_OP_DONE[op]}"
+    else:
+        message = f"{_OP_FAIL[op]} del progetto {project} non riuscito"
     return ActionResult(ok=ok, message=message, audit_id=audit_id)
 
 

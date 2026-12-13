@@ -6,13 +6,16 @@ import pytest
 from varda_azioni.config import Config, LockedRule
 from varda_azioni.containers import (
     DOCKER_PS,
+    MAX_LOG_BYTES,
     Container,
     compose_projects,
     list_containers,
     parse_labels,
     parse_ports,
+    read_logs,
     update_targets,
 )
+from varda_azioni.models import ActionError
 from varda_azioni.registry import ImageStatus
 from varda_azioni.runner import CommandTimeout, FakeRunner, RunResult, ToolMissing
 
@@ -189,3 +192,37 @@ def test_update_targets_project_running_through_another_container(cfg):
     app = c("app", "example/app:1", "running")
     assert update_targets([stopped_db, app], [_img("postgres:16")], cfg) == {"media": "/srv/media"}
     assert update_targets([stopped_db], [_img("postgres:16")], cfg) == {}
+
+
+def _logs_runner(name: str, lines: int, out: str, err: str = "", rc: int = 0) -> FakeRunner:
+    argv = ("docker", "logs", "--tail", str(lines), "--timestamps", name)
+    return FakeRunner({argv: RunResult(rc, out, err)})
+
+
+def test_read_logs_concatenates_stdout_then_stderr(containers):
+    runner = _logs_runner("emby", 100, "a\n", "b\n")
+    logs = read_logs(runner, list(containers.values()), "emby", 100)
+    assert (logs.name, logs.lines, logs.text, logs.truncated) == ("emby", 100, "a\nb\n", False)
+
+
+def test_read_logs_keeps_tail_when_truncated(containers):
+    text = "".join(f"{i:07d} riga\n" for i in range(300 * 1024 // 13))  # 13 byte a riga
+    assert len(text) > 300 * 1000
+    runner = _logs_runner("emby", 500, text)
+    logs = read_logs(runner, list(containers.values()), "emby", 500)
+    assert logs.truncated and len(logs.text.encode()) == MAX_LOG_BYTES
+    assert text.endswith(logs.text) and logs.text.endswith("riga\n")
+
+
+def test_read_logs_unknown_container_404_runs_nothing(containers):
+    runner = FakeRunner({})
+    with pytest.raises(ActionError) as e:
+        read_logs(runner, list(containers.values()), "nope", 100)
+    assert e.value.status == 404 and runner.calls == []
+
+
+def test_read_logs_docker_failure_is_502(containers):
+    runner = _logs_runner("emby", 100, "", "boom", rc=1)
+    with pytest.raises(ActionError) as e:
+        read_logs(runner, list(containers.values()), "emby", 100)
+    assert e.value.status == 502

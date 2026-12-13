@@ -26,6 +26,8 @@ POSTS = [
     "/actions/apt-upgrade",
     "/actions/images-update",
     "/actions/container-restart",
+    "/actions/container",
+    "/actions/project",
     "/actions/reboot",
     "/actions/firewall/preview",
     "/actions/firewall/apply",
@@ -156,6 +158,22 @@ def test_query_string_forwarded_as_is(client: TestClient, agent: FakeAgent) -> N
         b"limit=20",
         b"range=7d%26x&a=%2F",
     ]
+
+
+def test_new_container_routes_are_forwarded_with_exact_methods(
+    client: TestClient, agent: FakeAgent
+) -> None:
+    for path in ("/actions/container", "/actions/project"):
+        assert agent_path("POST", path) == path
+        assert agent_path("GET", path) is None
+    assert agent_path("GET", "/containers/logs") == "/containers/logs"
+    assert agent_path("POST", "/containers/logs") is None
+
+
+def test_logs_query_is_forwarded(client: TestClient, agent: FakeAgent) -> None:
+    client.get("/api/containers/logs?name=emby&lines=100", headers=AUTH)
+    assert agent.requests[-1].url.path == "/containers/logs"
+    assert agent.requests[-1].url.query == b"name=emby&lines=100"
 
 
 def test_tailscale_headers_not_forwarded(client: TestClient, agent: FakeAgent) -> None:

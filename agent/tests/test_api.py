@@ -235,6 +235,48 @@ def test_action_error_maps_to_status(deps: Deps) -> None:
     assert call(deps, "GET", "/jobs/varda-job-1-abcd").status_code == 404
 
 
+def test_container_and_project_ops_via_api(deps: Deps) -> None:
+    res = call(deps, "POST", "/actions/container", json={"name": "filebrowser", "op": "start"})
+    assert res.status_code == 200 and res.json()["ok"] is True
+    assert ["docker", "start", "filebrowser"] in deps.runner.calls
+    res = call(deps, "POST", "/actions/container", json={"name": "filebrowser", "op": "stop"})
+    assert res.status_code == 409 and res.json() == {"detail": "il container è già fermo"}
+    res = call(deps, "POST", "/actions/container", json={"name": "emby", "op": "kill"})
+    assert res.status_code == 400
+    res = call(deps, "POST", "/actions/container", json={"name": "../x", "op": "stop"})
+    assert res.status_code == 400
+    res = call(deps, "POST", "/actions/project", json={"project": "emby", "op": "stop"})
+    assert res.status_code == 200
+    assert [
+        "docker", "compose", "--project-directory", "/home/pi/docker/emby", "stop"
+    ] in deps.runner.calls  # fmt: skip
+    res = call(deps, "POST", "/actions/project", json={"project": "varda", "op": "stop"})
+    assert res.status_code == 404 and res.json()["detail"] == "progetto sconosciuto o escluso"
+
+
+def test_logs_route_returns_fake_logs(deps: Deps) -> None:
+    res = call(deps, "GET", "/containers/logs", params={"name": "emby", "lines": 100})
+    assert res.status_code == 200
+    body = res.json()
+    assert body["name"] == "emby" and body["lines"] == 100 and body["truncated"] is False
+    assert len(body["text"].splitlines()) == 20
+    assert ["docker", "logs", "--tail", "100", "--timestamps", "emby"] in deps.runner.calls
+
+
+def test_logs_route_rejects_lines_200(deps: Deps) -> None:
+    res = call(deps, "GET", "/containers/logs", params={"name": "emby", "lines": 200})
+    assert res.status_code == 400
+    res = call(deps, "GET", "/containers/logs", params={"name": "emby"})
+    assert res.status_code == 400
+    res = call(deps, "GET", "/containers/logs", params={"name": "a b", "lines": 100})
+    assert res.status_code == 400
+
+
+def test_logs_route_unknown_container_404(deps: Deps) -> None:
+    res = call(deps, "GET", "/containers/logs", params={"name": "nessuno", "lines": 500})
+    assert res.status_code == 404 and res.json()["detail"] == "container sconosciuto"
+
+
 def test_unknown_route_404(deps: Deps) -> None:
     res = call(deps, "GET", "/nulla")
     assert res.status_code == 404 and res.json() == {"detail": "non trovato"}
@@ -388,6 +430,8 @@ MUTATING = [
     ("/actions/apt-upgrade", None),
     ("/actions/images-update", {}),
     ("/actions/container-restart", {"name": "emby"}),
+    ("/actions/container", {"name": "emby", "op": "restart"}),
+    ("/actions/project", {"project": "emby", "op": "restart"}),
     ("/actions/reboot", None),
     ("/actions/firewall/apply", FW_SPEC),
     ("/actions/firewall/confirm", None),

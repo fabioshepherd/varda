@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, Literal, get_args
 from pydantic import BaseModel
 
 from varda_azioni.config import Config
+from varda_azioni.models import ActionError
 from varda_azioni.runner import Runner
 
 if TYPE_CHECKING:  # registry importa containers
@@ -168,3 +169,34 @@ def update_targets(
         ):
             targets.setdefault(c.project, c.project_dir)
     return dict(sorted(targets.items()))
+
+
+MAX_LOG_BYTES = 256 * 1024
+LogLines = Literal[100, 500]
+
+
+class ContainerLogs(BaseModel):
+    name: str
+    lines: LogLines
+    text: str
+    truncated: bool
+
+
+def read_logs(
+    runner: Runner, containers: list[Container], name: str, lines: LogLines
+) -> ContainerLogs:
+    """Ultime `lines` righe con timestamp. Il runner restituisce stdout e stderr separati
+    (nessun `2>&1`, niente shell): si concatena stdout poi stderr, quindi l'ordine fra i due
+    flussi non è quello di arrivo. Oltre 256 KiB si tiene la coda."""
+    if not any(c.name == name for c in containers):
+        raise ActionError(404, "container sconosciuto")
+    res = runner.run(["docker", "logs", "--tail", str(lines), "--timestamps", name], timeout=30)
+    if res.returncode != 0:
+        raise ActionError(502, "docker logs non riuscito: " + res.stderr.strip()[:200])
+    raw = (res.stdout + res.stderr).encode()
+    truncated = len(raw) > MAX_LOG_BYTES
+    if truncated:
+        raw = raw[-MAX_LOG_BYTES:]
+    return ContainerLogs(
+        name=name, lines=lines, text=raw.decode(errors="replace"), truncated=truncated
+    )

@@ -4,6 +4,23 @@
  */
 
 export interface paths {
+    "/containers/logs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Container Logs */
+        get: operations["container_logs_containers_logs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/overview": {
         parameters: {
             query?: never;
@@ -151,6 +168,40 @@ export interface paths {
         put?: never;
         /** Container Restart */
         post: operations["container_restart_actions_container_restart_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/actions/container": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Container Action */
+        post: operations["container_action_actions_container_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/actions/project": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Project Action */
+        post: operations["project_action_actions_project_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -349,6 +400,30 @@ export interface components {
             /** Restartable */
             restartable: boolean;
         };
+        /** ContainerLogs */
+        ContainerLogs: {
+            /** Name */
+            name: string;
+            /**
+             * Lines
+             * @enum {integer}
+             */
+            lines: 100 | 500;
+            /** Text */
+            text: string;
+            /** Truncated */
+            truncated: boolean;
+        };
+        /** ContainerOpRequest */
+        ContainerOpRequest: {
+            /** Name */
+            name: string;
+            /**
+             * Op
+             * @enum {string}
+             */
+            op: "start" | "stop" | "restart";
+        };
         /** DiskUsage */
         DiskUsage: {
             /** Path */
@@ -513,6 +588,16 @@ export interface components {
             argv: string[];
             /** Dry Run Output */
             dry_run_output: string;
+        };
+        /** ProjectOpRequest */
+        ProjectOpRequest: {
+            /** Project */
+            project: string;
+            /**
+             * Op
+             * @enum {string}
+             */
+            op: "start" | "stop" | "restart";
         };
         /** PublishedPort */
         PublishedPort: {
@@ -799,6 +884,38 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    container_logs_containers_logs_get: {
+        parameters: {
+            query: {
+                name: string;
+                lines: 100 | 500;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContainerLogs"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     overview_overview_get: {
         parameters: {
             query?: never;
@@ -1033,6 +1150,72 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["RestartRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActionResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    container_action_actions_container_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ContainerOpRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActionResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    project_action_actions_project_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProjectOpRequest"];
             };
         };
         responses: {
