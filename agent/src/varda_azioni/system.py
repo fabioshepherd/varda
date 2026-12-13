@@ -10,6 +10,9 @@ from varda_azioni.config import Config
 from varda_azioni.runner import CommandTimeout, Runner, ToolMissing
 
 _THROTTLED_RE = re.compile(r"throttled=(0x[0-9a-fA-F]+)")
+_CPU_RANGE_RE = re.compile(r"(\d+)(?:-(\d+))?")
+# nome di pacchetto Debian (prudente): il resto delle righe di reboot-required.pkgs si ignora
+_DEB_PKG_RE = re.compile(r"[a-z0-9][a-z0-9+.-]+")
 
 
 class Throttled(BaseModel):
@@ -32,12 +35,25 @@ class DiskUsage(BaseModel):
     used_pct: float
 
 
+class Memory(BaseModel):
+    total_bytes: int
+    available_bytes: int
+    used_bytes: int  # total - available, come `free`
+    used_pct: float
+    swap_total_bytes: int
+    swap_used_bytes: int
+
+
 class SystemStatus(BaseModel):
     soc_temp_c: float | None
     throttled: Throttled | None
     uptime_s: int
     load: tuple[float, float, float]
+    cpu_count: int | None
+    memory: Memory | None
     disk: DiskUsage | None
+    # None = nessun riavvio richiesto; altrimenti i pacchetti che lo chiedono (anche [])
+    reboot_required: list[str] | None
     hostname: str
 
 
@@ -77,6 +93,67 @@ def _read_temp(sys_root: Path) -> float | None:
         return int(text.strip()) / 1000
     except (OSError, ValueError):
         return None
+
+
+def _read_memory(sys_root: Path) -> Memory | None:
+    try:
+        text = (sys_root / "proc/meminfo").read_text()
+    except OSError:
+        return None
+    kb: dict[str, int] = {}
+    for line in text.splitlines():
+        key, _, rest = line.partition(":")
+        parts = rest.split()
+        if parts and parts[0].isdigit():
+            kb[key.strip()] = int(parts[0])
+    try:
+        total, avail = kb["MemTotal"] * 1024, kb["MemAvailable"] * 1024
+    except KeyError:
+        return None
+    if total <= 0:
+        return None
+    swap_total = kb.get("SwapTotal", 0) * 1024
+    swap_free = kb.get("SwapFree", 0) * 1024
+    used = max(total - avail, 0)
+    return Memory(
+        total_bytes=total,
+        available_bytes=avail,
+        used_bytes=used,
+        used_pct=round(used / total * 100, 1),
+        swap_total_bytes=swap_total,
+        swap_used_bytes=max(swap_total - swap_free, 0),
+    )
+
+
+def _read_cpu_count(sys_root: Path) -> int | None:
+    """Core in linea da `sys/devices/system/cpu/online` ("0-3", "0-1,4")."""
+    try:
+        text = (sys_root / "sys/devices/system/cpu/online").read_text().strip()
+    except OSError:
+        return None
+    n = 0
+    for part in text.split(","):
+        m = _CPU_RANGE_RE.fullmatch(part.strip())
+        if not m:
+            return None
+        lo = int(m.group(1))
+        hi = int(m.group(2)) if m.group(2) is not None else lo
+        if hi < lo:
+            return None
+        n += hi - lo + 1
+    return n or None
+
+
+def _read_reboot_required(sys_root: Path) -> list[str] | None:
+    """Debian crea /run/reboot-required dopo aggiornamenti che chiedono un riavvio."""
+    if not (sys_root / "run/reboot-required").exists():
+        return None
+    try:
+        text = (sys_root / "run/reboot-required.pkgs").read_text(errors="replace")
+    except OSError:
+        return []
+    names = (line.strip() for line in text.splitlines())
+    return list(dict.fromkeys(n for n in names if _DEB_PKG_RE.fullmatch(n)))
 
 
 def _read_disk(
@@ -121,6 +198,9 @@ def read_system(
         throttled=_read_throttled(runner),
         uptime_s=uptime_s,
         load=(l1, l5, l15),
+        cpu_count=_read_cpu_count(sys_root),
+        memory=_read_memory(sys_root),
         disk=_read_disk(cfg, sys_root, is_mount, statvfs),
+        reboot_required=_read_reboot_required(sys_root),
         hostname=socket.gethostname(),
     )

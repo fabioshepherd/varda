@@ -13,6 +13,7 @@ def build_settings(cfg: Config) -> Settings:
     return Settings(
         disk_warn_pct=cfg.disk_warn_pct,
         disk_crit_pct=cfg.disk_crit_pct,
+        mem_warn_pct=cfg.mem_warn_pct,
         soc_temp_warn_c=cfg.soc_temp_warn_c,
         soc_temp_max_c=cfg.soc_temp_max_c,
         fw_rollback_seconds=cfg.fw_rollback_seconds,

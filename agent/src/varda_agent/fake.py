@@ -189,6 +189,14 @@ def _fake_host(root: Path, cfg: Config) -> tuple[Path, Path]:
     (sys_root / "proc").mkdir(parents=True, exist_ok=True)
     (sys_root / "proc" / "uptime").write_text("356400.25 1200000.00\n")
     (sys_root / "proc" / "loadavg").write_text("0.42 0.55 0.61 2/312 4242\n")
+    (sys_root / "proc" / "meminfo").write_text(_fx("meminfo.txt"))
+    cpu = sys_root / "sys" / "devices" / "system" / "cpu"
+    cpu.mkdir(parents=True, exist_ok=True)
+    (cpu / "online").write_text("0-3\n")  # Pi 4: quattro core
+    # riavvio chiesto dopo un aggiornamento, come oggi sulla Pi (dbus)
+    (sys_root / "run").mkdir(exist_ok=True)
+    (sys_root / "run" / "reboot-required").write_text("*** System restart required ***\n")
+    (sys_root / "run" / "reboot-required.pkgs").write_text("dbus\n")
     thermal = sys_root / "sys" / "class" / "thermal" / "thermal_zone0"
     thermal.mkdir(parents=True, exist_ok=True)
     (thermal / "temp").write_text("48312\n")

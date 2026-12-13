@@ -95,6 +95,15 @@ def build_todo(ov: OverviewParts, cfg: Config) -> list[TodoItem]:
                 add("disk", "critico", text, "sistema")
             elif pct >= cfg.disk_warn_pct:
                 add("disk", "avviso", text, "sistema")
+        mem = sy.memory
+        if mem is not None and mem.used_pct >= cfg.mem_warn_pct:
+            add("memory", "avviso", f"RAM quasi piena ({round(mem.used_pct)} %)", "sistema")
+        if sy.reboot_required is not None:
+            text = "Riavvio necessario dopo gli aggiornamenti"
+            pkgs = sy.reboot_required
+            if pkgs:
+                text += f" ({', '.join(pkgs[:3])}{'…' if len(pkgs) > 3 else ''})"
+            add("reboot-required", "avviso", text, "aggiornamenti")
         th = sy.throttled
         if th is not None:
             if (

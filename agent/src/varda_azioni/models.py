@@ -66,6 +66,7 @@ class Settings(BaseModel):
 
     disk_warn_pct: int
     disk_crit_pct: int
+    mem_warn_pct: int
     soc_temp_warn_c: float
     soc_temp_max_c: float
     fw_rollback_seconds: int

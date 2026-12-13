@@ -11,6 +11,7 @@ def test_load_config_defaults_and_locked_rules(example_config_path: Path):
     assert cfg.allowed_login == "fabio@example.com"
     assert cfg.disk_warn_pct == 85
     assert cfg.fw_rollback_seconds == 120
+    assert cfg.mem_warn_pct == 90
     assert [r.port for r in cfg.locked_rules] == ["22", "22", "443"]
     assert cfg.locked_rules[2].proto == "tcp"
     assert cfg.locked_rules[2].interface == "tailscale0"
@@ -87,6 +88,14 @@ def test_disk_warn_must_be_below_crit(tmp_path: Path):
         with pytest.raises(ValidationError, match="disk_warn_pct deve essere minore"):
             load_config(minimal(tmp_path, text))
     assert load_config(minimal(tmp_path, "disk_warn_pct = 90\n")).disk_warn_pct == 90
+
+
+def test_mem_warn_pct_default_and_bounds(tmp_path: Path):
+    assert load_config(minimal(tmp_path, "")).mem_warn_pct == 90
+    assert load_config(minimal(tmp_path, "mem_warn_pct = 80\n")).mem_warn_pct == 80
+    for pct in (49, 100):
+        with pytest.raises(ValidationError, match="mem_warn_pct"):
+            load_config(minimal(tmp_path, f"mem_warn_pct = {pct}\n"))
 
 
 @pytest.mark.parametrize("seconds", [0, 29, 601, 3600])

@@ -38,8 +38,8 @@ def status(temp: float | None, free: int | None = 10) -> SystemStatus:
     if free is not None:
         disk = DiskUsage(path="/mnt/badhd", total_bytes=100, used_bytes=90, free_bytes=free,
                          used_pct=90.0)  # fmt: skip
-    return SystemStatus(soc_temp_c=temp, throttled=None, uptime_s=1, load=(0, 0, 0), disk=disk,
-                        hostname="badpi")  # fmt: skip
+    return SystemStatus(soc_temp_c=temp, throttled=None, uptime_s=1, load=(0, 0, 0), cpu_count=4,
+                        memory=None, disk=disk, reboot_required=None, hostname="badpi")  # fmt: skip
 
 
 def test_sampler_records_soc_temp(db: Db) -> None:

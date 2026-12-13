@@ -7,7 +7,7 @@ from varda_azioni.firewall import FirewallStatus, LastChange, Pending
 from varda_azioni.models import Unavailable
 from varda_azioni.registry import ImageStatus
 from varda_azioni.security import SecurityStatus
-from varda_azioni.system import DiskUsage, SystemStatus, Throttled
+from varda_azioni.system import DiskUsage, Memory, SystemStatus, Throttled
 from varda_azioni.todo import OverviewParts, build_todo
 from varda_azioni.updates import AptPackage, AptStatus
 
@@ -23,15 +23,23 @@ def throttled(**kw) -> Throttled:
     return Throttled(raw="0x0", **{**base, **kw})
 
 
-def system(pct=50.0, soc=50.0, th=None) -> SystemStatus:
+def memory(pct: float) -> Memory:
+    return Memory(total_bytes=100, available_bytes=100 - int(pct), used_bytes=int(pct),
+                  used_pct=pct, swap_total_bytes=0, swap_used_bytes=0)  # fmt: skip
+
+
+def system(pct=50.0, soc=50.0, th=None, mem=40.0, reboot=None) -> SystemStatus:
     return SystemStatus(
         soc_temp_c=soc,
         throttled=th or throttled(),
         uptime_s=1,
         load=(0, 0, 0),
+        cpu_count=4,
+        memory=memory(mem) if mem is not None else None,
         disk=DiskUsage(
             path="/mnt/badhd", total_bytes=100, used_bytes=int(pct), free_bytes=0, used_pct=pct
         ),
+        reboot_required=reboot,
         hostname="h",
     )
 
@@ -169,6 +177,30 @@ def test_disk():
     assert t.text == "disco 88%"
     t = build(system=system(pct=95))["disk"]
     assert (t.level, t.block) == ("critico", "sistema")
+
+
+def test_memory():
+    assert "memory" not in build(system=system(mem=89.9))
+    assert "memory" not in build(system=system(mem=None))
+    t = build(system=system(mem=91.6))["memory"]
+    assert (t.level, t.text, t.block) == ("avviso", "RAM quasi piena (92 %)", "sistema")
+    cfg = CFG.model_copy(update={"mem_warn_pct": 95})
+    ov = OverviewParts(system=system(mem=92.0))
+    assert "memory" not in {t.id for t in build_todo(ov, cfg)}
+
+
+def test_reboot_required():
+    assert "reboot-required" not in build(system=system(reboot=None))
+    t = build(system=system(reboot=[]))["reboot-required"]
+    assert (t.level, t.text, t.block) == (
+        "avviso", "Riavvio necessario dopo gli aggiornamenti", "aggiornamenti"
+    )  # fmt: skip
+    t = build(system=system(reboot=["dbus"]))["reboot-required"]
+    assert t.text == "Riavvio necessario dopo gli aggiornamenti (dbus)"
+    t = build(system=system(reboot=["dbus", "libc6", "systemd"]))["reboot-required"]
+    assert t.text == "Riavvio necessario dopo gli aggiornamenti (dbus, libc6, systemd)"
+    t = build(system=system(reboot=["dbus", "libc6", "systemd", "udev"]))["reboot-required"]
+    assert t.text == "Riavvio necessario dopo gli aggiornamenti (dbus, libc6, systemd…)"
 
 
 def test_throttled():

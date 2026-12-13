@@ -65,6 +65,10 @@ def test_overview_shape(deps: Deps) -> None:
     assert body["generated_at"] == NOW
     assert body["system"]["soc_temp_c"] == pytest.approx(48.312)
     assert body["system"]["disk"]["path"] == "/mnt/badhd"
+    assert body["system"]["cpu_count"] == 4
+    assert body["system"]["memory"]["total_bytes"] == 16473220 * 1024  # fixtures/meminfo.txt
+    assert body["system"]["reboot_required"] == ["dbus"]
+    assert body["settings"]["mem_warn_pct"] == 90
     assert {c["name"] for c in body["containers"]} >= {"emby", "varda"}
     assert len(body["downloads"]) == 3
     assert body["qbit_setup"] == []
@@ -78,6 +82,7 @@ def test_overview_shape(deps: Deps) -> None:
     assert body["apt"] is None and body["images"] is None  # cache non ancora calcolata
     ids = [t["id"] for t in body["todo"]]
     assert "container:filebrowser" in ids and "torrent:bloccato" in ids
+    assert "reboot-required" in ids and "memory" not in ids
 
 
 def test_overview_follows_the_test_clock_not_the_wall_clock(deps: Deps, monkeypatch) -> None:

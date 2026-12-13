@@ -188,6 +188,11 @@ def test_check_config_ok(example_config_path: Path, capsys) -> None:
             "fw_rollback_seconds: deve essere al massimo 600",
         ),
         (
+            "mem_warn_pct = 90",
+            "mem_warn_pct = 40",
+            "mem_warn_pct: deve essere almeno 50",
+        ),
+        (
             "retention_days = 90",
             "retention_days = 90\nporta_strana = 1",
             "porta_strana: campo sconosciuto",

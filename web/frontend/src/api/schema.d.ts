@@ -455,6 +455,21 @@ export interface components {
             /** Kind */
             kind: string;
         };
+        /** Memory */
+        Memory: {
+            /** Total Bytes */
+            total_bytes: number;
+            /** Available Bytes */
+            available_bytes: number;
+            /** Used Bytes */
+            used_bytes: number;
+            /** Used Pct */
+            used_pct: number;
+            /** Swap Total Bytes */
+            swap_total_bytes: number;
+            /** Swap Used Bytes */
+            swap_used_bytes: number;
+        };
         /** Overview */
         Overview: {
             /** System */
@@ -561,6 +576,8 @@ export interface components {
             disk_warn_pct: number;
             /** Disk Crit Pct */
             disk_crit_pct: number;
+            /** Mem Warn Pct */
+            mem_warn_pct: number;
             /** Soc Temp Warn C */
             soc_temp_warn_c: number;
             /** Soc Temp Max C */
@@ -598,7 +615,12 @@ export interface components {
                 number,
                 number
             ];
+            /** Cpu Count */
+            cpu_count: number | null;
+            memory: components["schemas"]["Memory"] | null;
             disk: components["schemas"]["DiskUsage"] | null;
+            /** Reboot Required */
+            reboot_required: string[] | null;
             /** Hostname */
             hostname: string;
         };

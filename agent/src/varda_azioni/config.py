@@ -30,6 +30,7 @@ class Config(BaseModel):
     disk_crit_pct: int = 95
     soc_temp_max_c: float = 75.0
     soc_temp_warn_c: float = 65.0  # solo per colorare: la voce "Da fare" parte da max
+    mem_warn_pct: int = Field(default=90, ge=50, le=99)  # RAM usata (senza cache) per "Da fare"
     # finestra per confermare una modifica del firewall: abbastanza per verificare l'accesso,
     # non così lunga da lasciare a lungo una regola sbagliata
     fw_rollback_seconds: int = Field(default=120, ge=30, le=600)

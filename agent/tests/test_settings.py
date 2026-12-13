@@ -10,6 +10,7 @@ def test_settings_from_example_config(example_config_path: Path):
     assert s == Settings(
         disk_warn_pct=85,
         disk_crit_pct=95,
+        mem_warn_pct=90,
         soc_temp_warn_c=65.0,
         soc_temp_max_c=75.0,
         fw_rollback_seconds=120,

@@ -128,3 +128,82 @@ def test_used_pct_matches_df_with_reserved_blocks(cfg, sys_root):
     assert d.free_bytes == 50 * 4096
     assert d.used_bytes == 900 * 4096
     assert d.total_bytes == 1000 * 4096
+
+
+def read(sys_root: Path):
+    return read_system(runner_with("throttled_0x0.txt"), Config(
+        allowed_login="fabio@example.com", locked_rules=[LockedRule(port="22")]
+    ), sys_root, is_mount=mounted)  # fmt: skip
+
+
+def test_memory_from_meminfo(sys_root):
+    (sys_root / "proc/meminfo").write_text((FIXTURES / "meminfo.txt").read_text())
+    m = read(sys_root).memory
+    assert m is not None
+    assert m.total_bytes == 16473220 * 1024
+    assert m.available_bytes == 15971772 * 1024
+    assert m.used_bytes == (16473220 - 15971772) * 1024
+    assert m.used_pct == 3.0
+    assert (m.swap_total_bytes, m.swap_used_bytes) == (0, 0)
+
+
+def test_memory_swap_used(sys_root):
+    text = (FIXTURES / "meminfo.txt").read_text()
+    text = text.replace("SwapTotal:             0 kB", "SwapTotal:       1048572 kB")
+    text = text.replace("SwapFree:              0 kB", "SwapFree:         925692 kB")
+    (sys_root / "proc/meminfo").write_text(text)
+    m = read(sys_root).memory
+    assert m is not None
+    assert m.swap_total_bytes == 1048572 * 1024
+    assert m.swap_used_bytes == (1048572 - 925692) * 1024
+
+
+@pytest.mark.parametrize(
+    "text", [None, "", "MemTotal: 100 kB\n", "MemTotal: x kB\nMemAvailable: 1 kB\n"]
+)
+def test_memory_missing_or_garbage_gives_none(sys_root, text):
+    if text is not None:
+        (sys_root / "proc/meminfo").write_text(text)
+    assert read(sys_root).memory is None
+
+
+@pytest.mark.parametrize(
+    ("text", "n"), [("0-3\n", 4), ("0\n", 1), ("0-1,4\n", 3), ("0-1,4-5\n", 4)]
+)
+def test_cpu_count_from_online(sys_root, text, n):
+    cpu = sys_root / "sys/devices/system/cpu"
+    cpu.mkdir(parents=True)
+    (cpu / "online").write_text(text)
+    assert read(sys_root).cpu_count == n
+
+
+@pytest.mark.parametrize("text", [None, "", "boh\n", "3-1\n"])
+def test_cpu_count_unreadable_gives_none(sys_root, text):
+    if text is not None:
+        cpu = sys_root / "sys/devices/system/cpu"
+        cpu.mkdir(parents=True)
+        (cpu / "online").write_text(text)
+    assert read(sys_root).cpu_count is None
+
+
+def test_reboot_not_required_without_flag(sys_root):
+    assert read(sys_root).reboot_required is None
+
+
+def test_reboot_required_packages_deduplicated_in_order(sys_root):
+    run = sys_root / "run"
+    run.mkdir()
+    (run / "reboot-required").write_text("*** System restart required ***\n")
+    (run / "reboot-required.pkgs").write_text(
+        "dbus\nlibc6\ndbus\n\n  linux-image-6.12.0-1-arm64 \nRiavvio; rm -rf\nlibstdc++6\n"
+    )
+    assert read(sys_root).reboot_required == [
+        "dbus", "libc6", "linux-image-6.12.0-1-arm64", "libstdc++6"
+    ]  # fmt: skip
+
+
+def test_reboot_required_without_pkgs_file_is_empty_list(sys_root):
+    run = sys_root / "run"
+    run.mkdir()
+    (run / "reboot-required").write_text("")
+    assert read(sys_root).reboot_required == []
