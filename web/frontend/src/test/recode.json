@@ -1,0 +1,81 @@
+{
+    "groups": [
+        {
+            "section": "film",
+            "title": "Film uno (2019)",
+            "season": null,
+            "size_bytes": 9000000000,
+            "after_bytes": 3442500000,
+            "saving_bytes": 5557500000,
+            "files": [
+                {
+                    "name": "Film uno (2019).mkv",
+                    "codec": "h264",
+                    "width": 1920,
+                    "height": 1080,
+                    "video_mbps": 25.333333333333332,
+                    "size_bytes": 9000000000,
+                    "after_bytes": 3442500000,
+                    "saving_bytes": 5557500000
+                }
+            ]
+        },
+        {
+            "section": "serie",
+            "title": "Serie prima",
+            "season": "Season 1",
+            "size_bytes": 8000000000,
+            "after_bytes": 3060000000,
+            "saving_bytes": 4940000000,
+            "files": [
+                {
+                    "name": "Serie prima S01E01.mkv",
+                    "codec": "h264",
+                    "width": 1920,
+                    "height": 1080,
+                    "video_mbps": 11.25925925925926,
+                    "size_bytes": 4000000000,
+                    "after_bytes": 1530000000,
+                    "saving_bytes": 2470000000
+                },
+                {
+                    "name": "Serie prima S01E02.mkv",
+                    "codec": "h264",
+                    "width": 1920,
+                    "height": 1080,
+                    "video_mbps": 11.25925925925926,
+                    "size_bytes": 4000000000,
+                    "after_bytes": 1530000000,
+                    "saving_bytes": 2470000000
+                }
+            ]
+        },
+        {
+            "section": "serie",
+            "title": "Serie seconda",
+            "season": "Season 1",
+            "size_bytes": 5000000000,
+            "after_bytes": null,
+            "saving_bytes": null,
+            "files": [
+                {
+                    "name": "Serie seconda S01E01.mkv",
+                    "codec": "h264",
+                    "width": 1920,
+                    "height": 1080,
+                    "video_mbps": null,
+                    "size_bytes": 5000000000,
+                    "after_bytes": null,
+                    "saving_bytes": null
+                }
+            ]
+        }
+    ],
+    "total_saving_bytes": 10497500000,
+    "scan": {
+        "running": false,
+        "done": 0,
+        "total": 0,
+        "finished_at": null
+    }
+}

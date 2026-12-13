@@ -1,6 +1,7 @@
-import type { ActionResult, Library, AuditEntry, HistoryPoint, FirewallLastChange, FirewallPending, FirewallPreview, FirewallStatus, Job, Me, Overview, Throttled } from "../api/types";
+import type { ActionResult, Library, RecodeReport, AuditEntry, HistoryPoint, FirewallLastChange, FirewallPending, FirewallPreview, FirewallStatus, Job, Me, Overview, Throttled } from "../api/types";
 import auditJson from "./audit.json";
 import libraryJson from "./library.json";
+import recodeJson from "./recode.json";
 import overviewJson from "./overview.json";
 
 /**
@@ -163,3 +164,6 @@ export function historySeries(metric: string, range: string): HistoryPoint[] {
 
 /** Libreria reale dell'agente finto (`GET /library` di `serve --fake`, 13/12/2026). */
 export const library = libraryJson as unknown as Library;
+
+/** Candidati alla ricodifica dell'agente finto (`GET /library/recode` di `serve --fake`, 13/12/2026). */
+export const recode = recodeJson as unknown as RecodeReport;

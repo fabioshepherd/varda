@@ -49,6 +49,9 @@ export interface Me {
 }
 
 export type Library = S["Library"];
+export type RecodeReport = S["RecodeReport"];
+export type RecodeGroup = S["RecodeGroup"];
+export type RecodeFile = S["RecodeFile"];
 export type LibraryItem = S["LibraryItem"];
 export type LibrarySeason = S["Season"];
 export type DeletePreview = S["DeletePreview"];
