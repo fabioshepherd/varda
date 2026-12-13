@@ -1,7 +1,9 @@
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
 import type { LibraryItem } from "../../api/types";
+import { server } from "../../test/handlers";
 import { renderWithClient } from "../../test/render";
 import { LibraryTable, matchesQuery } from "./LibraryTable";
 
@@ -94,5 +96,39 @@ describe("LibraryTable", () => {
   it("says when the section is empty", () => {
     renderWithClient(<LibraryTable section="film" label="Film" items={[]} withSeasons={false} />);
     expect(screen.getByText("Nessun elemento in Film.")).toBeInTheDocument();
+  });
+});
+
+describe("LibraryTable, cancellazione", () => {
+  const series = [
+    item("The White Lotus", 3_000_000, { seasons: [{ name: "Season 1", size_bytes: 400_000_000 }], loose_bytes: 5_000 }),
+    item("Recente (2024)", 5_000_000),
+  ];
+
+  it("has a delete button per row and per season, none on 'altri file'", async () => {
+    renderWithClient(<LibraryTable section="serie" label="Serie" items={series} withSeasons />);
+    expect(screen.getByRole("button", { name: "Cancella Recente (2024)" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Cancella The White Lotus" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Mostra le stagioni di The White Lotus" }));
+    expect(screen.getByRole("button", { name: "Cancella The White Lotus · Season 1" })).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: /^Cancella (?!ricerca)/ }).map((b) => b.getAttribute("aria-label"))).toEqual(["Cancella Recente (2024)", "Cancella The White Lotus", "Cancella The White Lotus · Season 1"]);
+  });
+
+  it("opens the preview for the row and returns the focus on cancel", async () => {
+    const calls: unknown[] = [];
+    server.use(
+      http.post("/api/actions/library/preview", async ({ request }) => {
+        calls.push(await request.json());
+        return HttpResponse.json({ section: "film", name: "Recente (2024)", season: null, size_bytes: 1_000_000_000, torrents: [] });
+      }),
+    );
+    renderWithClient(<LibraryTable section="film" label="Film" items={[item("Recente (2024)", 5)]} withSeasons={false} />);
+    const button = screen.getByRole("button", { name: "Cancella Recente (2024)" });
+    await userEvent.click(button);
+    expect(await screen.findByRole("alertdialog", { name: "Cancellare Recente (2024) (1 GB)?" })).toBeInTheDocument();
+    expect(calls).toEqual([{ section: "film", name: "Recente (2024)" }]);
+    await userEvent.click(screen.getByRole("button", { name: "Annulla" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    await waitFor(() => expect(button).toHaveFocus());
   });
 });

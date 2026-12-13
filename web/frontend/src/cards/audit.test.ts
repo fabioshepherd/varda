@@ -30,6 +30,9 @@ describe("audit entries in plain Italian", () => {
     expect(actionText(del, categories)).toBe("Firewall: elimina 8082/tcp da ovunque");
     expect(actionText({ ...byId(7), params: { project: null } }, categories)).toBe("Aggiornamento di tutte le immagini");
     expect(actionText({ ...byId(1), action: "reboot" }, categories)).toBe("Riavvio della Pi");
+    const lib = { ...byId(1), action: "library_delete", params: { section: "serie", name: "The White Lotus", season: null, size_bytes: 1, torrents: [] } };
+    expect(actionText(lib, categories)).toBe("Cancellazione dalla libreria: The White Lotus");
+    expect(actionText({ ...lib, params: { ...lib.params, season: "Season 1" } }, categories)).toBe("Cancellazione dalla libreria: The White Lotus · Season 1");
     expect(actionText({ ...byId(1), action: "qualcosa_di_nuovo" }, categories)).toBe("qualcosa_di_nuovo");
     expect(actionText({ ...byId(4), params: { kind: "musica" } }, undefined)).toBe("Aggiunta magnet: musica");
   });

@@ -51,3 +51,5 @@ export interface Me {
 export type Library = S["Library"];
 export type LibraryItem = S["LibraryItem"];
 export type LibrarySeason = S["Season"];
+export type DeletePreview = S["DeletePreview"];
+export type LibraryDeleteRequest = S["LibraryDeleteRequest"];

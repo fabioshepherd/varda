@@ -1,8 +1,9 @@
 import { Button, SearchField, Table } from "@heroui/react";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import type { LibraryItem } from "../../api/types";
 import { RelativeTime } from "../../components/RelativeTime";
 import { formatBytes } from "../../format";
+import { type DeleteTarget, DeleteDialog } from "./DeleteDialog";
 
 /** Righe mostrate prima di "mostra tutti". */
 const VISIBLE_ROWS = 30;
@@ -14,6 +15,17 @@ export function matchesQuery(name: string, query: string): boolean {
   const q = fold(query).trim();
   return q === "" || fold(name).includes(q);
 }
+
+function TrashIcon() {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 16 16" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.5">
+      <path d="M2.5 4h11M6 4V2.5h4V4M4 4l.7 9h6.6L12 4M6.5 7v4M9.5 7v4" />
+    </svg>
+  );
+}
+
+/** Sotto-riga dei file fuori dalle stagioni: non si cancella da sola. */
+const LOOSE_FILES = "altri file";
 
 /** Una riga si apre solo se ha stagioni o file sciolti da mostrare. */
 const expandable = (item: LibraryItem) => item.seasons.length > 0 || item.loose_bytes > 0;
@@ -32,6 +44,32 @@ export function LibraryTable({ section, label, items, withSeasons }: LibraryTabl
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
   const [all, setAll] = useState(false);
+  const [target, setTarget] = useState<DeleteTarget | null>(null);
+  // il pulsante che ha aperto la conferma: da solo il fuoco andrebbe alla cella della tabella
+  const opener = useRef<HTMLElement | null>(null);
+
+  const deleteButton = (name: string, season: string | null) => (
+    <Button
+      size="sm"
+      variant="ghost"
+      isIconOnly
+      aria-label={season ? `Cancella ${name} · ${season}` : `Cancella ${name}`}
+      onPress={(e) => {
+        opener.current = e.target instanceof HTMLElement ? (e.target.closest("button") ?? e.target) : null;
+        setTarget({ section, name, season });
+      }}
+      className="ms-auto shrink-0 text-muted hover:text-danger"
+    >
+      <TrashIcon />
+    </Button>
+  );
+
+  const closeDialog = (deleted: boolean) => {
+    setTarget(null);
+    const el = opener.current;
+    opener.current = null;
+    if (!deleted && el) setTimeout(() => el.isConnected && el.focus(), 0);
+  };
 
   const rows = useMemo(
     () => items.filter((i) => matchesQuery(i.name, query)).sort((a, b) => b.mtime - a.mtime || a.name.localeCompare(b.name, "it")),
@@ -92,6 +130,7 @@ export function LibraryTable({ section, label, items, withSeasons }: LibraryTabl
                             </Button>
                           )}
                           <span className="truncate">{item.name}</span>
+                          {deleteButton(item.name, null)}
                         </div>
                       </Table.Cell>
                       <Table.Cell className="whitespace-nowrap tabular-nums">{formatBytes(item.size_bytes)}</Table.Cell>
@@ -103,14 +142,17 @@ export function LibraryTable({ section, label, items, withSeasons }: LibraryTabl
                   if (!canOpen || !isOpen) return [main];
                   const parts = [
                     ...item.seasons.map((s) => ({ name: s.name, size: s.size_bytes })),
-                    ...(item.loose_bytes > 0 ? [{ name: "altri file", size: item.loose_bytes }] : []),
+                    ...(item.loose_bytes > 0 ? [{ name: LOOSE_FILES, size: item.loose_bytes }] : []),
                   ];
                   return [
                     main,
                     ...parts.map((p) => (
                       <Table.Row key={`${section}/${item.name}/${p.name}`} id={`${section}/${item.name}/${p.name}`}>
                         <Table.Cell className="max-w-0">
-                          <span className="block truncate ps-9 text-muted">{p.name}</span>
+                          <div className="flex items-center gap-1 ps-9">
+                            <span className="truncate text-muted">{p.name}</span>
+                            {p.name !== LOOSE_FILES && deleteButton(item.name, p.name)}
+                          </div>
                         </Table.Cell>
                         <Table.Cell className="whitespace-nowrap text-muted tabular-nums">{formatBytes(p.size)}</Table.Cell>
                         <Table.Cell />
@@ -128,6 +170,7 @@ export function LibraryTable({ section, label, items, withSeasons }: LibraryTabl
           {all ? "mostra meno" : `mostra tutti (${rows.length})`}
         </Button>
       )}
+      <DeleteDialog target={target} onClose={closeDialog} />
     </div>
   );
 }
