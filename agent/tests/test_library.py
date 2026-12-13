@@ -9,6 +9,7 @@ from varda_agent.fake import build_fake_deps
 from varda_azioni import library
 from varda_azioni.config import Config, LibrarySection, load_config
 from varda_azioni.library import Library, LibrarySpace
+from varda_azioni.models import ActionError
 
 NOW = 1797069600
 
@@ -300,3 +301,129 @@ def test_failed_scan_backs_off(deps: Deps):
     deps.clock = lambda: NOW + LIBRARY_RETRY_S
     assert "_scan" in deps.library().errors
     assert len(calls) == 2
+
+
+# --- risoluzione sicura del bersaglio -------------------------------------
+
+
+def target(section: str = "film", name: str = "X", season: str | None = None):
+    # model_construct: i controlli di resolve_target valgono anche senza il modello
+    return library.LibraryTarget.model_construct(section=section, name=name, season=season)
+
+
+@pytest.fixture
+def tcfg(tmp_path: Path, example_config_path: Path) -> Config:
+    (tmp_path / "movies").mkdir()
+    (tmp_path / "tv").mkdir()
+    return make_cfg(tmp_path, example_config_path)
+
+
+@pytest.mark.parametrize("name", ["..", ".", "", "a/b", "x\x00y", "é" * 200, "../movies"])
+def test_resolve_rejects_bad_names(tcfg: Config, name: str) -> None:
+    with pytest.raises(ActionError) as e:
+        library.resolve_target(tcfg, target(name=name))
+    assert e.value.status == 400
+
+
+@pytest.mark.parametrize("season", ["..", ".", "", "a/b", "x\x00y", "é" * 200])
+def test_resolve_rejects_bad_season_names(tcfg: Config, tmp_path: Path, season: str) -> None:
+    (tmp_path / "tv" / "Serie").mkdir()
+    with pytest.raises(ActionError) as e:
+        library.resolve_target(tcfg, target("serie", "Serie", season))
+    assert e.value.status == 400
+
+
+def test_resolve_accepts_255_byte_name(tcfg: Config, tmp_path: Path) -> None:
+    name = "a" * 255
+    write(tmp_path / "movies" / name, 1)
+    assert library.resolve_target(tcfg, target(name=name)) == tmp_path / "movies" / name
+
+
+def test_resolve_rejects_unknown_section(tcfg: Config) -> None:
+    with pytest.raises(ActionError, match="sezione sconosciuta") as e:
+        library.resolve_target(tcfg, target(section="altro"))
+    assert e.value.status == 400
+
+
+def test_target_model_validates_shape() -> None:
+    from pydantic import ValidationError
+
+    with pytest.raises(ValidationError):
+        library.LibraryTarget(section="a/b", name="X")
+    with pytest.raises(ValidationError):
+        library.LibraryTarget(section="film", name="X", extra="y")  # type: ignore[call-arg]
+    assert library.LibraryTarget(section="film", name="X").season is None
+
+
+def test_resolve_missing_is_404(tcfg: Config) -> None:
+    with pytest.raises(ActionError) as e:
+        library.resolve_target(tcfg, target(name="Non c'è"))
+    assert e.value.status == 404
+
+
+def test_resolve_returns_unresolved_path(tcfg: Config, tmp_path: Path) -> None:
+    write(tmp_path / "movies" / "Film (2020)" / "f.mkv", 10)
+    assert library.resolve_target(tcfg, target(name="Film (2020)")) == (
+        tmp_path / "movies" / "Film (2020)"
+    )
+
+
+def test_resolve_rejects_symlink_child(tcfg: Config, tmp_path: Path) -> None:
+    (tmp_path / "altro").mkdir()
+    (tmp_path / "movies" / "Link").symlink_to(tmp_path / "altro")
+    with pytest.raises(ActionError) as e:
+        library.resolve_target(tcfg, target(name="Link"))
+    assert e.value.status == 409
+    assert "collegamento simbolico" in e.value.args[0]
+
+
+def test_resolve_rejects_dangling_symlink_child(tcfg: Config, tmp_path: Path) -> None:
+    (tmp_path / "movies" / "Rotto").symlink_to(tmp_path / "non-esiste")
+    with pytest.raises(ActionError) as e:
+        library.resolve_target(tcfg, target(name="Rotto"))
+    assert e.value.status == 409
+
+
+def test_resolve_symlinked_root_is_fine(tcfg: Config, tmp_path: Path) -> None:
+    real = tmp_path / "reale"
+    write(real / "Film" / "f.mkv", 1)
+    (tmp_path / "movies").rmdir()
+    (tmp_path / "movies").symlink_to(real)
+    assert library.resolve_target(tcfg, target(name="Film")) == tmp_path / "movies" / "Film"
+
+
+def test_resolve_season_inside_series(tcfg: Config, tmp_path: Path) -> None:
+    write(tmp_path / "tv" / "Serie" / "S01" / "e.mkv", 1)
+    got = library.resolve_target(tcfg, target("serie", "Serie", "S01"))
+    assert got == tmp_path / "tv" / "Serie" / "S01"
+
+
+def test_resolve_season_symlink_escape_is_409(tcfg: Config, tmp_path: Path) -> None:
+    (tmp_path / "fuori").mkdir()
+    (tmp_path / "tv" / "Serie").mkdir()
+    (tmp_path / "tv" / "Serie" / "S01").symlink_to(tmp_path / "fuori")
+    with pytest.raises(ActionError) as e:
+        library.resolve_target(tcfg, target("serie", "Serie", "S01"))
+    assert e.value.status == 409
+
+
+def test_resolve_season_of_symlinked_series_is_409(tcfg: Config, tmp_path: Path) -> None:
+    write(tmp_path / "fuori" / "S01" / "e.mkv", 1)
+    (tmp_path / "tv" / "Serie").symlink_to(tmp_path / "fuori")
+    with pytest.raises(ActionError) as e:
+        library.resolve_target(tcfg, target("serie", "Serie", "S01"))
+    assert e.value.status == 409
+
+
+def test_resolve_missing_season_is_404(tcfg: Config, tmp_path: Path) -> None:
+    (tmp_path / "tv" / "Serie").mkdir()
+    with pytest.raises(ActionError) as e:
+        library.resolve_target(tcfg, target("serie", "Serie", "S09"))
+    assert e.value.status == 404
+
+
+def test_resolve_season_of_a_file_is_400(tcfg: Config, tmp_path: Path) -> None:
+    write(tmp_path / "movies" / "film.mkv", 1)
+    with pytest.raises(ActionError, match="la stagione si indica solo per una cartella") as e:
+        library.resolve_target(tcfg, target(name="film.mkv", season="S01"))
+    assert e.value.status == 400

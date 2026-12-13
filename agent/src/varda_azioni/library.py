@@ -2,12 +2,14 @@
 
 import logging
 import os
+import stat
 from collections.abc import Callable
 from pathlib import Path
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field
 
-from varda_azioni.config import Config
+from varda_azioni.config import CATEGORY_KEY_PATTERN, Config
+from varda_azioni.models import ActionError
 
 logger = logging.getLogger(__name__)
 
@@ -194,3 +196,59 @@ def scan(
         refreshing=False,
         errors=errors,
     )
+
+
+class LibraryTarget(BaseModel):
+    """Bersaglio di un'azione sulla libreria: mai un percorso, solo chiavi e nomi."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    section: str = Field(pattern=CATEGORY_KEY_PATTERN)
+    name: str = Field(min_length=1)
+    season: str | None = None
+
+
+def _check_name(name: str, what: str) -> None:
+    if name in ("", ".", "..") or "/" in name or "\x00" in name:
+        raise ActionError(400, f"{what} non valido")
+    if len(name.encode("utf-8", errors="surrogateescape")) > 255:
+        raise ActionError(400, f"{what} troppo lungo")
+
+
+def _checked_child(parent: Path, name: str, what: str) -> Path:
+    """`parent/name`, solo se è un elemento reale di `parent` e non esce da lì."""
+    _check_name(name, what)
+    try:
+        listed = name in os.listdir(parent)
+    except OSError:
+        listed = False
+    if not listed:
+        raise ActionError(404, "non trovato")
+    child = parent / name
+    try:
+        st = os.lstat(child)
+    except OSError:
+        raise ActionError(404, "non trovato") from None
+    if stat.S_ISLNK(st.st_mode):
+        raise ActionError(409, "collegamento simbolico: non si cancella da qui")
+    real_parent = Path(os.path.realpath(parent))
+    real_child = Path(os.path.realpath(child))
+    if real_child == real_parent or real_child.parent != real_parent:
+        raise ActionError(409, "percorso fuori dalla cartella prevista")
+    return child
+
+
+def resolve_target(cfg: Config, t: LibraryTarget) -> Path:
+    """Percorso (non risolto) del bersaglio, dopo tutti i controlli di sicurezza.
+
+    Chi agisce sul percorso lo fa con operazioni che non seguono i collegamenti.
+    """
+    section = cfg.library.get(t.section)
+    if section is None:
+        raise ActionError(400, "sezione sconosciuta")
+    item = _checked_child(section.path, t.name, "nome")
+    if t.season is None:
+        return item
+    if not stat.S_ISDIR(os.lstat(item).st_mode):
+        raise ActionError(400, "la stagione si indica solo per una cartella")
+    return _checked_child(item, t.season, "nome della stagione")
