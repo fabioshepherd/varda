@@ -23,7 +23,7 @@ DISK_FREE_S = 3600
 DISK_TEMP_S = 600
 PRUNE_S = 24 * 3600
 UPDATES_S = 6 * 3600
-AFTER_JOB_MIN_GAP_S = 120
+BUSY_RETRY_S = 5
 UPDATE_ACTIONS = frozenset({"apt_upgrade", "images_update"})
 
 
@@ -37,6 +37,7 @@ def refresh_updates(deps: Deps) -> bool:
         return False
     try:
         cache.last_started = time.monotonic()
+        cache.dirty = False
         # durante un upgrade apt il lock di dpkg è occupato: si tiene il valore precedente
         if not deps.jobs.running("apt_upgrade"):
             try:
@@ -56,10 +57,24 @@ def refresh_updates(deps: Deps) -> bool:
 
 
 def request_refresh(deps: Deps) -> None:
-    """Dopo un job di aggiornamento: ricalcolo in un thread, se non appena fatto."""
-    if time.monotonic() - deps.cache.last_started < AFTER_JOB_MIN_GAP_S:
-        return
-    threading.Thread(target=refresh_updates, args=(deps,), daemon=True).start()
+    """Dopo un job di aggiornamento: ricalcolo in un thread. Mai saltato: se un ricalcolo
+    è già in corso (forse iniziato prima della fine del job) se ne fa un altro dopo."""
+    deps.cache.dirty = True
+    threading.Thread(target=drain_refresh, args=(deps,), daemon=True).start()
+
+
+def drain_refresh(deps: Deps, sleep: Callable[[float], None] = time.sleep) -> None:
+    """Ricalcola finché resta una richiesta in sospeso; più richieste diventano una."""
+    cache = deps.cache
+    while cache.dirty:
+        if not cache.drainer.acquire(blocking=False):
+            return  # se ne occupa un altro thread
+        try:
+            while cache.dirty:
+                if not refresh_updates(deps):
+                    sleep(BUSY_RETRY_S)
+        finally:
+            cache.drainer.release()
 
 
 def job_finished(deps: Deps, job_id: str, action: str) -> None:

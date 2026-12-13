@@ -501,11 +501,11 @@ def test_finished_update_job_requests_refresh(deps: Deps, monkeypatch) -> None:
     assert calls == ["x"]
 
 
-def test_reconcile_closes_jobs_and_reverts_overdue_firewall(deps: Deps) -> None:
+def test_reconcile_closes_jobs_and_reverts_overdue_firewall(deps: Deps, monkeypatch) -> None:
+    monkeypatch.setattr(loops, "request_refresh", lambda d: None)  # nessun ricalcolo qui
     spec = {"op": "add", "action": "allow", "port": "8096", "source": "lan"}
     assert call(deps, "POST", "/actions/firewall/apply", json=spec).status_code == 200
     deps.clock = lambda: NOW + 200
-    deps.cache.last_started = time.monotonic()  # nessun ricalcolo in questo test
     loops.reconcile(deps)
     assert call(deps, "GET", "/overview").json()["firewall"]["pending"] is None
     assert ["ufw", "reload"] in deps.runner.calls
@@ -588,3 +588,44 @@ def test_update_all_with_only_stopped_projects_is_404(deps: Deps) -> None:
     res = call(deps, "POST", "/actions/images-update", json={})
     assert res.status_code == 404
     assert not [c for c in deps.runner.calls if c[0] == "systemd-run"]
+
+
+# Sulla Pi (13/12/2026): immagine aggiornata da un container poco dopo il riavvio
+# dell'agente; il ricalcolo di fine job veniva saltato (ultimo ricalcolo < 120 s prima)
+# e il container restava "aggiornabile" fino al giro successivo (6 h).
+def _fake_refresh(calls: list[int], results: list[bool]):
+    def fake(d: Deps) -> bool:
+        calls.append(1)
+        ok = results.pop(0) if results else True
+        if ok:
+            d.cache.dirty = False
+        return ok
+
+    return fake
+
+
+def test_refresh_after_job_runs_even_right_after_another_refresh(deps: Deps, monkeypatch) -> None:
+    calls: list[int] = []
+    monkeypatch.setattr(loops, "refresh_updates", _fake_refresh(calls, []))
+    deps.cache.last_started = time.monotonic()
+    loops.request_refresh(deps)
+    deadline = time.monotonic() + 5
+    while not calls and time.monotonic() < deadline:
+        time.sleep(0.01)
+    assert calls
+
+
+def test_refresh_after_job_waits_for_a_refresh_already_running(deps: Deps, monkeypatch) -> None:
+    calls: list[int] = []
+    # il primo tentativo trova un ricalcolo in corso (iniziato prima della fine del job)
+    monkeypatch.setattr(loops, "refresh_updates", _fake_refresh(calls, [False, True]))
+    deps.cache.dirty = True
+    loops.drain_refresh(deps, sleep=lambda s: None)
+    assert len(calls) == 2
+    assert not deps.cache.dirty
+
+
+def test_refresh_updates_clears_pending_request(deps: Deps) -> None:
+    deps.cache.dirty = True
+    assert loops.refresh_updates(deps)
+    assert not deps.cache.dirty

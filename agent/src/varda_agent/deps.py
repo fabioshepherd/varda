@@ -42,6 +42,9 @@ class UpdatesCache:
     last_started: float = 0.0
     busy: threading.Lock = field(default_factory=threading.Lock)
     seen_jobs: set[str] = field(default_factory=set)
+    # ricalcolo chiesto a fine job e non ancora fatto; un solo thread lo esegue (`drainer`)
+    dirty: bool = False
+    drainer: threading.Lock = field(default_factory=threading.Lock)
 
 
 @dataclass
