@@ -36,6 +36,7 @@ Da fare **sulla Pi dopo l'installazione**:
 - Catturare gli output reali e sostituire i fixture inventati: `ufw status numbered`, `ufw --dry-run --force delete N`, `lsblk`, `smartctl`, `tailscale serve status --json` senza configurazione.
 - Verificare `RemainAfterElapse` del timer del firewall.
 - Dopo un giorno di uso, controllare la memoria con `systemctl show varda-agent -p MemoryPeak`. Oggi il servizio ha `MemoryHigh` a 80 MB e `MemoryMax` a 192 MB.
+- Sulla Pi il controller `memory` dei cgroup è spento (`cgroup.controllers`: `cpuset cpu io pids`): `MemoryHigh`/`MemoryMax` dell'agente e `mem_limit` del container sono ignorati. Fabio ha deciso (13/12/2026) di non attivarlo per ora: al prossimo riavvio utile aggiungere `cgroup_enable=memory cgroup_memory=1` in fondo all'unica riga di `/boot/firmware/cmdline.txt` (dopo una copia `.bak`).
 - Al primo aggiornamento lungo, controllare che il lavoro risulti "in corso". Appena lanciato con `--no-block`, un lavoro potrebbe risultare chiuso come errore per un istante.
 
 Codice:
