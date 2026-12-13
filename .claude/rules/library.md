@@ -12,4 +12,4 @@ paths:
 - Ordine obbligatorio: torrent coinvolti ricalcolati e uguali a quelli confermati (altrimenti 409, nulla toccato) → `torrents/delete` con `deleteFiles=false` → cartella. qBittorrent irraggiungibile o con credenziali errate → 502 e nulla cancellato; mai una cartella cancellata con un torrent ancora attivo.
 - Corrispondenza container → host per componenti di percorso (`is_relative_to`), mai per prefisso di testo (`/movies2` non è sotto `/movies`). Una riga di `torrents/info` illeggibile fa fallire tutto, non si salta.
 - Anteprima senza lucchetto né registro; cancellazione sotto `deps.locked()` con voce `library_delete`.
-- Ogni modifica a questi file deve mantenere verdi `test_resolve_rejects_*`, `test_delete_rechecks_symlink_at_delete_time`, `test_delete_qbit_down_deletes_nothing`, `test_delete_with_changed_torrents_is_409`.
+- Ogni modifica a questi file deve mantenere verdi `test_resolve_rejects_*`, `test_delete_rechecks_symlink_at_delete_time`, `test_remove_season_refuses_series_swapped_after_last_check`, `test_remove_item_refuses_target_swapped_after_last_check`, `test_delete_qbit_down_deletes_nothing`, `test_delete_with_changed_torrents_is_409`.

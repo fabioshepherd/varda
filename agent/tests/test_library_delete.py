@@ -377,3 +377,60 @@ def test_delete_rmtree_failure_is_ok_false(
     assert fake.deleted  # i torrent erano già stati tolti: il registro lo dice
     entry = db.audit_list(1)[0]
     assert entry.outcome == "errore" and "Permesso negato" in entry.log
+
+
+def swap_after_last_check(monkeypatch: pytest.MonkeyPatch, swap) -> None:
+    """`resolve_target` vero, ma subito dopo il controllo dentro `_remove` (la seconda
+    chiamata di `delete`) il disco cambia: restano solo le difese per descrittori."""
+    real = library_delete.resolve_target
+    calls: list[int] = []
+
+    def wrapper(cfg: Config, target: LibraryTarget) -> Path:
+        path = real(cfg, target)
+        calls.append(1)
+        if len(calls) == 2:
+            swap()
+        return path
+
+    monkeypatch.setattr(library_delete, "resolve_target", wrapper)
+
+
+def test_remove_season_refuses_series_swapped_after_last_check(
+    cfg: Config, tmp_path: Path, db: Db, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Difesa: `O_NOFOLLOW` sulla serie."""
+    write(tmp_path / "altro" / "Serie" / "Season 1" / "e.mkv")
+    precious = tmp_path / "prezioso"
+    write(precious / "Season 1" / "non-toccare.txt")
+
+    def swap() -> None:
+        os.rename(tmp_path / "altro" / "Serie", tmp_path / "spostata")
+        (tmp_path / "altro" / "Serie").symlink_to(precious)
+
+    swap_after_last_check(monkeypatch, swap)
+    with pytest.raises(ActionError) as e:
+        library_delete.delete(cfg, None, db, T("altro", "Serie", "Season 1"), [])
+    assert e.value.status == 409
+    assert (precious / "Season 1" / "non-toccare.txt").exists()
+    assert db.audit_list(1)[0].outcome == "errore"
+
+
+def test_remove_item_refuses_target_swapped_after_last_check(
+    cfg: Config, tmp_path: Path, db: Db, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Difesa: `lstat` del bersaglio (collegamento → 409, non si tocca)."""
+    folder = tmp_path / "altro" / "X"
+    write(folder / "f.bin")
+    precious = tmp_path / "prezioso"
+    write(precious / "non-toccare.txt")
+
+    def swap() -> None:
+        os.rename(folder, tmp_path / "spostata")
+        folder.symlink_to(precious)
+
+    swap_after_last_check(monkeypatch, swap)
+    with pytest.raises(ActionError) as e:
+        library_delete.delete(cfg, None, db, T("altro", "X"), [])
+    assert e.value.status == 409
+    assert (precious / "non-toccare.txt").exists() and folder.is_symlink()
+    assert db.audit_list(1)[0].outcome == "errore"
