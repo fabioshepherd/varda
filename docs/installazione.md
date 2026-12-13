@@ -92,7 +92,7 @@ Se ti dimentichi questo passo, la dashboard lo dice nella striscia "Da fare"
    bash agent/install.sh --dry-run
    ```
 
-   Stampa i 12 passi.
+   Stampa i 13 passi.
 
 3. Lancialo davvero:
 
@@ -107,7 +107,9 @@ Se ti dimentichi questo passo, la dashboard lo dice nella striscia "Da fare"
      Finiscono in `/etc/mcp-homeserver.env`, leggibile solo da root.
 
    Cosa fa, in ordine: controlla Pi, Debian e certificati; crea il gruppo `varda`; installa
-   `uv` e l'agente in `/opt/varda-agent`; scrive `/etc/varda-agent/config.toml` e lo
+   `uv` e `ffmpeg` (serve il suo `ffprobe`, che legge codec e bitrate dei video per la scheda
+   Libreria e i candidati alla ricodifica; se manca lo installa con `apt-get`, senza
+   `apt-get update`: se fallisce lo script si ferma e ti dice di lanciarlo tu) e l'agente in `/opt/varda-agent`; scrive `/etc/varda-agent/config.toml` e lo
    controlla; scrive `/etc/mcp-homeserver.env`; avvia il servizio `varda-agent`; apre la
    porta 443 solo su Tailscale (`ufw allow in on tailscale0 to any port 443 proto tcp`);
    attiva `tailscale serve` (se la porta 443 di Tailscale è già usata per altro, anche da un
@@ -184,7 +186,7 @@ L'immagine non contiene segreti: il login ammesso e le password stanno solo sull
 ## 6. Verifica
 
 1. Dal Mac (collegato a Tailscale) apri `https://badpi.<tailnet>.ts.net`, dove `<tailnet>` è
-   il nome della tua tailnet (lo stampa `install.sh` al passo 10, ed è in
+   il nome della tua tailnet (lo stampa `install.sh` al passo 11, ed è in
    `tailscale status --json`, voce `CertDomains`).
 2. Deve comparire la pagina **BadServer** con lo stato della Pi.
 3. Se vedi "accesso non consentito": il login con cui sei entrato in Tailscale non è quello
