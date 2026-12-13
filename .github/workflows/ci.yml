@@ -74,8 +74,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: shellcheck agent/install.sh
-      - name: install.sh --dry-run elenca i 12 passi
-        run: test "$(bash agent/install.sh --dry-run | grep -c '^\[[0-9]*/12\]')" -eq 12
+      - name: install.sh --dry-run elenca i 13 passi
+        run: test "$(bash agent/install.sh --dry-run | grep -c '^\[[0-9]*/13\]')" -eq 13
 
   # Immagine arm64 per la Pi, solo su push a main e solo se tutto il resto è verde.
   image:

@@ -2,7 +2,7 @@
 # Installazione di varda-agent sulla Pi (BadServer). Guida: docs/installazione.md
 #
 #   sudo bash agent/install.sh            # installa (si può ripetere: non duplica nulla)
-#   bash agent/install.sh --dry-run       # mostra i 12 passi senza eseguire nulla
+#   bash agent/install.sh --dry-run       # mostra i 13 passi senza eseguire nulla
 #
 # Non sovrascrive mai /etc/varda-agent/config.toml né /etc/mcp-homeserver.env se esistono.
 set -euo pipefail
@@ -26,6 +26,7 @@ STEPS=(
   "verifica che i certificati HTTPS di Tailscale siano attivi"
   "crea il gruppo di sistema $GROUP"
   "installa uv se manca"
+  "installa ffmpeg (ffprobe) se manca"
   "crea $PREFIX con uv venv e installa ./agent"
   "crea $CONFIG se assente (chiede il login Tailscale ammesso) e lo controlla con check-config"
   "crea $SECRETS se assente (600, QBIT_USER/QBIT_PASS)"
@@ -123,6 +124,18 @@ step_4() {
 }
 
 step_5() {
+  if command -v ffprobe >/dev/null; then
+    info "ffprobe già presente: $(command -v ffprobe)"
+    return
+  fi
+  # niente apt-get update: se l'installazione fallisce l'elenco dei pacchetti è vecchio
+  DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+    -o DPkg::Lock::Timeout=300 ffmpeg \
+    || die "installazione di ffmpeg non riuscita: prova 'apt-get update' e rilancia lo script"
+  info "ffmpeg installato (ffprobe: $(command -v ffprobe || echo non trovato))"
+}
+
+step_6() {
   find_uv
   [[ -n $UV ]] || die "uv non trovato (passo 4)"
   [[ -f $REPO/agent/pyproject.toml ]] || die "$REPO/agent non sembra il pacchetto dell'agente"
@@ -147,7 +160,7 @@ ask_login() {
 }
 
 LOGIN=""
-step_6() {
+step_7() {
   install -d -m 0755 -o root -g root "$CONFIG_DIR"
   if [[ -f $CONFIG ]]; then
     info "$CONFIG già presente: non lo tocco"
@@ -168,7 +181,7 @@ step_6() {
     die "correggi $CONFIG e rilancia lo script (il servizio non è stato avviato)"
 }
 
-step_7() {
+step_8() {
   if [[ -f $SECRETS ]]; then
     info "$SECRETS già presente: non lo sovrascrivo"
   else
@@ -194,7 +207,7 @@ step_7() {
   info "$SECRETS: root, 600, QBIT_USER e QBIT_PASS presenti"
 }
 
-step_8() {
+step_9() {
   install -m 0644 -o root -g root "$REPO/agent/systemd/$UNIT" "/etc/systemd/system/$UNIT"
   systemctl daemon-reload
   systemctl enable "$UNIT" >/dev/null
@@ -218,7 +231,7 @@ step_8() {
   info "$UNIT attivo, socket $SOCKET"
 }
 
-step_9() {
+step_10() {
   command -v ufw >/dev/null || die "ufw non installato"
   local status
   status="$(ufw status)"
@@ -262,7 +275,7 @@ else:
 PY
 }
 
-step_10() {
+step_11() {
   local serve state json domain
   serve="$(tailscale serve status --json)" || die "tailscale serve status non riuscito"
   state="$(serve_443 "$serve")" || die "configurazione di tailscale serve illeggibile"
@@ -284,7 +297,7 @@ step_10() {
   esac
 }
 
-step_11() {
+step_12() {
   # non blocca l'installazione: senza qBittorrent la dashboard lo segnala in "Da fare"
   if ! "$AGENT" setup-qbit --config "$CONFIG"; then
     echo "    ATTENZIONE: qBittorrent non configurato. Quando è acceso, ripeti:" >&2
@@ -292,7 +305,7 @@ step_11() {
   fi
 }
 
-step_12() {
+step_13() {
   local gid login
   gid="$(getent group "$GROUP" | cut -d: -f3)"
   login="$(sed -n 's/^allowed_login = "\(.*\)"$/\1/p' "$CONFIG")"
