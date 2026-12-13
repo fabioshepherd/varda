@@ -71,6 +71,10 @@ class LibraryCache:
     busy: threading.Lock = field(default_factory=threading.Lock)
     done: threading.Event | None = None  # scatta a fine del ricalcolo in corso
     failed_at: float | None = None  # ultima scansione fallita (None = l'ultima è riuscita)
+    # cresce a ogni invalidazione (`refresh_library_soon`): una scansione partita prima
+    # ha letto il disco vecchio e non conta come dato fresco
+    generation: int = 0
+    guard: threading.Lock = field(default_factory=threading.Lock)  # generation + computed_at
 
 
 @dataclass
@@ -157,7 +161,10 @@ class Deps:
     def refresh_library_soon(self) -> None:
         """Dopo una cancellazione: il dato in cache non vale più (chi legge aspetta il
         ricalcolo o riceve `refreshing=True`); il ricalcolo forzato parte in un thread."""
-        self.library_cache.computed_at = 0.0
+        c = self.library_cache
+        with c.guard:
+            c.generation += 1
+            c.computed_at = 0.0
         threading.Thread(target=lambda: self.library(force=True), daemon=True).start()
 
     def _library_answer(self, refreshing: bool) -> Library:
@@ -172,10 +179,13 @@ class Deps:
         c = self.library_cache
         try:
             started = self.clock()
+            generation = c.generation
             lib = self.library_scan(self.cfg, self.statvfs, self.is_mount)
             previous = c.value
             c.value = lib.model_copy(update={"computed_at": started, "refreshing": False})
-            c.computed_at = started
+            with c.guard:
+                # invalidata durante la scansione: il dato si mostra ma va ricalcolato
+                c.computed_at = started if c.generation == generation else 0.0
             c.failed_at = None
             if previous is not None and _has_new_names(previous, lib):
                 self._notify_new_items()
